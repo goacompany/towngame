@@ -1,0 +1,9 @@
+{
+  "name": "블록 마을",
+  "short_name": "블록 마을",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#8cc8f5",
+  "theme_color": "#8cc8f5"
+}

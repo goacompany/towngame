@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>블록 마을</title>
+<meta name="claude:search" content="블록 마을은 가로 화면으로 즐기는 3D 모바일 마을 탐험 게임입니다. 네모난 블록 캐릭터를 조이스틱으로 움직여 파스텔색 집과 도로, 공원이 있는 작은 마을을 돌아다니고, 주민과 대화하고 동전을 모읍니다. 블록 아바타 스타일의 3인칭 오픈월드 산책 게임입니다.">
+<meta name="theme-color" content="#8cc8f5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1d2433;--sun:#ffd23f;--sky:#8cc8f5;--red:#ff4f4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:16px/1.4 Jua,system-ui,sans-serif;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#touch{position:fixed;inset:0;z-index:2}
+.hud{position:fixed;z-index:5;pointer-events:none}
+#top{top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:10px;align-items:center}
+.pill{background:rgba(255,255,255,.88);border:3px solid var(--ink);border-radius:16px;padding:4px 14px;font-size:18px;box-shadow:0 4px 0 var(--ink)}
+#town{font-family:"Black Han Sans",Jua,sans-serif;font-size:20px}
+#coins{display:flex;align-items:center;gap:8px}
+#coins i{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffc61a 55%,#d99800);border:2px solid #8a5a00}
+.btn{pointer-events:auto;border:3px solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);font:inherit;cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+#fs{margin-left:auto;width:48px;height:48px;display:grid;place-items:center;padding:0}
+#jump{position:fixed;z-index:6;right:max(28px,calc(env(safe-area-inset-right) + 16px));bottom:max(28px,calc(env(safe-area-inset-bottom) + 16px));
+  width:92px;height:92px;border-radius:50%;background:var(--sun);font-size:20px;display:grid;place-items:center}
+#joy{position:fixed;z-index:4;width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;background:rgba(255,255,255,.28);border:4px solid rgba(255,255,255,.85);
+  display:none;pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:#fff;border:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
+#joyhint{position:fixed;z-index:3;left:max(70px,calc(env(safe-area-inset-left) + 60px));bottom:max(60px,calc(env(safe-area-inset-bottom) + 50px));
+  width:120px;height:120px;border-radius:50%;border:4px dashed rgba(255,255,255,.7);pointer-events:none;display:grid;place-items:center;color:#fff;font-size:15px;text-shadow:0 2px 0 rgba(0,0,0,.35);transition:opacity .4s}
+#bubbles{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.bub{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;will-change:transform}
+.bub b{display:block;font:15px Jua,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 3px #000}
+.bub span{font:clamp(22px,3.6vw,36px)/1.1 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:7px #111;paint-order:stroke fill;letter-spacing:.5px}
+.bub.red span{color:var(--red)}
+#toast{left:50%;top:22%;transform:translateX(-50%);font:clamp(26px,4.4vw,44px)/1.1 "Black Han Sans",Jua,sans-serif;color:#fff;-webkit-text-stroke:8px #111;paint-order:stroke fill;
+  text-align:center;opacity:0;transition:opacity .3s;white-space:nowrap}
+#toast.on{opacity:1}
+#help{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);color:#fff;font-size:14px;background:rgba(29,36,51,.6);padding:4px 14px;border-radius:12px;transition:opacity .6s;white-space:nowrap}
+.screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;padding:20px}
+#start{background:radial-gradient(ellipse at center,rgba(255,255,255,.55),rgba(255,255,255,.1) 70%)}
+#start h1{margin:0;font:clamp(48px,10vw,96px)/1 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}
+#start p{margin:10px 0 22px;font-size:clamp(17px,2.6vw,22px);color:var(--ink)}
+#go{font:clamp(22px,3.6vw,30px) "Black Han Sans",Jua,sans-serif;padding:14px 44px;background:var(--sun)}
+#start small{display:block;margin-top:18px;font-size:15px;opacity:.75}
+#loading{font-size:15px;margin-top:12px;opacity:.7}
+#rotate{display:none;background:#1d2433;color:#fff;z-index:30}
+#rotate svg{animation:spin 2.4s ease-in-out infinite}
+#rotate p{font:24px "Black Han Sans",Jua,sans-serif;margin:18px 0 4px}
+@keyframes spin{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:grid}}
+@media (prefers-reduced-motion:reduce){#rotate svg{animation:none}}
+body.desk #jump,body.desk #joyhint{display:none}
+body:not(.playing) :is(#top,#jump,#joyhint,#help){display:none}
+body:not(.desk) .deskonly{display:none}
+body.desk .touchonly{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+<div id="bubbles"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="joyhint">여기를 끌어서 이동</div>
+
+<div id="top" class="hud">
+  <div class="pill" id="town">블록 마을</div>
+  <div class="pill" id="coins"><i></i><span id="cc">0 / 0</span></div>
+  <button class="btn" id="fs" aria-label="전체화면">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
+  </button>
+</div>
+<button class="btn" id="jump" aria-label="점프">점프</button>
+<div id="toast" class="hud"></div>
+<div id="help" class="hud"><span class="touchonly">왼쪽 드래그: 이동 · 오른쪽 드래그: 시점 · 점프 버튼</span><span class="deskonly">WASD/방향키: 이동 · Shift: 달리기 · 마우스 드래그: 시점 · Space: 점프</span></div>
+
+<div id="start" class="screen">
+  <div>
+    <h1>블록 마을</h1>
+    <p>작은 마을을 돌아다니며 주민들과 이야기하고 동전을 모아보세요</p>
+    <button class="btn" id="go">시작하기</button>
+    <div id="loading">마을 짓는 중…</div>
+    <small class="touchonly">휴대폰을 가로로 돌리면 전체 화면으로 플레이할 수 있어요</small>
+  </div>
+</div>
+
+<div id="rotate" class="screen">
+  <div>
+    <svg width="96" height="96" viewBox="0 0 96 96" fill="none" stroke="#ffd23f" stroke-width="5" stroke-linejoin="round"><rect x="30" y="10" width="36" height="76" rx="8"/><circle cx="48" cy="76" r="3" fill="#ffd23f"/></svg>
+    <p>휴대폰을 가로로 돌려주세요</p>
+    <div>블록 마을은 가로 화면 게임이에요</div>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
