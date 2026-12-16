@@ -28,7 +28,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #coins i{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffc61a 55%,#d99800);border:2px solid #8a5a00}
 .btn{pointer-events:auto;border:3px solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);font:inherit;cursor:pointer}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
-#fs{margin-left:auto;width:48px;height:48px;display:grid;place-items:center;padding:0}
+#view{margin-left:auto;height:48px;padding:0 14px;font-size:17px}
+#fs{width:48px;height:48px;display:grid;place-items:center;padding:0}
 #jump{position:fixed;z-index:6;right:max(28px,calc(env(safe-area-inset-right) + 16px));bottom:max(28px,calc(env(safe-area-inset-bottom) + 16px));
   width:92px;height:92px;border-radius:50%;background:var(--sun);font-size:20px;display:grid;place-items:center}
 #joy{position:fixed;z-index:4;width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;background:rgba(255,255,255,.28);border:4px solid rgba(255,255,255,.85);
@@ -74,6 +75,7 @@ body.desk .touchonly{display:none}
 <div id="top" class="hud">
   <div class="pill" id="town">블록 마을</div>
   <div class="pill" id="coins"><i></i><span id="cc">0 / 0</span></div>
+  <button class="btn" id="view" aria-label="시점 바꾸기">1인칭</button>
   <button class="btn" id="fs" aria-label="전체화면">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
   </button>

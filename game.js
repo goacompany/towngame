@@ -569,7 +569,8 @@ const P = makeChar({ skin: '#f1c79a', shirt: '#f7c825', pants: '#26336b', hair: 
 scene.add(P.root);
 const player = { pos: new THREE.Vector3(0, 0, 18), vy: 0, ground: true, face: Math.PI, speed: 0 };
 P.root.position.copy(player.pos);
-let yaw = 0, pitch = 0.32, camDist = 16;
+let yaw = 0, pitch = 0.32, camDist = 16, fp = true;
+const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 
 // ---------- NPCs ----------
 const NPCS = [
@@ -701,7 +702,7 @@ touchLayer.addEventListener('pointermove', e => {
   } else if (e.pointerId === lookId) {
     const k = e.pointerType === 'mouse' ? 0.005 : 0.0075;
     yaw -= (e.clientX - lookLast.x) * k;
-    pitch = clamp(pitch + (e.clientY - lookLast.y) * k * 0.7, 0.05, 1.25);
+    pitch = clamp(pitch + (e.clientY - lookLast.y) * k * 0.7, ...pitchRange());
     lookLast = { x: e.clientX, y: e.clientY };
   }
 });
@@ -735,6 +736,9 @@ async function goFull() {
   } catch (_) {}
   try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
 }
+const viewBtn = $('view');
+const setView = v => { fp = v; viewBtn.textContent = fp ? '1인칭' : '3인칭'; const [a, b] = pitchRange(); pitch = fp ? 0 : 0.32; pitch = clamp(pitch, a, b); };
+viewBtn.addEventListener('click', () => setView(!fp));
 $('fs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   else goFull();
@@ -822,6 +826,10 @@ function step(dt) {
     const dx = player.pos.x - c.g.position.x, dz = player.pos.z - c.g.position.z, d = Math.hypot(dx, dz);
     if (d < 3.6 && d > 0.01 && player.pos.y < 3) { player.pos.x += dx / d * (3.6 - d); player.pos.z += dz / d * (3.6 - d); }
   }
+  for (const n of npcs) {
+    const q = n.c.root.position, dx = player.pos.x - q.x, dz = player.pos.z - q.z, d = Math.hypot(dx, dz);
+    if (d < 2 && d > 0.01) { player.pos.x += dx / d * (2 - d); player.pos.z += dz / d * (2 - d); }
+  }
   const hitEdge = resolve(player.pos);
   edgeCool -= dt;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
@@ -899,6 +907,16 @@ function step(dt) {
   }
 
   // --- camera ---
+  const fpNow = fp && started;
+  P.root.visible = !fpNow;
+  camera.fov = fpNow ? 75 : (innerWidth / innerHeight < 1.3 ? 65 : 55); camera.updateProjectionMatrix();
+  if (fpNow) {
+    const cp = Math.cos(pitch);
+    camera.position.set(player.pos.x, player.pos.y + 4.75 + P.body.position.y * 0.7, player.pos.z);
+    tmpV.set(-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp).add(camera.position);
+    camera.lookAt(tmpV);
+    player.face = yaw + Math.PI; P.root.rotation.y = player.face;
+  } else {
   camTarget.set(player.pos.x, player.pos.y + 4.4, player.pos.z);
   const cp = Math.cos(pitch);
   tmpV.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
@@ -909,6 +927,7 @@ function step(dt) {
   camera.position.copy(camTarget).addScaledVector(tmpV, curDist);
   if (camera.position.y < 0.6) camera.position.y = 0.6;
   camera.lookAt(camTarget);
+  }
   scene.userData.sky.position.copy(camera.position);
   sun.position.copy(player.pos).add(SUN_OFF); sun.target.position.copy(player.pos);
 
@@ -918,12 +937,15 @@ function step(dt) {
     tmpV.set(x, y, z).project(camera);
     if (tmpV.z > 1) { el.style.visibility = 'hidden'; return; }
     el.style.visibility = '';
-    el.style.transform = `translate(${(tmpV.x * 0.5 + 0.5) * W}px,${(-tmpV.y * 0.5 + 0.5) * H}px) translate(-50%,-100%)`;
+    el.style.transform = `translate(${clamp((tmpV.x * 0.5 + 0.5) * W, 160, W - 160)}px,${clamp((-tmpV.y * 0.5 + 0.5) * H, 120, H - 40)}px) translate(-50%,-100%)`;
   };
   for (const n of npcs) if (n.talking) { const p = n.c.root.position; place(n.el, p.x, 6.4, p.z); }
   meBubbleT -= dt;
   meBubble.style.display = meBubbleT > 0 ? '' : 'none';
-  if (meBubbleT > 0) place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
+  if (meBubbleT > 0) {
+    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H * 0.78}px) translate(-50%,-100%)`; }
+    else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
+  }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
 }
 
@@ -943,7 +965,7 @@ $('go').addEventListener('click', async () => {
   $('start').style.display = 'none';
   document.body.classList.add('playing');
   started = true;
-  yaw = player.face + Math.PI;
+  yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('오늘도 평범한 하루... 맞겠지?', 3), 600);
 });
