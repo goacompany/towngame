@@ -575,17 +575,17 @@ const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 // ---------- NPCs ----------
 const NPCS = [
   { name: '안경 아저씨', o: { skin: '#f0c49a', shirt: '#2c3140', pants: '#232733', hair: '#1c1c1c', style: 'suit', tie: '#1f9d55', glasses: true, sleeve: 'long', shoes: 0x111111 },
-    lines: ['오늘도 좋은 아침이에요!', '저기... 카메라 보이지 않아요?', '우리 마을은 트루먼쇼임', '이 넥타이 협찬이에요 ㅋㅋ'], path: [[-30 - 7.6, -60], [-30 - 7.6, 60]] },
+    lines: ['엄... 오늘도 좋은 아침이에요 줴줴', '요이 저기 카메라 보이지 않아요? 줴줴', '엄... 우리 마을은 트루먼쇼임 줴줴', '요이 이 넥타이 협찬이에요 줴줴'], path: [[-30 - 7.6, -60], [-30 - 7.6, 60]] },
   { name: '별무늬 아줌마', o: { skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
-    lines: ['잠옷 입고 나와도 아무도 몰라~', '어제 하늘에서 조명이 떨어졌어!', '마을 밖으로는 못 나가 ㅋㅋ'], path: [[-60, 30 + 7.6], [60, 30 + 7.6]], pj: true },
+    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴', '요이 어제 하늘에서 조명 떨어졌어 줴줴', '엄... 마을 밖으로는 못 나가 줴줴'], path: [[-60, 30 + 7.6], [60, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['같이 동전 찾을래?', '분수대 뒤에 뭐가 있대!', '나 엄청 빨라!'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 같이 동전 찾을래? 줴줴', '엄... 분수대 뒤에 뭐가 있대 줴줴', '요이 나 엄청 빨라 줴줴'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
-    lines: ['방송으로 다 나가는 중이래', '숙제... 안 했다...', '편의점 언제 생겨?'], path: [[30 + 7.6, -60], [30 + 7.6, 60]] },
+    lines: ['엄... 방송으로 다 나가는 중이래 줴줴', '요이 숙제 안 했다 줴줴', '엄... 편의점 언제 생겨? 줴줴'], path: [[30 + 7.6, -60], [30 + 7.6, 60]] },
   { name: '빵집 할머니', o: { skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
-    lines: ['어이구 우리 강아지 왔니~', '광고 타임! 이 빵 진짜 맛있단다~', '밤에는 하늘이 꺼진단다'], path: [[60, -30 - 7.6], [-60, -30 - 7.6]] },
+    lines: ['엄... 우리 강아지 왔니 줴줴', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴', '엄... 밤에는 하늘이 꺼진단다 줴줴'], path: [[60, -30 - 7.6], [-60, -30 - 7.6]] },
   { name: '조깅맨', o: { skin: '#d9a273', shirt: '#ffffff', pants: '#e53935', hair: '#2a1a10', style: 'tee', shoes: 0x2f80ed },
-    lines: ['헉헉... 이 길만 백 번째야', '같은 사람이 계속 지나가는 것 같지 않아?'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [-37.6, 37.6]], fast: true },
+    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴', '요이 같은 사람이 계속 지나가지 않아? 줴줴'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [-37.6, 37.6]], fast: true },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -674,7 +674,17 @@ const toast = $('toast'); let toastT = 0;
 function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('on'); toastT = secs; }
 
 // ---------- input ----------
-const input = { x: 0, y: 0, run: false, jump: false };
+const input = { x: 0, y: 0, run: false, jump: false, pee: false };
+
+// ---------- pee ----------
+const PEE_N = 260;
+const peeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x4a3a00 }), PEE_N);
+peeMesh.frustumCulled = false; peeMesh.count = 0; peeMesh.userData.dyn = true; scene.add(peeMesh);
+const drops = [];
+const puddles = [];
+const puddleG = new THREE.CircleGeometry(1, 24); puddleG.rotateX(-Math.PI / 2);
+const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
+const REACT = ['엄... 거기서 싸면 어떡해 줴줴', '요이 냄새 실화냐 줴줴', '엄... 방송 중인데 줴줴', '요이 화장실 저기 있잖아 줴줴', '엄... 우리 마을 바닥 줴줴'];
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -725,6 +735,11 @@ touchLayer.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY *
     } else pd = 0;
   }, { passive: true });
 }
+const peeBtn = $('pee');
+peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.pee = true; pee.min = Math.max(pee.min, 2); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) peeBtn.addEventListener(ev, () => { input.pee = false; });
+addEventListener('keydown', e => { if (e.code === 'KeyP') { input.pee = true; pee.min = Math.max(pee.min, 2); } });
+addEventListener('keyup', e => { if (e.code === 'KeyP') input.pee = false; });
 const jumpBtn = $('jump');
 jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.jump = true; });
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -759,7 +774,7 @@ function resolve(p) {
   if (Math.abs(p.z) > BOUND) { p.z = Math.sign(p.z) * BOUND; hit = true; }
   return hit;
 }
-const EDGE_LINES = ['더 이상은 못 가요...', '어? 벽이 있는 것 같은데?', '여기가 세트장 끝인가?'];
+const EDGE_LINES = ['엄... 더 이상은 못 가요 줴줴', '요이 벽이 있는 것 같은데? 줴줴', '엄... 여기가 세트장 끝인가 줴줴'];
 let edgeCool = 0, edgeN = 0;
 
 // ---------- hot reload state ----------
@@ -777,6 +792,73 @@ if (hot?.ready) hot.ready(applyState); else applyState(hot?.data);
 // ---------- loop ----------
 const tmpV = new THREE.Vector3(), camTarget = new THREE.Vector3(), ray = new THREE.Raycaster();
 let started = false, last = performance.now(), time = 0, curDist = camDist;
+
+const dummy = new THREE.Object3D();
+function peeSound(on) {
+  if (!ac) return;
+  if (on && !pee.noise) {
+    const len = ac.sampleRate, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.8;
+    const g = ac.createGain(); g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.09, ac.currentTime + 0.15);
+    src.connect(f).connect(g).connect(ac.destination); src.start();
+    pee.noise = { src, g };
+  } else if (!on && pee.noise) {
+    const { src, g } = pee.noise; g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); src.stop(ac.currentTime + 0.4); pee.noise = null;
+  }
+}
+function updatePee(dt) {
+  pee.min -= dt;
+  const want = (input.pee || pee.min > 0) && player.ground;
+  if (want && !pee.on) {
+    pee.on = true; pee.t = 0; pee.puddle = null; peeSound(true);
+  } else if (!want && pee.on) { pee.on = false; peeSound(false); }
+  const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  if (pee.on) {
+    pee.t += dt; pee.emit += dt * 140;
+    const power = Math.min(1, pee.t * 3) * (0.85 + Math.sin(pee.t * 9) * 0.15);
+    while (pee.emit >= 1 && drops.length < PEE_N) {
+      pee.emit -= 1;
+      const sp = 7.5 * power + rand(-0.4, 0.4);
+      drops.push({ x: player.pos.x + fx * 0.75 + rand(-0.04, 0.04), y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75 + rand(-0.04, 0.04),
+        vx: fx * sp + rand(-0.25, 0.25), vy: 3.2 * power + rand(-0.3, 0.3), vz: fz * sp + rand(-0.25, 0.25) });
+    }
+    pee.emit = Math.min(pee.emit, 3);
+    if (fp) pitch += (0.62 - pitch) * Math.min(1, dt * 3);
+  }
+  let n = 0;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.vy -= 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    const gy = groundAt(d.x, d.z) + 0.02;
+    if (d.y <= gy) {
+      // grow (or start) the puddle where the stream lands
+      let p = pee.puddle;
+      if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
+        const m = new THREE.Mesh(puddleG, new THREE.MeshLambertMaterial({ color: 0xf2cf2a, emissive: 0x3a2c00, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+        m.position.set(d.x, gy + 0.01, d.z); m.scale.setScalar(0.3); m.renderOrder = 1; scene.add(m);
+        p = pee.puddle = { m, r: 0.3, life: 25 };
+        puddles.push(p);
+        if (puddles.length > 8) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
+      }
+      p.r = Math.min(2.6, p.r + 0.006); p.life = 25;
+      p.m.position.x += (d.x - p.m.position.x) * 0.01; p.m.position.z += (d.z - p.m.position.z) * 0.01;
+      p.m.scale.setScalar(p.r);
+      drops.splice(i, 1); continue;
+    }
+    dummy.position.set(d.x, d.y, d.z); dummy.updateMatrix();
+    peeMesh.setMatrixAt(n++, dummy.matrix);
+  }
+  peeMesh.count = n; peeMesh.instanceMatrix.needsUpdate = true;
+  for (let i = puddles.length - 1; i >= 0; i--) {
+    const p = puddles[i];
+    if (p === pee.puddle && pee.on) continue;
+    p.life -= dt;
+    p.m.material.opacity = Math.min(0.85, p.life / 6);
+    if (p.life <= 0) { scene.remove(p.m); p.m.material.dispose(); puddles.splice(i, 1); }
+  }
+}
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -804,9 +886,9 @@ function step(dt) {
   if (mag > 0.92 && isTouch) run = true;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const target = mag * (run ? 16 : 9.5);
+  const target = pee.on ? 0 : mag * (run ? 16 : 9.5);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
-  if (mag > 0.05) {
+  if (mag > 0.05 && !pee.on) {
     const want = Math.atan2(mx, mz);
     let d = want - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
     player.face += d * Math.min(1, dt * 12);
@@ -834,6 +916,7 @@ function step(dt) {
   edgeCool -= dt;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
+  updatePee(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
   // --- coins ---
@@ -857,8 +940,13 @@ function step(dt) {
       if (!n.talking) { n.talking = true; n.line = (n.line + 1) % n.d.lines.length; n.el.lastChild.textContent = n.d.lines[n.line]; beep(520, 780, 0.08, 'triangle', 0.05); }
       n.talkT = 2.5;
     } else if (n.talking) { n.talkT -= dt; if (n.talkT < 0 || dPlayer > 14) n.talking = false; }
+    if (pee.on && !n.reacted && dPlayer < 16) {
+      n.reacted = true; n.talking = true; n.talkT = 3;
+      n.el.lastChild.textContent = REACT[Math.floor(Math.random() * REACT.length)];
+    }
+    if (!pee.on) n.reacted = false;
     let spd = 0;
-    if (n.talking && dPlayer < 9) {
+    if (n.talking && dPlayer < (pee.on ? 16 : 9)) {
       n.face = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
     } else if (n.wait > 0) { n.wait -= dt; }
     else {
@@ -943,7 +1031,7 @@ function step(dt) {
   meBubbleT -= dt;
   meBubble.style.display = meBubbleT > 0 ? '' : 'none';
   if (meBubbleT > 0) {
-    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H * 0.78}px) translate(-50%,-100%)`; }
+    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 50}px) translate(-50%,-100%)`; }
     else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
   }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
@@ -967,7 +1055,7 @@ $('go').addEventListener('click', async () => {
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
-  setTimeout(() => sayMe('오늘도 평범한 하루... 맞겠지?', 3), 600);
+  setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴', 3), 600);
 });
 window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; } };
 }
