@@ -677,8 +677,8 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 260;
-const peeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x4a3a00 }), PEE_N);
+const PEE_N = 600;
+const peeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x4a3a00 }), PEE_N);
 peeMesh.frustumCulled = false; peeMesh.count = 0; peeMesh.userData.dyn = true; scene.add(peeMesh);
 const drops = [];
 const puddles = [];
@@ -808,7 +808,10 @@ function peeSound(on) {
     const { src, g } = pee.noise; g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); src.stop(ac.currentTime + 0.4); pee.noise = null;
   }
 }
+const pv = new THREE.Vector3(), lastPos = new THREE.Vector3();
 function updatePee(dt) {
+  if (dt > 0) { pv.subVectors(player.pos, lastPos).divideScalar(dt); pv.y = 0; if (pv.length() > 20) pv.set(0, 0, 0); }
+  lastPos.copy(player.pos);
   pee.min -= dt;
   const want = (input.pee || pee.min > 0) && player.ground;
   if (want && !pee.on) {
@@ -816,16 +819,16 @@ function updatePee(dt) {
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (pee.on) {
-    pee.t += dt; pee.emit += dt * 140;
+    pee.t += dt; pee.emit += dt * 260;
     const power = Math.min(1, pee.t * 3) * (0.85 + Math.sin(pee.t * 9) * 0.15);
     while (pee.emit >= 1 && drops.length < PEE_N) {
       pee.emit -= 1;
-      const sp = 7.5 * power + rand(-0.4, 0.4);
+      const sp = 13 * power + rand(-0.5, 0.5);
       drops.push({ x: player.pos.x + fx * 0.75 + rand(-0.04, 0.04), y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75 + rand(-0.04, 0.04),
-        vx: fx * sp + rand(-0.25, 0.25), vy: 3.2 * power + rand(-0.3, 0.3), vz: fz * sp + rand(-0.25, 0.25) });
+        vx: fx * sp + pv.x + rand(-0.3, 0.3), vy: 5 * power + rand(-0.4, 0.4), vz: fz * sp + pv.z + rand(-0.3, 0.3) });
     }
-    pee.emit = Math.min(pee.emit, 3);
-    if (fp) pitch += (0.62 - pitch) * Math.min(1, dt * 3);
+    pee.emit = Math.min(pee.emit, 5);
+    if (fp && pee.t < 0.8) pitch += (0.45 - pitch) * Math.min(1, dt * 3);
   }
   let n = 0;
   for (let i = drops.length - 1; i >= 0; i--) {
@@ -840,9 +843,9 @@ function updatePee(dt) {
         m.position.set(d.x, gy + 0.01, d.z); m.scale.setScalar(0.3); m.renderOrder = 1; scene.add(m);
         p = pee.puddle = { m, r: 0.3, life: 25 };
         puddles.push(p);
-        if (puddles.length > 8) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
+        if (puddles.length > 24) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
       }
-      p.r = Math.min(2.6, p.r + 0.006); p.life = 25;
+      p.r = Math.min(3.2, p.r + 0.006); p.life = 25;
       p.m.position.x += (d.x - p.m.position.x) * 0.01; p.m.position.z += (d.z - p.m.position.z) * 0.01;
       p.m.scale.setScalar(p.r);
       drops.splice(i, 1); continue;
@@ -886,9 +889,9 @@ function step(dt) {
   if (mag > 0.92 && isTouch) run = true;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const target = pee.on ? 0 : mag * (run ? 16 : 9.5);
+  const target = mag * (run ? 16 : 9.5);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
-  if (mag > 0.05 && !pee.on) {
+  if (mag > 0.05) {
     const want = Math.atan2(mx, mz);
     let d = want - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
     player.face += d * Math.min(1, dt * 12);
