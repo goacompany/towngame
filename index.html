@@ -45,7 +45,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #toast.on{opacity:1}
 #help{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);color:#fff;font-size:14px;background:rgba(29,36,51,.6);padding:4px 14px;border-radius:12px;transition:opacity .6s;white-space:nowrap}
 .screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;padding:20px}
-#start{background:radial-gradient(ellipse at center,rgba(255,255,255,.55),rgba(255,255,255,.1) 70%)}
+#start{cursor:pointer;background:radial-gradient(ellipse at center,rgba(255,255,255,.55),rgba(255,255,255,.1) 70%)}
 #start h1{margin:0;font:clamp(48px,10vw,96px)/1 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}
 #start p{margin:10px 0 22px;font-size:clamp(17px,2.6vw,22px);color:var(--ink)}
 #go{font:clamp(22px,3.6vw,30px) "Black Han Sans",Jua,sans-serif;padding:14px 44px;background:var(--sun)}
@@ -91,7 +91,7 @@ body.desk .touchonly{display:none}
     <p>마을을 돌아다니며 주민들과 이야기해 보세요</p>
     <button class="btn" id="go">시작하기</button>
     <div id="loading">마을 짓는 중…</div>
-    <small class="touchonly">휴대폰을 가로로 돌리면 전체 화면으로 플레이할 수 있어요</small>
+    <small>화면 아무 곳이나 터치하면 전체 화면으로 시작해요</small>
   </div>
 </div>
 
