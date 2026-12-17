@@ -684,6 +684,7 @@ const drops = [];
 const puddles = [];
 const puddleG = new THREE.CircleGeometry(1, 24); puddleG.rotateX(-Math.PI / 2);
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
+const FREAK = ['으아아아악!!! 줴줴', '엄... 뭐야 이거!!! 줴줴', '요이 따뜻해!!!! 줴줴', '엄마아아아!!! 줴줴', '요이 살려줘!!! 줴줴'];
 const REACT = ['엄... 거기서 싸면 어떡해 줴줴', '요이 냄새 실화냐 줴줴', '엄... 방송 중인데 줴줴', '요이 화장실 저기 있잖아 줴줴', '엄... 우리 마을 바닥 줴줴'];
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
@@ -828,12 +829,24 @@ function updatePee(dt) {
         vx: fx * sp + pv.x + rand(-0.3, 0.3), vy: 5 * power + rand(-0.4, 0.4), vz: fz * sp + pv.z + rand(-0.3, 0.3) });
     }
     pee.emit = Math.min(pee.emit, 5);
-    if (fp && pee.t < 0.8) pitch += (0.45 - pitch) * Math.min(1, dt * 3);
   }
   let n = 0;
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.vy -= 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    let hit = null;
+    for (const nn of npcs) {
+      const q = nn.c.root.position;
+      if (Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4 && d.y > q.y && d.y < q.y + 5.6) { hit = nn; break; }
+    }
+    if (hit) {
+      if (!(hit.freak > 0)) {
+        hit.ft = 0; hit.el.lastChild.textContent = FREAK[Math.floor(Math.random() * FREAK.length)];
+        beep(700, 1900, 0.3, 'sawtooth', 0.05);
+      }
+      hit.freak = Math.max(hit.freak || 0, 1.8);
+      drops.splice(i, 1); continue;
+    }
     const gy = groundAt(d.x, d.z) + 0.02;
     if (d.y <= gy) {
       // grow (or start) the puddle where the stream lands
@@ -939,6 +952,36 @@ function step(dt) {
   for (const n of npcs) {
     const c = n.c, p = c.root.position;
     const dPlayer = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+    if (n.freak > 0) {
+      n.freak -= dt; n.ft += dt;
+      const t = n.ft;
+      c.root.rotation.y += dt * 10 * Math.sin(t * 2.3 + 1);
+      c.body.position.set(rand(-0.18, 0.18), Math.abs(Math.sin(t * 14)) * 1.1, rand(-0.18, 0.18));
+      c.body.rotation.z = Math.sin(t * 23) * 0.3;
+      c.arms[0].rotation.set(Math.sin(t * 31) * 1.6, 0, -2.2 + Math.sin(t * 27) * 0.9);
+      c.arms[1].rotation.set(Math.cos(t * 29) * 1.6, 0, 2.2 + Math.cos(t * 25) * 0.9);
+      c.legs[0].rotation.x = Math.sin(t * 26) * 1.2; c.legs[1].rotation.x = -Math.sin(t * 26) * 1.2;
+      c.head.rotation.set(Math.sin(t * 37) * 0.35, Math.sin(t * 41) * 0.45, 0);
+      c.head.material[4] = Math.sin(t * 20) > 0 ? c.faceBlink : c.faceOpen;
+      p.y = groundAt(p.x, p.z);
+      n.talking = true; n.talkT = 1.5; n.el.style.display = '';
+      if (n.freak <= 0) {
+        c.body.position.set(0, 0, 0); c.body.rotation.z = 0; c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
+        n.flee = 1.8; n.wait = 0;
+      }
+      continue;
+    }
+    if (n.flee > 0) {
+      n.flee -= dt;
+      const ax = p.x - player.pos.x, az = p.z - player.pos.z, L = Math.hypot(ax, az) || 1;
+      p.x += ax / L * 14 * dt; p.z += az / L * 14 * dt; resolve(p);
+      n.face = Math.atan2(ax, az); n.speed = 14;
+      let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+      c.root.rotation.y += df * Math.min(1, dt * 10);
+      p.y = groundAt(p.x, p.z);
+      animChar(c, dt, 14, false);
+      continue;
+    }
     if (dPlayer < 6) {
       if (!n.talking) { n.talking = true; n.line = (n.line + 1) % n.d.lines.length; n.el.lastChild.textContent = n.d.lines[n.line]; beep(520, 780, 0.08, 'triangle', 0.05); }
       n.talkT = 2.5;
@@ -1060,5 +1103,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴', 3), 600);
 });
-window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; } };
+window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; }, set yaw(v) { yaw = v; } };
 }
