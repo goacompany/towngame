@@ -712,7 +712,7 @@ const npcs = NPCS.map((d, i) => {
   const start = d.path[0];
   c.root.position.set(start[0], 0, start[1]); scene.add(c.root);
   const el = document.createElement('div'); el.className = 'bub' + (i % 2 ? ' red' : '');
-  el.innerHTML = '<b></b><span></span>'; el.style.display = 'none'; bubbleBox.appendChild(el);
+  el.innerHTML = '<b></b><i class="gauge"><u></u></i><span></span>'; el.style.display = 'none'; bubbleBox.appendChild(el);
   el.firstChild.textContent = d.name;
   return { d, c, el, seg: 1, wait: rand(0, 2), line: -1, talking: false, talkT: 0, speed: 0, face: 0 };
 });
@@ -788,6 +788,7 @@ let shake = 0;
 function launch(n, vx, vy, vz) {
   const c = n.c;
   n.fly = { vx, vy, vz, spin: rand(8, 14) * (Math.random() < 0.5 ? -1 : 1), yspin: rand(-6, 6), bounced: false };
+  if (n.avenge) n.avenge.peeing = false;
   n.hitCool = 1.2; n.freak = 0; n.down = 0; n.flee = 0; n.push = null; n.route = null; n.home = null;
   c.body.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
   lastVictim = n.d.name; lastVictimT = time;
@@ -871,6 +872,115 @@ function updateFx(dt) {
   }
 }
 
+// ---------- villagers peeing back ----------
+const REVENGE_CHANCE = 0.15, AMMO_RATE = 0.16; // a full tank lasts about 6 s of peeing
+const AVENGE_START = ['요이 너도 당해봐라 줴줴이야', '엄... 복수다 줴줴이야', '예 받은 만큼 돌려준다 줴줴이야', '요이 이번엔 내 차례야 줴줴이야', '엄... 거기 서 줴줴이야'];
+const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 아직 많이 남았어 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
+const AVENGE_END = ['엄... 다 나왔다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 물 좀 마시고 올게 줴줴이야', '엄... 탱크 비었어 줴줴이야'];
+const PLAYER_WET = ['엄... 뭐야 따뜻해!!! 줴줴이야', '요이 나한테 왜 그래!!! 줴줴이야', '예 냄새!!! 냄새!!! 줴줴이야', '엄... 내 옷!!! 줴줴이야'];
+function startAvenge(n) {
+  const c = n.c;
+  n.revenge = false; n.freak = 0; n.flee = 0; n.route = null; n.home = null;
+  n.avenge = n.avenge && !n.avenge.over ? n.avenge : { ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 };
+  c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
+  n.el.lastChild.textContent = pickFrom(AVENGE_START, ''); n.el.classList.add('angry');
+  n.talking = true; n.talkT = 3; n.el.style.display = '';
+  beep(300, 180, 0.25, 'square', 0.06);
+}
+function endAvenge(n) {
+  n.el.lastChild.textContent = pickFrom(AVENGE_END, ''); n.el.classList.remove('angry');
+  n.avenge.over = true; // keeps its drops flying until they land
+  n.flee = 1.2; n.wait = 0;
+}
+function updateAvenger(n, dt) {
+  const c = n.c, p = c.root.position, A = n.avenge;
+  A.t += dt; A.talkT -= dt;
+  const dx = player.pos.x - p.x, dz = player.pos.z - p.z, dist = Math.hypot(dx, dz);
+  const canSee = dist < 15 && seenFrom(p.x, p.z, player.pos.x, player.pos.z) && !!roomAt(p.x, p.z) === !!roomAt(player.pos.x, player.pos.z);
+  n.talking = true; n.talkT = 1.5; n.el.style.display = '';
+  n.el.querySelector('.gauge u').style.width = (A.ammo * 100).toFixed(0) + '%';
+  A.peeing = canSee && dist > 3.5;
+  let spd = 0;
+  if (!A.peeing || dist > 11) {
+    // close in: walk straight if the way is clear, otherwise path around the houses
+    spd = 12;
+    let mx = dx / (dist || 1), mz = dz / (dist || 1);
+    A.replan -= dt;
+    if (!losClear(p.x, p.z, player.pos.x, player.pos.z, n.indoors)) {
+      if (!n.route || A.replan <= 0) { n.route = findPath(p.x, p.z, player.pos.x, player.pos.z, n.indoors) || findPath(p.x, p.z, ...nearestFree(player.pos.x, player.pos.z), n.indoors); n.ri = 0; A.replan = 0.8; }
+      const st = followPath(n, p, spd, dt);
+      if (st) { mx = st[0]; mz = st[1]; }
+    } else n.route = null;
+    if (dist > 6) { const [ax, az] = avoidDir(n, p, mx, mz); stepNPC(n, p, ax, az, spd * dt * (A.peeing ? 0.4 : 1)); n.face = Math.atan2(ax, az); }
+  } else if (dist < 5) { stepNPC(n, p, -dx / dist, -dz / dist, 4 * dt); }
+  if (A.peeing) n.face = Math.atan2(dx, dz);
+  let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+  c.root.rotation.y += df * Math.min(1, dt * 10);
+  p.y = groundAt(p.x, p.z);
+  animChar(c, dt, spd * (A.peeing ? 0.4 : 1), false);
+  if (A.peeing) {
+    c.body.rotation.x = -0.12; // lean back and let it fly
+    A.ammo -= AMMO_RATE * dt;
+    if (A.talkT < 0) { n.el.lastChild.textContent = pickFrom(AVENGE_MID, n.el.lastChild.textContent); A.talkT = rand(2.5, 4); }
+    // aim a lob at the player's chest; a little wobble so it isn't a laser
+    const fx = Math.sin(c.root.rotation.y), fz = Math.cos(c.root.rotation.y);
+    const ox = p.x + fx * NOZ, oy = p.y + 2.05, oz = p.z + fz * NOZ;
+    const tx = player.pos.x + (player.kx || 0) * 0.1, tz = player.pos.z + (player.kz || 0) * 0.1, ty = player.pos.y + 2.6;
+    const hd = Math.hypot(tx - ox, tz - oz) || 1, sp = 24, tt = hd / sp;
+    const wob = Math.sin(A.t * 3.3) * 0.04 + Math.sin(A.t * 9.1) * 0.015;
+    let ax = (tx - ox) / hd, az = (tz - oz) / hd; const ax2 = ax * Math.cos(wob) + az * Math.sin(wob); az = az * Math.cos(wob) - ax * Math.sin(wob); ax = ax2;
+    const vy = (ty - oy + 0.5 * PEE_G * tt * tt) / tt;
+    A.emit += dt * 220;
+    const nNew = Math.floor(A.emit); A.emit -= nNew;
+    for (let k = 0; k < nNew && A.drops.length < 340; k++) {
+      const age = dt * (nNew - k - 1) / nNew;
+      A.drops.push({ x: ox + ax * sp * age, y: oy + vy * age - PEE_G / 2 * age * age, z: oz + az * sp * age, vx: ax * sp, vy: vy - PEE_G * age, vz: az * sp, age });
+    }
+    if (A.ammo <= 0) { A.ammo = 0; endAvenge(n); }
+  } else c.body.rotation.x = 0;
+}
+let wetT = 0, wetLineT = 0;
+function updateEnemyPee(dt) {
+  const lists = [];
+  wetLineT -= dt;
+  for (const n of npcs) {
+    const A = n.avenge; if (!A) continue;
+    const L = A.drops;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const d = L[i];
+      d.age += dt; d.vy -= PEE_G * dt;
+      const ox = d.x, oy = d.y, oz = d.z;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (streamBlock(ox, oy, oz, d.x, d.y, d.z) >= 0) { if (Math.random() < 0.3) splashAt(d.x, d.y, d.z, 1, 0.8); L.splice(i, 1); continue; }
+      // splat on the player
+      const q = player.pos;
+      if (d.y > q.y && d.y < q.y + 5.4 && Math.hypot(d.x - q.x, d.z - q.z) < 1.3) {
+        const l = Math.hypot(d.vx, d.vz) || 1;
+        player.kx = clamp((player.kx || 0) + d.vx / l * 0.12, -5, 5); player.kz = clamp((player.kz || 0) + d.vz / l * 0.12, -5, 5);
+        wetT = Math.min(1, wetT + 0.012);
+        if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 1);
+        if (wetLineT <= 0) { sayMe(pickFrom(PLAYER_WET, ''), 1.6); wetLineT = 2.2; beep(700, 1500, 0.2, 'sawtooth', 0.04); }
+        L.splice(i, 1); continue;
+      }
+      const gy = groundAt(d.x, d.z) + 0.02;
+      if (d.y <= gy) { if (Math.random() < 0.4) splashAt(d.x, gy, d.z, 1, 1); L.splice(i, 1); continue; }
+    }
+    // the stream starts right at their body
+    if (!A.over && A.peeing && L.length) {
+      const c = n.c, p = c.root.position, fx = Math.sin(c.root.rotation.y), fz = Math.cos(c.root.rotation.y);
+      L.push({ x: p.x + fx * NOZ, y: p.y + 2.05, z: p.z + fz * NOZ, age: 0, nozzle: true });
+    }
+    lists.push(L);
+    if (A.over && !L.length) n.avenge = null;
+  }
+  fillTube(ENEMY_TUBE, lists, 0.85);
+  for (const L of lists) if (L.length && L[L.length - 1].nozzle) L.pop();
+  // yellow drips on the screen while you're getting soaked
+  wetT = Math.max(0, wetT - dt * 0.35);
+  wetEl.style.opacity = (wetT * 0.7).toFixed(3);
+}
+const wetEl = document.getElementById('wet');
+
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
@@ -900,6 +1010,54 @@ streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDraw
 const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
+const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
+// a second tube for villagers peeing back at the player
+const ENEMY_N = 700;
+const ENEMY_TUBE = (() => {
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(ENEMY_N * RING * 3), nor = new Float32Array(ENEMY_N * RING * 3), idx = new Uint32Array(ENEMY_N * RING * 6);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Mesh(geo, peeMat); m.frustumCulled = false; m.userData.dyn = true; m.renderOrder = 2; scene.add(m);
+  return { geo, pos, nor, idx, max: ENEMY_N };
+})();
+// build a tube along each list of drops (each list is one stream, in emission order)
+function fillTube(T, lists, thick) {
+  const sPos = T.pos, sNor = T.nor, sIdx = T.idx;
+  let rings = 0, vi = 0, ii = 0;
+  for (const L of lists) {
+    let prevDrawn = false;
+    for (let i = 0; i < L.length && rings < T.max; i++) {
+      const d = L[i], prev = L[i - 1], next = L[i + 1];
+      const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 4 ? prev : null;
+      const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 4 ? next : null;
+      if (!a && !b) { prevDrawn = false; continue; }
+      const p0 = (a && L[i - 3]) || a || d, p1 = (b && L[i + 3]) || b || d;
+      tA.set(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z).normalize();
+      nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
+      bA.crossVectors(nA, tA);
+      // thin at the source, swelling and rippling as it travels, pinched at the ends
+      const r = thick * (0.2 + Math.min(d.age, 0.8) * 0.45) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
+      for (let j = 0; j < RING; j++) {
+        const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
+        const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
+        sPos[vi] = d.x + nx * r; sPos[vi + 1] = d.y + ny * r; sPos[vi + 2] = d.z + nz * r;
+        sNor[vi] = nx; sNor[vi + 1] = ny; sNor[vi + 2] = nz; vi += 3;
+      }
+      if (a && prevDrawn) {
+        const base = (rings - 1) * RING;
+        for (let j = 0; j < RING; j++) {
+          const q0 = base + j, q1 = base + (j + 1) % RING, q2 = q0 + RING, q3 = q1 + RING;
+          sIdx[ii++] = q0; sIdx[ii++] = q2; sIdx[ii++] = q1; sIdx[ii++] = q1; sIdx[ii++] = q2; sIdx[ii++] = q3;
+        }
+      }
+      rings++; prevDrawn = true;
+    }
+  }
+  T.geo.setDrawRange(0, ii);
+  T.geo.index.needsUpdate = true;
+  T.geo.attributes.position.needsUpdate = true; T.geo.attributes.normal.needsUpdate = true;
+}
 // splash droplets
 const SPL_N = 450;
 const splashMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), peeMat, SPL_N);
@@ -1431,8 +1589,10 @@ function updatePee(dt) {
       hit.push = hit.push || { x: 0, z: 0 };
       hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
+      if (hit.avenge) { if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2); drops.splice(i, 1); continue; }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
+        hit.revenge = Math.random() < REVENGE_CHANCE && npcs.filter(m => m.avenge).length < 2;
         hit.ft = 0; hit.el.lastChild.textContent = pickFrom(FREAK, hit.el.lastChild.textContent); lastVictim = hit.d.name; lastVictimT = time;
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
@@ -1466,37 +1626,8 @@ function updatePee(dt) {
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
   if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: player.pos.y + 2.05, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
-  let rings = 0, vi = 0, ii = 0;
-  for (let i = 0; i < drops.length; i++) {
-    const d = drops[i], prev = drops[i - 1], next = drops[i + 1];
-    const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 4 ? prev : null;
-    const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 4 ? next : null;
-    if (!a && !b) continue;
-    const p0 = (a && drops[i - 3]) || a || d, p1 = (b && drops[i + 3]) || b || d;
-    tA.set(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z).normalize();
-    nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
-    bA.crossVectors(nA, tA);
-    // thin at the source, swelling and rippling as it travels, pinched at the ends
-    const r = (0.2 + Math.min(d.age, 0.8) * 0.45) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
-    for (let j = 0; j < RING; j++) {
-      const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
-      const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
-      sPos[vi] = d.x + nx * r; sPos[vi + 1] = d.y + ny * r; sPos[vi + 2] = d.z + nz * r;
-      sNor[vi] = nx; sNor[vi + 1] = ny; sNor[vi + 2] = nz; vi += 3;
-    }
-    if (a && rings > 0) {
-      const base = (rings - 1) * RING;
-      for (let j = 0; j < RING; j++) {
-        const q0 = base + j, q1 = base + (j + 1) % RING, q2 = q0 + RING, q3 = q1 + RING;
-        sIdx[ii++] = q0; sIdx[ii++] = q2; sIdx[ii++] = q1; sIdx[ii++] = q1; sIdx[ii++] = q2; sIdx[ii++] = q3;
-      }
-    }
-    rings++;
-  }
+  fillTube(PLAYER_TUBE, [drops], 1);
   if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
-  streamGeo.setDrawRange(0, ii);
-  streamGeo.index.needsUpdate = true;
-  streamGeo.attributes.position.needsUpdate = true; streamGeo.attributes.normal.needsUpdate = true;
   // splashes
   let n = 0;
   for (let i = splashes.length - 1; i >= 0; i--) {
@@ -1590,6 +1721,7 @@ function step(dt) {
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
   updatePee(dt);
+  updateEnemyPee(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
   // --- NPCs ---
@@ -1669,7 +1801,8 @@ function step(dt) {
           n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
           n.el.lastChild.textContent = pickFrom(DOWN, n.el.lastChild.textContent);
           beep(400, 90, 0.45, 'triangle', 0.07);
-        } else { n.flee = 0.8; n.wait = 0; }
+        } else if (n.revenge) startAvenge(n);
+        else { n.flee = 0.8; n.wait = 0; }
       }
       continue;
     }
@@ -1695,10 +1828,11 @@ function step(dt) {
       if (n.downT <= 0 && n.fallP <= 0) {
         n.down = 0; c.body.rotation.x = 0; c.body.position.set(0, 0, 0);
         for (const l of c.legs) l.rotation.set(0, 0, 0);
-        n.flee = 1.8; n.wait = 0;
+        if (n.revenge || (n.avenge && !n.avenge.over)) startAvenge(n); else { n.flee = 1.8; n.wait = 0; }
       }
       continue;
     }
+    if (n.avenge && !n.avenge.over) { updateAvenger(n, dt); continue; }
     if (n.flee > 0) {
       n.flee -= dt;
       const { rx, rz } = fleeStep(n, p, 14, dt, 0);
