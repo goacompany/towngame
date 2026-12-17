@@ -1035,6 +1035,7 @@ $('fs').addEventListener('click', () => {
 const PR = 1.1;
 function resolve(p) {
   for (const c of colliders) {
+    if (p.y >= c.h - 0.05) continue; // standing on top of it
     if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
       const dl = p.x - (c.x0 - PR), dr = c.x1 + PR - p.x, dn = p.z - (c.z0 - PR), df = c.z1 + PR - p.z;
       const m = Math.min(dl, dr, dn, df);
@@ -1249,6 +1250,16 @@ function stepNPC(n, p, dx, dz, s) {
   return Math.hypot(p.x - ox, p.z - oz);
 }
 
+// what the player is standing on: the street, or the top of something low enough to jump onto
+const CLIMB_H = 3.3;
+function playerGround(x, z, y) {
+  let g = groundAt(x, z);
+  for (const c of colliders) {
+    if (c.h > CLIMB_H || c.h <= g || y < c.h - 0.4) continue;
+    if (x > c.x0 - 0.45 && x < c.x1 + 0.45 && z > c.z0 - 0.45 && z < c.z1 + 0.45) g = c.h;
+  }
+  return g;
+}
 const EDGE_LINES = ['엄... 여기서 더는 못 가 줴줴이야', '요이 울타리 막혔네 줴줴이야', '예 동네 끝까지 와버림 줴줴이야', '요이 저 너머는 다음에 가보자 줴줴이야'];
 let edgeCool = 0, edgeN = 0, inHouse = null, enterN = 0;
 const ENTER_LINES = ['요이 남의 집 들어와도 돼? 줴줴이야', '엄... 집 예쁘다 줴줴이야', '예 집 구경 잘하고 갑니다 줴줴이야', '엄... 침대 푹신해 보임 줴줴이야', '요이 TV 켜져 있네 줴줴이야'];
@@ -1537,7 +1548,7 @@ function step(dt) {
   if (mag > 0.92 && isTouch) run = true;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const target = mag * (run ? 16 : 9.5);
+  const target = mag * (run ? 18.5 : 11);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
   if (mag > 0.05) {
     const want = Math.atan2(mx, mz);
@@ -1547,10 +1558,11 @@ function step(dt) {
     player.pos.x += mx / L * player.speed * dt;
     player.pos.z += mz / L * player.speed * dt;
   }
-  if (input.jump && player.ground) { player.vy = 17; player.ground = false; beep(330, 660, 0.18, 'sine', 0.06); }
+  if (input.jump && player.ground) { player.vy = 18.5; player.ground = false; beep(330, 660, 0.18, 'sine', 0.06); }
   input.jump = false;
+  const prevY = player.pos.y;
   player.vy -= 45 * dt; player.pos.y += player.vy * dt;
-  const gy = groundAt(player.pos.x, player.pos.z);
+  const gy = playerGround(player.pos.x, player.pos.z, Math.max(prevY, player.pos.y));
   if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
   else if (player.ground && player.pos.y - gy < 0.35) player.pos.y = gy;
   else player.ground = false;
