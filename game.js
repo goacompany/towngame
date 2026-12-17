@@ -1065,7 +1065,7 @@ function updateEnemyPee(dt) {
 const wetEl = document.getElementById('wet');
 
 // ---------- flowers that bloom where you water them ----------
-const BLOOM_MAX = 70 * 4;
+const BLOOM_MAX = 100 * 4;
 function mergeGeos(parts) {
   let n = 0; const ready = parts.map(([g, m]) => { const q = g.toNonIndexed(); q.applyMatrix4(m); n += q.attributes.position.count; return q; });
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
@@ -1137,7 +1137,7 @@ streamGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(T
 streamGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
 const sIdx = new Uint32Array((PEE_N - 1) * RING * 6);
 streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
-const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
+const peeMat = new THREE.MeshPhongMaterial({ color: 0xf6f9ff, emissive: 0x3c4250, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
@@ -1196,7 +1196,7 @@ const splashes = [];
 // ripple rings where the stream lands
 const rippleG = new THREE.RingGeometry(0.82, 1, 28); rippleG.rotateX(-Math.PI / 2);
 const ripples = Array.from({ length: 14 }, () => {
-  const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0, depthWrite: false }));
+  const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
   m.visible = false; m.renderOrder = 3; m.userData.dyn = true; scene.add(m); return { m, t: 1 };
 });
 let rippleI = 0, rippleCool = 0;
@@ -1213,7 +1213,7 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   }
   x.closePath();
   const g = x.createRadialGradient(64, 64, 8, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,214,40,0.95)'); g.addColorStop(0.75, 'rgba(250,200,30,0.85)'); g.addColorStop(1, 'rgba(230,180,20,0.5)');
+  g.addColorStop(0, 'rgba(250,252,255,0.95)'); g.addColorStop(0.75, 'rgba(236,242,250,0.85)'); g.addColorStop(1, 'rgba(215,224,236,0.5)');
   x.fillStyle = g; x.filter = 'blur(2px)'; x.fill();
   x.filter = 'none'; x.fillStyle = 'rgba(255,255,255,0.35)';
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
@@ -1684,11 +1684,12 @@ function updatePee(dt) {
     }
     if (boomed) { drops.splice(i, 1); continue; }
     // into a flower bed: flowers pop up where it lands
-    if (d.y < 2.6) {
-      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4 && Math.abs(d.z - b.z) < 4);
+    if (d.y < 3.6) {
+      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4.6 && Math.abs(d.z - b.z) < 4.6);
       if (bed) {
-        // watering from the side as it sprays over, or soaking where it lands
-        if (Math.random() < (d.y < 0.8 ? 0.05 : 0.0016)) bloom(bed, d.x, d.z);
+        // any stream over a bed waters it: a steady bloom rate while it's hit, plus random extras
+        const now = performance.now();
+        if (now - (bed.lastBloom || 0) > (d.y < 1 ? 70 : 140) || Math.random() < (d.y < 1 ? 0.12 : 0.004)) { bed.lastBloom = now; bloom(bed, d.x, d.z); }
         if (d.y < 0.8) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
       }
     }
@@ -1756,7 +1757,7 @@ function updatePee(dt) {
       // grow (or start) the puddle where the stream lands
       let p = pee.puddle;
       if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
-        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
+        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a2e36,
           transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
         m.position.set(d.x, gy + 0.01, d.z); m.rotation.y = rand(0, Math.PI * 2); m.scale.setScalar(0.3); m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
         p = pee.puddle = { m, r: 0.3, life: 25 };
