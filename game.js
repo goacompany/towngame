@@ -744,7 +744,7 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 900, RING = 10;
+const PEE_N = 1200, RING = 10, PEE_G = 11;
 // continuous stream: a tube rebuilt every frame along the flying drops
 const streamGeo = new THREE.BufferGeometry();
 const sPos = new Float32Array(PEE_N * RING * 3), sNor = new Float32Array(PEE_N * RING * 3);
@@ -944,10 +944,10 @@ function updatePee(dt) {
     for (let k = 0; k < nNew && drops.length < PEE_N; k++) {
       const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-      const pw = L0.pw + (power - L0.pw) * f, sp = 10 * pw;
-      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 11 * pw, vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
-      drops.push({ x: player.pos.x + fx * 0.75 - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - 15 * age * age,
-        z: player.pos.z + fz * 0.75 - pv.z * age + vz * age, vx, vy: vy - 30 * age, vz, age });
+      const pw = L0.pw + (power - L0.pw) * f, sp = 34 * pw;
+      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw, vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
+      drops.push({ x: player.pos.x + fx * 0.75 - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
+        z: player.pos.z + fz * 0.75 - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
     pee.emit -= nNew;
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power };
@@ -956,20 +956,29 @@ function updatePee(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.age += dt;
-    d.vy -= 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    d.vy -= PEE_G * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    // a fast jet: also test the midpoint of this step so it can't skip through someone
     let hit = null;
+    const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
     for (const nn of npcs) {
       const q = nn.c.root.position;
-      if (Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4 && d.y > q.y && d.y < q.y + 5.6) { hit = nn; break; }
+      if (d.y > q.y && d.y < q.y + 5.6 && ((Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4) || (Math.abs(mx - q.x) < 1.4 && Math.abs(mz - q.z) < 1.4))) { hit = nn; break; }
     }
+    // spray peeling off the jet
+    if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08) });
     if (hit) {
+      // the jet shoves them along
+      const L = Math.hypot(d.vx, d.vz) || 1;
+      hit.push = hit.push || { x: 0, z: 0 };
+      hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
+      const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
         hit.ft = 0; hit.el.lastChild.textContent = FREAK[Math.floor(Math.random() * FREAK.length)];
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
       if (!(hit.down > 0)) hit.freak = Math.max(hit.freak || 0, 1.8);
-      if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 0.7);
+      if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
       drops.splice(i, 1); continue;
     }
     const gy = groundAt(d.x, d.z) + 0.02;
@@ -1007,7 +1016,7 @@ function updatePee(dt) {
     nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
     bA.crossVectors(nA, tA);
     // thin at the source, swelling and rippling as it travels, pinched at the ends
-    const r = (0.1 + Math.min(d.age, 0.6) * 0.14) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
+    const r = (0.2 + Math.min(d.age, 0.8) * 0.45) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
     for (let j = 0; j < RING; j++) {
       const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
       const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
@@ -1116,6 +1125,11 @@ function step(dt) {
   // --- NPCs ---
   for (const n of npcs) {
     const c = n.c, p = c.root.position;
+    if (n.push && (n.push.x || n.push.z)) {
+      p.x += n.push.x * dt; p.z += n.push.z * dt; resolve(p);
+      const k = Math.exp(-3 * dt); n.push.x *= k; n.push.z *= k;
+      if (Math.hypot(n.push.x, n.push.z) < 0.05) n.push.x = n.push.z = 0;
+    }
     const dPlayer = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
     if (n.freak > 0) {
       n.freak -= dt; n.ft += dt;
