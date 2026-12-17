@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>블록 마을</title>
-<meta name="claude:search" content="블록 마을은 가로 화면으로 즐기는 3D 모바일 마을 탐험 게임입니다. 네모난 블록 캐릭터를 조이스틱으로 움직여 파스텔색 집과 도로, 공원이 있는 작은 마을을 돌아다니고, 주민과 대화하고 동전을 모읍니다. 블록 아바타 스타일의 3인칭 오픈월드 산책 게임입니다.">
+<meta name="claude:search" content="블록 마을은 가로 화면으로 즐기는 3D 모바일 마을 탐험 게임입니다. 네모난 블록 캐릭터를 조이스틱으로 움직여 파스텔색 집과 도로, 공원이 있는 작은 마을을 돌아다니고 주민과 대화합니다. 블록 아바타 스타일의 3인칭 오픈월드 산책 게임입니다.">
 <meta name="theme-color" content="#8cc8f5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,8 +24,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #top{top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:10px;align-items:center}
 .pill{background:rgba(255,255,255,.88);border:3px solid var(--ink);border-radius:16px;padding:4px 14px;font-size:18px;box-shadow:0 4px 0 var(--ink)}
 #town{font-family:"Black Han Sans",Jua,sans-serif;font-size:20px}
-#coins{display:flex;align-items:center;gap:8px}
-#coins i{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff6b0,#ffc61a 55%,#d99800);border:2px solid #8a5a00}
 .btn{pointer-events:auto;border:3px solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);font:inherit;cursor:pointer}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 #view{margin-left:auto;height:48px;padding:0 14px;font-size:17px}
@@ -76,7 +74,6 @@ body.desk .touchonly{display:none}
 
 <div id="top" class="hud">
   <div class="pill" id="town">블록 마을</div>
-  <div class="pill" id="coins"><i></i><span id="cc">0 / 0</span></div>
   <button class="btn" id="view" aria-label="시점 바꾸기">1인칭</button>
   <button class="btn" id="fs" aria-label="전체화면">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
@@ -90,7 +87,7 @@ body.desk .touchonly{display:none}
 <div id="start" class="screen">
   <div>
     <h1>블록 마을</h1>
-    <p>작은 마을을 돌아다니며 주민들과 이야기하고 동전을 모아보세요</p>
+    <p>마을을 돌아다니며 주민들과 이야기해 보세요</p>
     <button class="btn" id="go">시작하기</button>
     <div id="loading">마을 짓는 중…</div>
     <small class="touchonly">휴대폰을 가로로 돌리면 전체 화면으로 플레이할 수 있어요</small>

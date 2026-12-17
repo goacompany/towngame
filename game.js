@@ -17,7 +17,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const FOG = 0xcfe6f8;
-scene.fog = new THREE.Fog(FOG, 80, 260);
+scene.fog = new THREE.Fog(FOG, 90, 340);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 700);
 
 // sky dome
@@ -78,10 +78,10 @@ const overlaps = (cx, cz, w, d, pad = 0) => colliders.some(c =>
   cx + w / 2 + pad > c.x0 && cx - w / 2 - pad < c.x1 && cz + d / 2 + pad > c.z0 && cz - d / 2 - pad < c.z1);
 
 // ---------- town layout ----------
-const ROADS = [-30, 30];  // road centers on both axes
+const ROADS = [-90, -30, 30, 90];  // road centers on both axes
 const RW = 12;            // road width
-const EXT = 80;           // town half size
-const BOUND = 76;
+const EXT = 120;          // town half size
+const BOUND = 116;
 
 // ground
 {
@@ -197,18 +197,17 @@ function addWindow(g, x, y, z, wide, back) {
 // place houses facing the roads, on the outer side of each road
 const HOUSE_OFF = 17.5;
 const housePlots = [];
-for (const r of ROADS) {
-  for (const t of [-65, -49, -15, 0, 15, 49, 65]) {
-    if (ROADS.some(c => Math.abs(t - c) < 15)) continue;
-    const side = Math.sign(r);
-    housePlots.push([r + side * HOUSE_OFF, t, side > 0 ? -Math.PI / 2 : Math.PI / 2]);  // along road x=r
-    housePlots.push([t, r + side * HOUSE_OFF, side > 0 ? Math.PI : 0]);               // along road z=r
-  }
-  // inner side, beyond the park ends
-  for (const t of [-64, -46, 46, 64]) {
-    const side = -Math.sign(r);
-    housePlots.push([r + side * HOUSE_OFF, t, side > 0 ? -Math.PI / 2 : Math.PI / 2]);
-    housePlots.push([t, r + side * HOUSE_OFF, side > 0 ? Math.PI : 0]);
+for (const r of ROADS) for (const side of [1, -1]) {
+  const o = r + side * HOUSE_OFF;
+  if (Math.abs(o) > EXT - 7) continue;
+  for (const [a, b] of freeSegments(-EXT + 8, EXT - 8, RW / 2 + 7)) {
+    const n = Math.floor((b - a) / 16);
+    for (let k = 0; k < n; k++) {
+      const t = a + (b - a) / n * (k + 0.5);
+      if (Math.abs(o) < 27 && Math.abs(t) < 27) continue;   // the park
+      housePlots.push([o, t, side > 0 ? -Math.PI / 2 : Math.PI / 2]);  // along road x=r
+      housePlots.push([t, o, side > 0 ? Math.PI : 0]);               // along road z=r
+    }
   }
 }
 for (const [x, z, ry] of housePlots) {
@@ -297,7 +296,7 @@ for (const x of ROADS) for (const z of ROADS) {
 
 // trees in the yards between houses and at the back
 for (const r of ROADS) {
-  for (let t = -70; t <= 70; t += 9) {
+  for (let t = -EXT + 8; t <= EXT - 8; t += 9) {
     if (isRoadAt(t)) continue;
     for (const side of [-1, 1]) {
       const o = r + side * (RW / 2 + 5.3);
@@ -307,9 +306,9 @@ for (const r of ROADS) {
     }
   }
 }
-for (let i = 0; i < 70; i++) {
-  const a = rand(0, Math.PI * 2), d = rand(60, 76);
-  tree(Math.cos(a) * d * 1.08, Math.sin(a) * d * 1.08, rand(0.9, 1.4));
+for (let i = 0; i < 140; i++) {
+  const e = rand(EXT - 14, EXT - 4) * (Math.random() < 0.5 ? -1 : 1), t = rand(-EXT + 4, EXT - 4);
+  if (Math.random() < 0.5) tree(e, t, rand(0.9, 1.4)); else tree(t, e, rand(0.9, 1.4));
 }
 
 // hedge marking the edge of town
@@ -373,8 +372,8 @@ const fountainWater = [];
     for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) x.fillRect(6 + c * 15, 8 + r * 15, 9, 9);
   }, true);
   const tones = [0xd5dde7, 0xc6d1de, 0xdfe3e8, 0xbfcad8, 0xe8e2d8];
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2 + rand(-0.04, 0.04), dist = rand(130, 190);
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 + rand(-0.04, 0.04), dist = rand(200, 270);
     const w = rand(16, 30), h = rand(45, 120), d = rand(16, 30);
     const t = winTex.clone(); t.repeat.set(Math.round(w / 8), Math.round(h / 12)); t.needsUpdate = true;
     const m = new THREE.Mesh(boxG, new THREE.MeshLambertMaterial({ color: pick(tones), map: t }));
@@ -575,17 +574,21 @@ const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 // ---------- NPCs ----------
 const NPCS = [
   { name: '안경 아저씨', o: { skin: '#f0c49a', shirt: '#2c3140', pants: '#232733', hair: '#1c1c1c', style: 'suit', tie: '#1f9d55', glasses: true, sleeve: 'long', shoes: 0x111111 },
-    lines: ['엄... 오늘도 좋은 아침이에요 줴줴이야', '요이 저기 카메라 보이지 않아요? 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 이 넥타이 협찬이에요 줴줴이야'], path: [[-30 - 7.6, -60], [-30 - 7.6, 60]] },
+    lines: ['엄... 오늘도 좋은 아침이에요 줴줴이야', '요이 저기 카메라 보이지 않아요? 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 이 넥타이 협찬이에요 줴줴이야'], path: [[-30 - 7.6, -105], [-30 - 7.6, 105]] },
   { name: '별무늬 아줌마', o: { skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
-    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴이야', '요이 어제 하늘에서 조명 떨어졌어 줴줴이야', '엄... 마을 밖으로는 못 나가 줴줴이야'], path: [[-60, 30 + 7.6], [60, 30 + 7.6]], pj: true },
+    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴이야', '요이 어제 하늘에서 조명 떨어졌어 줴줴이야', '엄... 마을 밖으로는 못 나가 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['요이 같이 동전 찾을래? 줴줴이야', '엄... 분수대 뒤에 뭐가 있대 줴줴이야', '요이 나 엄청 빨라 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 같이 술래잡기 할래? 줴줴이야', '엄... 분수대 뒤에 뭐가 있대 줴줴이야', '요이 나 엄청 빨라 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
-    lines: ['엄... 방송으로 다 나가는 중이래 줴줴이야', '요이 숙제 안 했다 줴줴이야', '엄... 편의점 언제 생겨? 줴줴이야'], path: [[30 + 7.6, -60], [30 + 7.6, 60]] },
+    lines: ['엄... 방송으로 다 나가는 중이래 줴줴이야', '요이 숙제 안 했다 줴줴이야', '엄... 편의점 언제 생겨? 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
   { name: '빵집 할머니', o: { skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
-    lines: ['엄... 우리 강아지 왔니 줴줴이야', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴이야', '엄... 밤에는 하늘이 꺼진단다 줴줴이야'], path: [[60, -30 - 7.6], [-60, -30 - 7.6]] },
+    lines: ['엄... 우리 강아지 왔니 줴줴이야', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴이야', '엄... 밤에는 하늘이 꺼진단다 줴줴이야'], path: [[105, -30 - 7.6], [-105, -30 - 7.6]] },
   { name: '조깅맨', o: { skin: '#d9a273', shirt: '#ffffff', pants: '#e53935', hair: '#2a1a10', style: 'tee', shoes: 0x2f80ed },
-    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴이야', '요이 같은 사람이 계속 지나가지 않아? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [-37.6, 37.6]], fast: true },
+    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴이야', '요이 같은 사람이 계속 지나가지 않아? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
+  { name: '우체부 아저씨', o: { skin: '#e8b48a', shirt: '#2e6fd8', pants: '#1f3d7a', hair: '#2a1a10', style: 'shirt', hat: 'cap', hatColor: 0x1f3d7a, mustache: true },
+    lines: ['엄... 편지 왔어요 줴줴이야', '요이 이 동네 너무 넓어졌어 줴줴이야', '엄... 주소가 다 똑같은데? 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
+  { name: '강아지 산책 누나', o: { skin: '#f6cfa8', shirt: '#ff9ec4', pants: '#ffffff', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['요이 우리 강아지 못 봤어? 줴줴이야', '엄... 산책 코스가 길어졌네 줴줴이야', '요이 저 끝에 벽 있는 거 알아? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] }
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -634,30 +637,11 @@ function samplePath(p, s) {
   const a = p.pts[i - 1], b = p.pts[i % p.pts.length], t = (s - p.lens[i - 1]) / (p.lens[i] - p.lens[i - 1]);
   return { x: a.x + (b.x - a.x) * t, z: a.y + (b.y - a.y) * t, dx: b.x - a.x, dz: b.y - a.y };
 }
-const loops = [loopPath(27, 5, false), loopPath(33, 9, true)];
-const CAR_COLORS = [0xe53935, 0x2f80ed, 0xffffff, 0x58c9a0, 0xffc93c, 0xff8fb1];
+const loops = [loopPath(27, 5, false), loopPath(33, 9, true), loopPath(87, 7, false), loopPath(93, 10, true)];
+const CAR_COLORS = [0xe53935, 0x2f80ed, 0xffffff, 0x58c9a0, 0xffc93c, 0xff8fb1, 0x8e5aa8, 0x2b2f38, 0xff8f3f, 0x9fd3f2, 0xd9d9d9, 0x4f8a6e];
 const cars = [];
 loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CAR_COLORS[li * 3 + k]), p, li, s: p.total * k / 3 + li * 20, v: 11, max: 11 }); });
 
-// ---------- coins ----------
-const coinG = new THREE.CylinderGeometry(0.9, 0.9, 0.25, 22);
-coinG.rotateX(Math.PI / 2);
-const coinM = new THREE.MeshLambertMaterial({ color: 0xffc61a, emissive: 0x6a4500 });
-const coins = [];
-{
-  const spots = [[0, 9.5], [0, -9.5], [9.5, 0], [-9.5, 0], [20, 20], [-20, -20], [20, -14]];
-  let tries = 0;
-  while (spots.length < 30 && tries++ < 2000) {
-    const x = rand(-72, 72), z = rand(-72, 72);
-    if (!overlaps(x, z, 2.4, 2.4, 0.6) && spots.every(([a, b]) => Math.hypot(a - x, b - z) > 12)) spots.push([x, z]);
-  }
-  spots.forEach(([x, z], i) => {
-    const m = new THREE.Mesh(coinG, coinM); m.position.set(x, 1.6, z); m.castShadow = true; scene.add(m);
-    coins.push({ m, i, got: false });
-  });
-}
-const updCoins = () => { $('cc').textContent = `${coins.filter(c => c.got).length} / ${coins.length}`; };
-updCoins();
 
 // ---------- audio ----------
 let ac = null;
@@ -819,10 +803,8 @@ function applyState(s) {
   if (!s || typeof s !== 'object') return;
   if (Number.isFinite(s.x) && Number.isFinite(s.z)) { player.pos.set(s.x, 0, s.z); }
   if (Number.isFinite(s.yaw)) yaw = s.yaw;
-  if (Array.isArray(s.got)) for (const i of s.got) if (coins[i]) { coins[i].got = true; coins[i].m.visible = false; }
-  updCoins();
 }
-hot?.snapshot?.(() => ({ x: player.pos.x, z: player.pos.z, yaw, got: coins.filter(c => c.got).map(c => c.i) }));
+hot?.snapshot?.(() => ({ x: player.pos.x, z: player.pos.z, yaw }));
 if (hot?.ready) hot.ready(applyState); else applyState(hot?.data);
 
 // ---------- loop ----------
@@ -1032,19 +1014,6 @@ function step(dt) {
   updatePee(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
-  // --- coins ---
-  for (const c of coins) {
-    if (c.got) continue;
-    c.m.rotation.y += dt * 3; c.m.position.y = 1.8 + Math.sin(time * 3 + c.i) * 0.3;
-    if (Math.hypot(c.m.position.x - player.pos.x, c.m.position.z - player.pos.z) < 2.2 && player.pos.y < 4) {
-      c.got = true; c.m.visible = false; updCoins();
-      beep(988, 1319, 0.12, 'square', 0.05); setTimeout(() => beep(1319, 1760, 0.18, 'square', 0.05), 90);
-      const n = coins.filter(k => k.got).length;
-      if (n === coins.length) showToast('동전 다 모았다! 마을 탐험 완료!', 4);
-      else if (n % 5 === 0) showToast(`동전 ${n}개!`, 1.4);
-    }
-  }
-
   // --- NPCs ---
   for (const n of npcs) {
     const c = n.c, p = c.root.position;
@@ -1174,7 +1143,7 @@ function step(dt) {
   meBubbleT -= dt;
   meBubble.style.display = meBubbleT > 0 ? '' : 'none';
   if (meBubbleT > 0) {
-    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 50}px) translate(-50%,-100%)`; }
+    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 128}px) translate(-50%,-100%)`; }
     else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
   }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
@@ -1200,5 +1169,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴이야', 3), 600);
 });
-window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, player, npcs, cars, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
 }
