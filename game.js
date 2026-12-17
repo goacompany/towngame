@@ -575,17 +575,17 @@ const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 // ---------- NPCs ----------
 const NPCS = [
   { name: '안경 아저씨', o: { skin: '#f0c49a', shirt: '#2c3140', pants: '#232733', hair: '#1c1c1c', style: 'suit', tie: '#1f9d55', glasses: true, sleeve: 'long', shoes: 0x111111 },
-    lines: ['엄... 오늘도 좋은 아침이에요 줴줴', '요이 저기 카메라 보이지 않아요? 줴줴', '엄... 우리 마을은 트루먼쇼임 줴줴', '요이 이 넥타이 협찬이에요 줴줴'], path: [[-30 - 7.6, -60], [-30 - 7.6, 60]] },
+    lines: ['엄... 오늘도 좋은 아침이에요 줴줴이야', '요이 저기 카메라 보이지 않아요? 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 이 넥타이 협찬이에요 줴줴이야'], path: [[-30 - 7.6, -60], [-30 - 7.6, 60]] },
   { name: '별무늬 아줌마', o: { skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
-    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴', '요이 어제 하늘에서 조명 떨어졌어 줴줴', '엄... 마을 밖으로는 못 나가 줴줴'], path: [[-60, 30 + 7.6], [60, 30 + 7.6]], pj: true },
+    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴이야', '요이 어제 하늘에서 조명 떨어졌어 줴줴이야', '엄... 마을 밖으로는 못 나가 줴줴이야'], path: [[-60, 30 + 7.6], [60, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['요이 같이 동전 찾을래? 줴줴', '엄... 분수대 뒤에 뭐가 있대 줴줴', '요이 나 엄청 빨라 줴줴'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 같이 동전 찾을래? 줴줴이야', '엄... 분수대 뒤에 뭐가 있대 줴줴이야', '요이 나 엄청 빨라 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
-    lines: ['엄... 방송으로 다 나가는 중이래 줴줴', '요이 숙제 안 했다 줴줴', '엄... 편의점 언제 생겨? 줴줴'], path: [[30 + 7.6, -60], [30 + 7.6, 60]] },
+    lines: ['엄... 방송으로 다 나가는 중이래 줴줴이야', '요이 숙제 안 했다 줴줴이야', '엄... 편의점 언제 생겨? 줴줴이야'], path: [[30 + 7.6, -60], [30 + 7.6, 60]] },
   { name: '빵집 할머니', o: { skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
-    lines: ['엄... 우리 강아지 왔니 줴줴', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴', '엄... 밤에는 하늘이 꺼진단다 줴줴'], path: [[60, -30 - 7.6], [-60, -30 - 7.6]] },
+    lines: ['엄... 우리 강아지 왔니 줴줴이야', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴이야', '엄... 밤에는 하늘이 꺼진단다 줴줴이야'], path: [[60, -30 - 7.6], [-60, -30 - 7.6]] },
   { name: '조깅맨', o: { skin: '#d9a273', shirt: '#ffffff', pants: '#e53935', hair: '#2a1a10', style: 'tee', shoes: 0x2f80ed },
-    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴', '요이 같은 사람이 계속 지나가지 않아? 줴줴'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [-37.6, 37.6]], fast: true },
+    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴이야', '요이 같은 사람이 계속 지나가지 않아? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [-37.6, 37.6]], fast: true },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -684,8 +684,8 @@ const drops = [];
 const puddles = [];
 const puddleG = new THREE.CircleGeometry(1, 24); puddleG.rotateX(-Math.PI / 2);
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
-const FREAK = ['으아아아악!!! 줴줴', '엄... 뭐야 이거!!! 줴줴', '요이 따뜻해!!!! 줴줴', '엄마아아아!!! 줴줴', '요이 살려줘!!! 줴줴'];
-const REACT = ['엄... 거기서 싸면 어떡해 줴줴', '요이 냄새 실화냐 줴줴', '엄... 방송 중인데 줴줴', '요이 화장실 저기 있잖아 줴줴', '엄... 우리 마을 바닥 줴줴'];
+const FREAK = ['으아아아악!!! 줴줴이야', '엄... 뭐야 이거!!! 줴줴이야', '요이 따뜻해!!!! 줴줴이야', '엄마아아아!!! 줴줴이야', '요이 살려줘!!! 줴줴이야'];
+const REACT = ['엄... 거기서 싸면 어떡해 줴줴이야', '요이 냄새 실화냐 줴줴이야', '엄... 방송 중인데 줴줴이야', '요이 화장실 저기 있잖아 줴줴이야', '엄... 우리 마을 바닥 줴줴이야'];
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -775,7 +775,7 @@ function resolve(p) {
   if (Math.abs(p.z) > BOUND) { p.z = Math.sign(p.z) * BOUND; hit = true; }
   return hit;
 }
-const EDGE_LINES = ['엄... 더 이상은 못 가요 줴줴', '요이 벽이 있는 것 같은데? 줴줴', '엄... 여기가 세트장 끝인가 줴줴'];
+const EDGE_LINES = ['엄... 더 이상은 못 가요 줴줴이야', '요이 벽이 있는 것 같은데? 줴줴이야', '엄... 여기가 세트장 끝인가 줴줴이야'];
 let edgeCool = 0, edgeN = 0;
 
 // ---------- hot reload state ----------
@@ -824,9 +824,9 @@ function updatePee(dt) {
     const power = Math.min(1, pee.t * 3) * (0.85 + Math.sin(pee.t * 9) * 0.15);
     while (pee.emit >= 1 && drops.length < PEE_N) {
       pee.emit -= 1;
-      const sp = 13 * power + rand(-0.5, 0.5);
+      const sp = 10 * power + rand(-0.5, 0.5);
       drops.push({ x: player.pos.x + fx * 0.75 + rand(-0.04, 0.04), y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75 + rand(-0.04, 0.04),
-        vx: fx * sp + pv.x + rand(-0.3, 0.3), vy: 5 * power + rand(-0.4, 0.4), vz: fz * sp + pv.z + rand(-0.3, 0.3) });
+        vx: fx * sp + pv.x + rand(-0.3, 0.3), vy: 11 * power + rand(-0.4, 0.4), vz: fz * sp + pv.z + rand(-0.3, 0.3) });
     }
     pee.emit = Math.min(pee.emit, 5);
   }
@@ -1101,7 +1101,7 @@ $('go').addEventListener('click', async () => {
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
-  setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴', 3), 600);
+  setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴이야', 3), 600);
 });
 window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; }, set yaw(v) { yaw = v; } };
 }
