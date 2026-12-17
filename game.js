@@ -74,7 +74,8 @@ function canvasTex(w, h, draw, repeat) {
 const colliders = [];   // {x0,x1,z0,z1}
 const camBlockers = [];
 const addCol = (cx, cz, w, d) => colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
-const overlaps = (cx, cz, w, d, pad = 0) => colliders.some(c =>
+const footprints = [];
+const overlaps = (cx, cz, w, d, pad = 0) => colliders.concat(footprints).some(c =>
   cx + w / 2 + pad > c.x0 && cx - w / 2 - pad < c.x1 && cz + d / 2 + pad > c.z0 && cz - d / 2 - pad < c.z1);
 
 // ---------- town layout ----------
@@ -134,56 +135,120 @@ for (const r of ROADS) {
 // intersection patches so two road layers don't z-fight
 for (const x of ROADS) for (const z of ROADS) box(RW, 0.1, RW, asphalt, x, 0.06, z, scene, false);
 
+const leafG = new THREE.IcosahedronGeometry(1, 1);
 // ---------- houses ----------
 const WALLS = [0xf7c6d9, 0xffd77a, 0xbfe0fb, 0xc9efc6, 0xf6b2a2, 0xfff0c2, 0xd9c8f4, 0xffffff];
 const ROOFS = [0xc4524c, 0x5a6fb0, 0x7d5a4b, 0x4f8a6e, 0x8e5aa8, 0xd9853b];
 const windowFrame = mat(0xffffff), glass = mat(0x9fd3f2, { emissive: 0x15324a }), doorM = [mat(0x8a5a3c), mat(0xc0392b), mat(0x3d6fb5), mat(0x2f7d5b)];
 const ringG = new THREE.TorusGeometry(1, 0.22, 8, 20), discG = new THREE.CircleGeometry(1, 20);
 
+const FLOORS = [0xc8955f, 0xb07a4a, 0xd9b48a, 0x9c6b43], BLANKETS = [0xff8fb1, 0x6fa8ff, 0x7fd18b, 0xffc93c, 0xb07cff], SOFAS = [0x5a6fb0, 0xc4524c, 0x4f8a6e, 0x8e5aa8, 0xe0a040];
+const houseRooms = [];
+const PAPERS = [0xfff4e0, 0xe6f2ff, 0xffe8f0, 0xe9f7e2, 0xf3ecff].map(c => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.35) }));
 function makeHouse(cx, cz, rotY) {
+  const w = rand(12.5, 15), d = rand(11, 12.5), hgt = rand(8, 9), rh = rand(4.5, 5.5);
+  const swap = Math.abs(Math.sin(rotY)) > 0.5;
+  if (overlaps(cx, cz, (swap ? d : w) + 1, (swap ? w : d) + 1, 0.5)) return null;
   const g = new THREE.Group();
-  const w = rand(10, 13), d = rand(9, 11), hgt = rand(7, 9), rh = rand(4, 5.5);
+  const cs = Math.cos(rotY), sn = Math.sin(rotY);
+  // collider given in house-local coordinates
+  const colL = (lx, lz, lw, ld) => addCol(cx + lx * cs + lz * sn, cz - lx * sn + lz * cs, swap ? ld : lw, swap ? lw : ld);
   const wallM = mat(pick(WALLS)), roofM = mat(pick(ROOFS));
-  const body = box(w, hgt, d, wallM, 0, hgt / 2, 0, g);
-  // gable triangles front/back
+  const T = 0.4, fz = d / 2;
+  const DW = 3.8, DH = 5.8;
+  const dx = pick([-1, 0, 1]) * (w / 2 - 3.1);
+  // walls with a doorway in the front
+  box(w, hgt, T, wallM, 0, hgt / 2, -fz + T / 2, g); colL(0, -fz + T / 2, w, T);
+  for (const s2 of [-1, 1]) { box(T, hgt, d, wallM, s2 * (w / 2 - T / 2), hgt / 2, 0, g); colL(s2 * (w / 2 - T / 2), 0, T, d); }
+  const l0 = -w / 2, l1 = dx - DW / 2, r0 = dx + DW / 2, r1 = w / 2;
+  box(l1 - l0, hgt, T, wallM, (l0 + l1) / 2, hgt / 2, fz - T / 2, g); colL((l0 + l1) / 2, fz - T / 2, l1 - l0, T);
+  box(r1 - r0, hgt, T, wallM, (r0 + r1) / 2, hgt / 2, fz - T / 2, g); colL((r0 + r1) / 2, fz - T / 2, r1 - r0, T);
+  box(DW, hgt - DH, T, wallM, dx, DH + (hgt - DH) / 2, fz - T / 2, g);
+  // wallpaper on the inside so rooms stay bright whichever way the sun is
+  { const pm = pick(PAPERS), ph = hgt - 0.3, py = ph / 2, e = T + 0.03;
+    box(w - 2 * e, ph, 0.04, pm, 0, py, -fz + e, g, false);
+    for (const s2 of [-1, 1]) box(0.04, ph, d - 2 * e, pm, s2 * (w / 2 - e), py, 0, g, false);
+    box(l1 - l0 - e, ph, 0.04, pm, (l0 + e + l1) / 2, py, fz - e, g, false);
+    box(r1 - r0 - e, ph, 0.04, pm, (r0 + r1 - e) / 2, py, fz - e, g, false);
+    box(DW, ph - DH, 0.04, pm, dx, DH + (ph - DH) / 2, fz - e, g, false);
+    box(w - 2 * e, 0.5, 0.1, 0xffffff, 0, 0.3, -fz + e, g, false); }
+  // door frame and the door standing open inwards
+  box(DW + 0.5, 0.35, T + 0.2, windowFrame, dx, DH + 0.1, fz - T / 2, g, false);
+  for (const s2 of [-1, 1]) box(0.25, DH, T + 0.2, windowFrame, dx + s2 * (DW / 2 + 0.05), DH / 2, fz - T / 2, g, false);
+  const hinge = new THREE.Group(); hinge.position.set(dx - DW / 2 + 0.15, 0, fz - T); hinge.rotation.y = 1.35; g.add(hinge);
+  box(DW - 0.3, DH - 0.2, 0.2, pick(doorM), (DW - 0.3) / 2, (DH - 0.2) / 2, 0, hinge);
+  box(0.3, 0.3, 0.3, 0xffd23f, DW - 0.8, DH * 0.45, 0.15, hinge, false);
+  box(DW + 0.6, 0.35, 1.6, 0xcfc8bd, dx, 0.17, fz + 0.8, g);
+  // floor, ceiling and the closed gable
+  box(w - T * 2, 0.14, d - T * 2, pick(FLOORS), 0, 0.07, 0, g, false);
+  box(w - T * 2, 0.3, d - T * 2, mat(0xfaf6ef, { emissive: 0xb8b4ac }), 0, hgt - 0.15, 0, g);
   const tri = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, rh)]);
   const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: d, bevelEnabled: false }), wallM);
-  gable.position.set(0, hgt, -d / 2); gable.castShadow = gable.receiveShadow = true; g.add(gable);
-  // roof slabs
+  gable.position.set(0, hgt, -fz); gable.castShadow = true; g.add(gable);
+  // roof
   const slope = Math.atan2(rh, w / 2), sl = Math.hypot(w / 2, rh) + 1.2;
-  for (const s of [-1, 1]) {
-    const r = box(sl, 0.55, d + 1.6, roofM, s * (w / 4 + 0.15), hgt + rh / 2 + 0.25, 0, g);
-    r.rotation.z = -s * slope;
+  for (const s2 of [-1, 1]) {
+    const r = box(sl, 0.55, d + 1.6, roofM, s2 * (w / 4 + 0.15), hgt + rh / 2 + 0.25, 0, g);
+    r.rotation.z = -s2 * slope;
   }
-  box(0.7, 0.7, d + 1.7, roofM, 0, hgt + rh + 0.3, 0, g); // ridge cap
-  // chimney
+  box(0.7, 0.7, d + 1.7, roofM, 0, hgt + rh + 0.3, 0, g);
   if (Math.random() < 0.75) {
-    const cxo = rand(0.2, 0.45) * w * (Math.random() < 0.5 ? -1 : 1), czo = rand(-d / 4, d / 4);
+    const cxo = rand(0.2, 0.4) * w * (Math.random() < 0.5 ? -1 : 1), czo = rand(-d / 4, d / 4);
     box(1.4, rh + 2.5, 1.4, 0xa0533c, cxo, hgt + rh / 2 + 1.2, czo, g);
     box(1.8, 0.5, 1.8, 0x7a3c2b, cxo, hgt + rh + 2.4, czo, g);
   }
-  // door + step + windows on front (+z)
-  const fz = d / 2;
-  const dx = pick([-1, 0, 1]) * (w / 2 - 2.6);
-  box(2.4, 4.2, 0.3, pick(doorM), dx, 2.1, fz + 0.1, g);
-  box(0.35, 0.35, 0.2, 0xffd23f, dx + 0.75, 2.1, fz + 0.3, g, false);
-  box(3.4, 0.4, 1.4, 0xcfc8bd, dx, 0.2, fz + 0.7, g);
-  for (const x of [-w / 2 + 2.3, w / 2 - 2.3]) if (Math.abs(x - dx) > 3.2) addWindow(g, x, hgt * 0.55, fz, false);
+  // windows
+  for (const x of [-w / 2 + 2.4, w / 2 - 2.4]) if (Math.abs(x - dx) > 3.8) addWindow(g, x, hgt * 0.55, fz, false);
   for (const x of [-w / 4, w / 4]) addWindow(g, x, hgt * 0.55, -fz, false, true);
-  for (const s of [-1, 1]) {
-    const wg = new THREE.Group(); wg.rotation.y = s * Math.PI / 2; g.add(wg);
-    addWindow(wg, 0, hgt * 0.55, w / 2);
-  }
-  // round attic window on the gable
+  for (const s2 of [-1, 1]) { const wg = new THREE.Group(); wg.rotation.y = s2 * Math.PI / 2; g.add(wg); addWindow(wg, 0, hgt * 0.55, w / 2); }
   const ring = new THREE.Mesh(ringG, windowFrame); ring.scale.setScalar(0.9); ring.position.set(0, hgt + rh * 0.38, fz + 0.05); g.add(ring);
   const disc = new THREE.Mesh(discG, glass); disc.scale.setScalar(0.85); disc.position.set(0, hgt + rh * 0.38, fz + 0.02); g.add(disc);
-  // stone path to the sidewalk
-  box(2, 0.12, 6, 0xd9d0c0, dx, 0.07, fz + 4.2, g, false);
+  box(2.4, 0.12, 6, 0xd9d0c0, dx, 0.07, fz + 4.6, g, false);
+
+  // ---- furniture ----
+  const ix = w / 2 - T, iz = d / 2 - T, s1 = Math.random() < 0.5 ? -1 : 1;
+  const wood = 0x8a5a3c;
+  // bed in a back corner
+  { const bx = s1 * (ix - 1.8), bz = -iz + 2.7;
+    box(3.4, 0.9, 5.2, wood, bx, 0.45, bz, g); box(3.2, 0.5, 5, 0xffffff, bx, 1.1, bz, g);
+    box(3.28, 0.32, 3.2, pick(BLANKETS), bx, 1.32, bz + 0.85, g); box(2.4, 0.45, 1, 0xffffff, bx, 1.55, bz - 1.9, g);
+    box(3.4, 2.2, 0.3, wood, bx, 1.1, -iz + 0.15, g);
+    colL(bx, bz, 3.4, 5.2); }
+  // TV + sofa on the other side
+  { const tx = -s1 * (ix - 2.2);
+    box(3.2, 1.2, 1, wood, tx, 0.6, -iz + 0.55, g); box(2.8, 1.7, 0.2, 0x15171c, tx, 2.2, -iz + 0.55, g);
+    box(2.5, 1.4, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), tx, 2.2, -iz + 0.67, g, false);
+    colL(tx, -iz + 0.55, 3.2, 1);
+    const sz = -iz + 4.4, sc = pick(SOFAS);
+    box(3.8, 1, 1.5, sc, tx, 0.5, sz, g); box(3.8, 1.5, 0.45, sc, tx, 1.25, sz + 0.55, g);
+    for (const a2 of [-1, 1]) box(0.45, 1.3, 1.5, sc, tx + a2 * 1.9, 0.65, sz, g);
+    colL(tx, sz, 4.2, 1.6);
+    box(3.6, 0.04, 2.4, pick(BLANKETS), tx, 0.16, -iz + 2.45, g, false); }
+  // table + chairs near the front, away from the door
+  { const side = dx === 0 ? s1 : -Math.sign(dx), tx = side * (ix - 2.3), tz = iz - 2.5;
+    box(2.4, 0.2, 2.4, 0xd9a066, tx, 1.9, tz, g); box(0.3, 1.8, 0.3, wood, tx, 0.9, tz, g);
+    for (const o of [-1, 1]) { box(1, 0.15, 1, wood, tx + o * 1.7, 1.1, tz, g); box(0.15, 1.3, 1, wood, tx + o * 2.15, 1.7, tz, g); for (const q of [-0.4, 0.4]) box(0.12, 1.1, 0.12, wood, tx + o * 1.7 + q, 0.55, tz + q, g, false); }
+    box(0.5, 0.5, 0.5, 0xff6b8b, tx, 2.25, tz, g, false);
+    colL(tx, tz, 4.6, 2.6); }
+  // bookshelf on a side wall, plant, picture, ceiling light
+  { const bz = 0.6, bx = -s1 * (ix - 0.5);
+    if (Math.random() < 0.8) {
+      box(1, 4.4, 2.6, wood, bx, 2.2, bz, g);
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) box(0.7, 0.9, 0.35, pick(BLANKETS), bx + s1 * 0.05, 0.9 + k * 1.3, bz - 0.9 + j * 0.6, g, false);
+      colL(bx, bz, 1, 2.6);
+    }
+    box(0.9, 0.9, 0.9, 0xb5651d, s1 * (ix - 0.6), 0.45, iz - 0.6, g);
+    const pl = new THREE.Mesh(leafG, mat(0x4aa23f, { flatShading: true })); pl.scale.setScalar(0.9); pl.position.set(s1 * (ix - 0.6), 1.6, iz - 0.6); g.add(pl);
+    box(0.1, 1.6, 2.2, 0xffffff, s1 * (ix - 0.05), hgt * 0.55, 0.5, g, false);
+    box(0.12, 1.3, 1.9, pick(SOFAS), s1 * (ix - 0.06), hgt * 0.55, 0.5, g, false);
+    box(1.6, 0.25, 1.6, mat(0xfff6c8, { emissive: 0xfff0a0 }), 0, hgt - 0.4, 0, g, false);
+  }
 
   g.position.set(cx, 0, cz); g.rotation.y = rotY; scene.add(g);
-  g.traverse(o => o.isMesh && camBlockers.push(o));
-  const swap = Math.abs(Math.sin(rotY)) > 0.5;
-  addCol(cx, cz, (swap ? d : w) + 0.6, (swap ? w : d) + 0.6);
+  g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
+  footprints.push({ x0: cx - (swap ? d : w) / 2, x1: cx + (swap ? d : w) / 2, z0: cz - (swap ? w : d) / 2, z1: cz + (swap ? w : d) / 2 });
+  houseRooms.push({ x0: cx - (swap ? d : w) / 2 + 0.5, x1: cx + (swap ? d : w) / 2 - 0.5, z0: cz - (swap ? w : d) / 2 + 0.5, z1: cz + (swap ? w : d) / 2 - 0.5,
+    door: [cx + dx * cs + (fz + 3) * sn, cz - dx * sn + (fz + 3) * cs], face: rotY + Math.PI });
   return g;
 }
 function addWindow(g, x, y, z, wide, back) {
@@ -211,13 +276,11 @@ for (const r of ROADS) for (const side of [1, -1]) {
   }
 }
 for (const [x, z, ry] of housePlots) {
-  if (overlaps(x, z, 13.5, 13.5, 0.5)) continue;
   makeHouse(x, z, ry);
 }
 
 // ---------- trees, lamps, poles ----------
 const leafMs = [mat(0x5fb548, { flatShading: true }), mat(0x4aa23f, { flatShading: true }), mat(0x77c457, { flatShading: true })];
-const leafG = new THREE.IcosahedronGeometry(1, 1);
 function tree(x, z, s = 1) {
   if (overlaps(x, z, 2.5 * s, 2.5 * s, 0.3)) return;
   const g = new THREE.Group();
@@ -407,14 +470,14 @@ const clouds = [];
   scene.traverse(o => {
     if (!o.isMesh || o.userData.dyn || Array.isArray(o.material)) return;
     if (!o.material.isMeshLambertMaterial || o.material.map) return;
-    const key = o.material.uuid + (o.castShadow ? 's' : '');
-    if (!buckets.has(key)) buckets.set(key, { m: o.material, cast: o.castShadow, parts: [] });
+    const key = o.material.uuid + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '');
+    if (!buckets.has(key)) buckets.set(key, { m: o.material, cast: o.castShadow, recv: o.receiveShadow, parts: [] });
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     buckets.get(key).parts.push(g);
     victims.push(o);
   });
-  for (const { m, cast, parts } of buckets.values()) {
+  for (const { m, cast, recv, parts } of buckets.values()) {
     let n = 0; for (const g of parts) n += g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
     let k = 0;
@@ -423,7 +486,7 @@ const clouds = [];
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
     scene.add(mesh);
   }
   for (const o of victims) o.parent.remove(o);   // removed meshes keep their matrixWorld, so camera raycasts still work
@@ -574,21 +637,21 @@ const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 // ---------- NPCs ----------
 const NPCS = [
   { name: '안경 아저씨', o: { skin: '#f0c49a', shirt: '#2c3140', pants: '#232733', hair: '#1c1c1c', style: 'suit', tie: '#1f9d55', glasses: true, sleeve: 'long', shoes: 0x111111 },
-    lines: ['엄... 오늘도 좋은 아침이에요 줴줴이야', '요이 저기 카메라 보이지 않아요? 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 이 넥타이 협찬이에요 줴줴이야'], path: [[-30 - 7.6, -105], [-30 - 7.6, 105]] },
+    lines: ['엄... 출근도 안 했는데 현타 옴 줴줴이야', '요이 저기 카메라 완전 밤티 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 넥타이 협찬 받음 아자스 줴줴이야'], path: [[-30 - 7.6, -105], [-30 - 7.6, 105]] },
   { name: '별무늬 아줌마', o: { skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
-    lines: ['엄... 잠옷 입고 나와도 아무도 몰라 줴줴이야', '요이 어제 하늘에서 조명 떨어졌어 줴줴이야', '엄... 마을 밖으로는 못 나가 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
+    lines: ['엄... 잠옷 바이브체크 통과? 줴줴이야', '요이 어제 하늘에서 조명 떨어짐 난리자베스 줴줴이야', '엄... 마을 밖으론 못 나감 킹받네 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['요이 같이 술래잡기 할래? 줴줴이야', '엄... 분수대 뒤에 뭐가 있대 줴줴이야', '요이 나 엄청 빨라 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 술래잡기 ㄱ? 야르 줴줴이야', '엄... 분수대 뒤에 뭐 있대 딜루루 줴줴이야', '요이 나 오늘부터 갓생 삶 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
-    lines: ['엄... 방송으로 다 나가는 중이래 줴줴이야', '요이 숙제 안 했다 줴줴이야', '엄... 편의점 언제 생겨? 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
+    lines: ['엄... 이거 다 방송으로 나간대 샤갈 줴줴이야', '요이 숙제 안 함 오히려 좋아 줴줴이야', '엄... 점메추해 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
   { name: '빵집 할머니', o: { skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
-    lines: ['엄... 우리 강아지 왔니 줴줴이야', '요이 광고 타임! 이 빵 진짜 맛있단다 줴줴이야', '엄... 밤에는 하늘이 꺼진단다 줴줴이야'], path: [[105, -30 - 7.6], [-105, -30 - 7.6]] },
+    lines: ['엄... 우리 강아지 왔니 럭키비키 줴줴이야', '요이 이 빵 광고 아님 진심임 줴줴이야', '엄... 밤엔 하늘이 꺼진단다 할렐야루 줴줴이야'], path: [[105, -30 - 7.6], [-105, -30 - 7.6]] },
   { name: '조깅맨', o: { skin: '#d9a273', shirt: '#ffffff', pants: '#e53935', hair: '#2a1a10', style: 'tee', shoes: 0x2f80ed },
-    lines: ['엄... 헉헉 이 길만 백 번째야 줴줴이야', '요이 같은 사람이 계속 지나가지 않아? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
+    lines: ['엄... 이 길만 백 번째 뇌절 중 줴줴이야', '요이 오운완 인증 가능? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
   { name: '우체부 아저씨', o: { skin: '#e8b48a', shirt: '#2e6fd8', pants: '#1f3d7a', hair: '#2a1a10', style: 'shirt', hat: 'cap', hatColor: 0x1f3d7a, mustache: true },
-    lines: ['엄... 편지 왔어요 줴줴이야', '요이 이 동네 너무 넓어졌어 줴줴이야', '엄... 주소가 다 똑같은데? 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
+    lines: ['엄... 택배 왔음 아자스 줴줴이야', '요이 동네 넓어짐 킹받음 줴줴이야', '엄... 주소가 다 똑같음 밤티 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
   { name: '강아지 산책 누나', o: { skin: '#f6cfa8', shirt: '#ff9ec4', pants: '#ffffff', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
-    lines: ['요이 우리 강아지 못 봤어? 줴줴이야', '엄... 산책 코스가 길어졌네 줴줴이야', '요이 저 끝에 벽 있는 거 알아? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] }
+    lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] }
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -703,8 +766,8 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
 }));
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
-const FREAK = ['으아아아악!!! 줴줴이야', '엄... 뭐야 이거!!! 줴줴이야', '요이 따뜻해!!!! 줴줴이야', '엄마아아아!!! 줴줴이야', '요이 살려줘!!! 줴줴이야'];
-const REACT = ['엄... 거기서 싸면 어떡해 줴줴이야', '요이 냄새 실화냐 줴줴이야', '엄... 방송 중인데 줴줴이야', '요이 화장실 저기 있잖아 줴줴이야', '엄... 우리 마을 바닥 줴줴이야'];
+const FREAK = ['샤갈!!! 뭐야 이거 줴줴이야', '엄... 완전 밤티!!! 줴줴이야', '요이 따뜻함 난리자베스!!! 줴줴이야', '킹받네!!!! 줴줴이야', '엄마아아 억텐 아님!!! 줴줴이야'];
+const REACT = ['엄... 거기서 싸는 거 밤티 줴줴이야', '요이 냄새 실화냐 샤갈 줴줴이야', '엄... 방송 중인데 뇌절 ㄴㄴ 줴줴이야', '요이 화장실 저기 있음 줴줴이야', '엄... 바닥 난리자베스 줴줴이야'];
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -794,8 +857,9 @@ function resolve(p) {
   if (Math.abs(p.z) > BOUND) { p.z = Math.sign(p.z) * BOUND; hit = true; }
   return hit;
 }
-const EDGE_LINES = ['엄... 더 이상은 못 가요 줴줴이야', '요이 벽이 있는 것 같은데? 줴줴이야', '엄... 여기가 세트장 끝인가 줴줴이야'];
-let edgeCool = 0, edgeN = 0;
+const EDGE_LINES = ['엄... 더는 못 감 킹받네 줴줴이야', '요이 벽 있음 실화? 줴줴이야', '엄... 세트장 끝인가 현타 옴 줴줴이야'];
+let edgeCool = 0, edgeN = 0, inHouse = null, enterN = 0;
+const ENTER_LINES = ['요이 남의 집 무단침입 ㄹㅇ 줴줴이야', '엄... 인테리어 바이브 미쳤음 줴줴이야', '요이 집 구경 아자스 줴줴이야', '엄... 침대 밤티 아님 럭키비키 줴줴이야', '요이 TV 켜져 있음 난리자베스 줴줴이야'];
 
 // ---------- hot reload state ----------
 const hot = window.claude?.hot;
@@ -1009,6 +1073,9 @@ function step(dt) {
   }
   const hitEdge = resolve(player.pos);
   edgeCool -= dt;
+  const room = houseRooms.find(r => player.pos.x > r.x0 && player.pos.x < r.x1 && player.pos.z > r.z0 && player.pos.z < r.z1) || null;
+  if (room && room !== inHouse) sayMe(ENTER_LINES[enterN++ % ENTER_LINES.length]);
+  inHouse = room;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
   updatePee(dt);
@@ -1122,7 +1189,7 @@ function step(dt) {
   tmpV.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
   ray.set(camTarget, tmpV); ray.far = camDist;
   const hits = ray.intersectObjects(camBlockers, false);
-  const want = hits.length ? Math.max(3, hits[0].distance - 0.8) : camDist;
+  const want = hits.length ? Math.max(0.8, hits[0].distance - 0.5) : camDist;
   curDist += (want - curDist) * Math.min(1, dt * (want < curDist ? 20 : 4));
   camera.position.copy(camTarget).addScaledVector(tmpV, curDist);
   if (camera.position.y < 0.6) camera.position.y = 0.6;
@@ -1167,7 +1234,7 @@ $('go').addEventListener('click', async () => {
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
-  setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴이야', 3), 600);
+  setTimeout(() => sayMe('엄... 오늘도 갓생 가보자 야르 줴줴이야', 3), 600);
 });
-window.__game = { renderer, player, npcs, cars, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, houseRooms, player, npcs, cars, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
 }
