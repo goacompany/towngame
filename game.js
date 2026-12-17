@@ -756,7 +756,7 @@ const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 // splash droplets
-const SPL_N = 260;
+const SPL_N = 450;
 const splashMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), peeMat, SPL_N);
 splashMesh.frustumCulled = false; splashMesh.count = 0; splashMesh.userData.dyn = true; scene.add(splashMesh);
 const splashes = [];
@@ -1002,7 +1002,14 @@ function updatePee(dt) {
     if (tb >= 0) {
       // smack into the obstacle: splash back off it and stop
       const hx = ox + (d.x - ox) * tb, hy = oy + (d.y - oy) * tb, hz = oz + (d.z - oz) * tb;
-      if (Math.random() < 0.5 && splashes.length < SPL_N) splashes.push({ x: hx - d.vx * 0.01, y: hy, z: hz - d.vz * 0.01, vx: -d.vx * rand(0.05, 0.2) + rand(-2, 2), vy: rand(-0.5, 3), vz: -d.vz * rand(0.05, 0.2) + rand(-2, 2), s: rand(0.05, 0.1) });
+      // a little splash bouncing back off the surface
+      const L = Math.hypot(d.vx, d.vz) || 1, bx = -d.vx / L, bz = -d.vz / L;
+      const n = Math.random() < 0.45 ? 1 + (Math.random() < 0.5) : 0;
+      for (let k = 0; k < n && splashes.length < SPL_N; k++) {
+        const back = rand(1.5, 4.5), side = rand(-2.5, 2.5);
+        splashes.push({ x: hx + bx * 0.08, y: hy, z: hz + bz * 0.08,
+          vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) });
+      }
       drops.splice(i, 1); continue;
     }
     // a fast jet: also test the midpoint of this step so it can't skip through someone
