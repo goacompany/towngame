@@ -623,7 +623,6 @@ function makeChar(o) {
   if (o.bigBelly) {
     belly = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), shirtM);
     belly.scale.set(1.05, 0.95, 0.85); belly.position.set(0, 2.85, 0.55); belly.castShadow = true; body.add(belly);
-    box(0.12, 0.12, 0.05, 0xc98f6a, 0, 2.75, 1.39, body, false);
   }
   if (o.bigButt) {
     butt = new THREE.Group(); butt.position.set(0, 2.15, -1.0); body.add(butt);
@@ -681,6 +680,10 @@ const NPCS = [
     lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] },
   { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#f0c49a', shirt: '#ff7eb6', pants: '#e0569a', hair: '#4a2a18', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
     lines: ['엄... 배 나온 거 아님 행복 저장소임 줴줴이야', '요이 점메추해 삼겹살 ㄱ 줴줴이야', '엄... 배 통통 튕기기 장인 줴줴이야'], path: [[-105, -90 + 7.6], [105, -90 + 7.6]] },
+  { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#eebd94', shirt: '#ff9fcf', pants: '#d94c8f', hair: '#2a1a10', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
+    lines: ['요이 우리 셋이 계모임 함 럭키비키 줴줴이야', '엄... 핑크는 근본임 줴줴이야', '요이 배로 튕기기 대회 나감 야르 줴줴이야'], path: [[22.4, -105], [22.4, 105]] },
+  { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#f6cfa8', shirt: '#ff5fa8', pants: '#f29bc4', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
+    lines: ['엄... 언니들 어디 감? 난리자베스 줴줴이야', '요이 오늘 핑크 바이브체크 통과 줴줴이야', '엄... 배 통통은 오운완임 줴줴이야'], path: [[90 - 7.6, 105], [90 - 7.6, -105]] },
   { name: '편의점 알바생', o: { bigButt: true, skin: '#f6cfa8', shirt: '#2fbf71', pants: '#2b2b2b', hair: '#3b2616', style: 'tee', blush: true },
     lines: ['요이 1+1 행사 중 아자스 줴줴이야', '엄... 야간 알바 현타 옴 줴줴이야', '요이 영수증 필요? 줴줴이야'], path: [[-90 + 7.6, -105], [-90 + 7.6, 105]] },
   { name: '등산복 아저씨', o: { bigButt: true, skin: '#d9a273', shirt: '#e53935', pants: '#2f3542', hair: '#555555', style: 'hood', sleeve: 'long', hat: 'cap', hatColor: 0x1f3d7a, glasses: true },
@@ -1051,6 +1054,32 @@ function buildPatrol(n) {
     keep.forEach((q, j) => out.push({ x: q[0], z: q[1], wp: j === keep.length - 1 }));
   }
   n.patrol = out; n.pi = 0;
+}
+// steer around whoever is standing in the way (player, villagers, cars):
+// everybody keeps to their right, so two people walking at each other pass cleanly
+function avoidDir(n, p, dx, dz) {
+  let sx = 0, sz = 0, worst = 0;
+  const consider = (ox, oz, rad) => {
+    const rx = ox - p.x, rz = oz - p.z, ahead = rx * dx + rz * dz;
+    if (ahead <= 0 || ahead > 5 + rad) return;
+    const lat = rx * dz - rz * dx; // >0: obstacle on our left
+    const clear = 2.2 + rad - Math.abs(lat);
+    if (clear <= 0) return;
+    const w = clear * (1 - ahead / (6 + rad));
+    const side = Math.abs(lat) < 0.3 ? -1 : -Math.sign(lat); // dead ahead: go right
+    sx += side * dz * w; sz += -side * dx * w; worst = Math.max(worst, w);
+  };
+  consider(player.pos.x, player.pos.z, 0.6);
+  for (const m of npcs) if (m !== n) consider(m.c.root.position.x, m.c.root.position.z, m.down > 0 ? 2 : 0.8);
+  for (const car of cars) consider(car.g.position.x, car.g.position.z, 2.5);
+  if (!worst) return [dx, dz];
+  let ex = dx + sx * 0.9, ez = dz + sz * 0.9, l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
+  // swerving into a wall? try the other side instead
+  if (blockedAt(p.x + ex * 1.5, p.z + ez * 1.5, n.indoors)) {
+    ex = dx - sx * 0.9; ez = dz - sz * 0.9; l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
+    if (blockedAt(p.x + ex * 1.5, p.z + ez * 1.5, n.indoors)) return [dx, dz];
+  }
+  return [ex, ez];
 }
 // one frame of running away along the planned route (replanned as the player moves)
 function fleeStep(n, p, sp, dt, zig) {
@@ -1494,10 +1523,16 @@ function step(dt) {
         if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
         n.homeT -= dt;
         const st = followPath(n, p, spd, dt);
-        if (st && st[2]) { stepNPC(n, p, st[0], st[1], st[2]); n.face = Math.atan2(st[0], st[1]); }
+        if (st && st[2]) { const [ax, az] = avoidDir(n, p, st[0], st[1]); stepNPC(n, p, ax, az, st[2]); n.face = Math.atan2(ax, az); }
         else if (!st && n.route) { n.home = null; n.route = null; }
         else if (!st) { const s = Math.min(d, spd * dt); stepNPC(n, p, dx / d, dz / d, s); n.face = Math.atan2(dx, dz); }
-      } else { const s = Math.min(d, spd * dt); stepNPC(n, p, dx / d, dz / d, s); n.face = Math.atan2(dx, dz); }
+      } else {
+        const [ax, az] = avoidDir(n, p, dx / d, dz / d), s = Math.min(d, spd * dt);
+        const moved = stepNPC(n, p, ax, az, s); n.face = Math.atan2(ax, az);
+        // still wedged somewhere? plan a fresh way around
+        n.slowT = moved < s * 0.35 ? (n.slowT || 0) + dt : 0;
+        if (n.slowT > 0.6) { n.slowT = 0; n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
+      }
     }
     n.speed += (spd - n.speed) * Math.min(1, dt * 8);
     let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
