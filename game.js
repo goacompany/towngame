@@ -795,7 +795,7 @@ function boom() {
 function explodeCar(c) {
   const q = c.g.position, x = q.x, z = q.z, ry = c.g.rotation.y;
   c.dead = 7; c.g.visible = false; c.v = 0;
-  boom(); shake = 1.1;
+  boom(); shake = 0.3;
   // fireball
   for (let k = 0; k < 9; k++) {
     const m = new THREE.Mesh(fxSphere, new THREE.MeshBasicMaterial({ color: [0xfff2a0, 0xffb020, 0xff6a10, 0xff3a00][k % 4], transparent: true, depthWrite: false }));
@@ -831,7 +831,7 @@ function explodeCar(c) {
     if (d < 13 && !n.fly) { const k = (13 - d) / 13; launch(n, dx / (d || 1) * 18 * k, 10 + 14 * k, dz / (d || 1) * 18 * k); n.el.lastChild.textContent = pickFrom(['엄... 차가 터졌다!!! 줴줴이야', '요이 귀가 멍하다!!! 줴줴이야', '예 이기 무슨 일이고!!! 줴줴이야'], ''); }
   }
   const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz);
-  if (d < 12) { const k = (12 - d) / 12; player.vy = 10 + 10 * k; player.ground = false; player.kx = dx / (d || 1) * 20 * k; player.kz = dz / (d || 1) * 20 * k; }
+  if (d < 12) { const k = (12 - d) / 12; player.vy = 3 + 4 * k; player.ground = false; player.kx = dx / (d || 1) * 6 * k; player.kz = dz / (d || 1) * 6 * k; }
   sayMe(pickFrom(['엄... 차가 터져뿟다 줴줴이야', '요이 이거 내 탓이가? 줴줴이야', '예 운전자 아재 날아갔데이 줴줴이야'], ''), 3);
 }
 function updateFx(dt) {
@@ -876,7 +876,7 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 1200, RING = 10, PEE_G = 11;
+const PEE_N = 1200, RING = 10, PEE_G = 11, NOZ = 0.55;
 // continuous stream: a tube rebuilt every frame along the flying drops
 const streamGeo = new THREE.BufferGeometry();
 const sPos = new Float32Array(PEE_N * RING * 3), sNor = new Float32Array(PEE_N * RING * 3);
@@ -1342,8 +1342,8 @@ function updatePee(dt) {
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
       const pw = L0.pw + (power - L0.pw) * f, sp = 34 * pw;
       const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw, vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
-      drops.push({ x: player.pos.x + fx * 0.75 - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
-        z: player.pos.z + fz * 0.75 - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
+      drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
+        z: player.pos.z + fz * NOZ - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
     pee.emit -= nNew;
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power };
@@ -1425,7 +1425,9 @@ function updatePee(dt) {
       drops.splice(i, 1); continue;
     }
   }
-  // build the tube: drops are in emission order, so neighbours form the stream
+  // build the tube: drops are in emission order, so neighbours form the stream.
+  // While peeing, a virtual point at the body closes the gap to the newest drop.
+  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: player.pos.y + 2.05, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
   let rings = 0, vi = 0, ii = 0;
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i], prev = drops[i - 1], next = drops[i + 1];
@@ -1453,6 +1455,7 @@ function updatePee(dt) {
     }
     rings++;
   }
+  if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
   streamGeo.setDrawRange(0, ii);
   streamGeo.index.needsUpdate = true;
   streamGeo.attributes.position.needsUpdate = true; streamGeo.attributes.normal.needsUpdate = true;
@@ -1765,9 +1768,9 @@ function step(dt) {
       if (player.pos.y < 2 && !(player.hitCool > 0)) {
         const lat = hits(player.pos.x, player.pos.z, 0.6);
         if (lat !== null) {
-          player.hitCool = 1; player.vy = 16; player.ground = false;
-          player.kx = fx * c.v * 0.7 + fz * Math.sign(lat || 1) * 8; player.kz = fz * c.v * 0.7 - fx * Math.sign(lat || 1) * 8;
-          sayMe('아야!!! 와 사람을 치노!!! 줴줴이야'); beep(220, 70, 0.25, 'square', 0.07); shake = Math.max(shake, 0.5);
+          player.hitCool = 1; player.vy = 7; player.ground = false;
+          player.kx = fx * c.v * 0.25 + fz * Math.sign(lat || 1) * 3; player.kz = fz * c.v * 0.25 - fx * Math.sign(lat || 1) * 3;
+          sayMe('아야!!! 와 사람을 치노!!! 줴줴이야'); beep(220, 70, 0.25, 'square', 0.07); shake = Math.max(shake, 0.15);
         }
       }
     }
