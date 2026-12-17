@@ -720,28 +720,39 @@ let meBubbleT = 0;
 function sayMe(t, secs = 2.5) { meBubble.lastChild.textContent = t; meBubbleT = secs; }
 
 // ---------- cars ----------
+const CAR_S = 1.4; // cars are built at 1 and scaled up to fit a full-size driver
 function makeCar(color) {
-  const g = new THREE.Group();
-  box(3.6, 1.4, 7, color, 0, 1.2, 0, g);
-  box(3.2, 1.4, 3.6, color, 0, 2.6, -0.5, g);
-  box(3.25, 1.0, 3.3, 0x2a4766, 0, 2.6, -0.5, g, false);
-  box(3.0, 1.0, 0.2, 0x9fd3f2, 0, 2.6, 1.33, g, false);
+  const g = new THREE.Group(), k = new THREE.Group(); k.scale.setScalar(CAR_S); g.add(k);
+  box(3.6, 1.4, 7, color, 0, 1.2, 0, k);
+  box(3.2, 1.4, 3.6, color, 0, 2.6, -0.5, k);
+  box(3.25, 1.0, 3.3, 0x2a4766, 0, 2.6, -0.5, k, false);
+  box(3.0, 1.0, 0.2, 0x9fd3f2, 0, 2.6, 1.33, k, false);
   for (const s of [-1, 1]) {
-    box(0.7, 0.4, 0.1, 0xfff6c8, s * 1.2, 1.4, 3.52, g, false);
-    box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, g, false);
-    for (const z of [-2.2, 2.2]) { const w = cyl(0.75, 0.75, 0.6, 0x1b1b1b, s * 1.7, 0.75, z, g, 14); w.rotation.z = Math.PI / 2; }
+    box(0.7, 0.4, 0.1, 0xfff6c8, s * 1.2, 1.4, 3.52, k, false);
+    box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, k, false);
+    for (const z of [-2.2, 2.2]) { const w = cyl(0.75, 0.75, 0.6, 0x1b1b1b, s * 1.7, 0.75, z, k, 14); w.rotation.z = Math.PI / 2; }
   }
-  // the driver, leaning a little out of the driver's window
-  const SKINS = ['#f1c79a', '#e8b48a', '#d9a273', '#f6cfa8', '#c98b5e'], HAIRS = [0x1c1c1c, 0x3b2616, 0x6b3a1e, 0x8a8a8a, 0x2a1a10];
-  const skin = new THREE.Color(SKINS[Math.floor(Math.random() * SKINS.length)]).getHex();
-  const dr = new THREE.Group(); dr.position.set(1.42, 0, 0.15); g.add(dr);
-  box(0.9, 0.9, 0.85, skin, 0, 3.0, 0, dr);
-  box(0.96, 0.3, 0.92, HAIRS[Math.floor(Math.random() * HAIRS.length)], 0, 3.52, -0.03, dr);
-  for (const ex of [-0.2, 0.2]) box(0.13, 0.17, 0.04, 0x1b1b1b, ex, 3.06, 0.44, dr, false);
-  box(0.34, 0.08, 0.04, 0xb5553f, 0, 2.78, 0.44, dr, false);
-  box(0.32, 0.3, 1.1, skin, 0.42, 2.1, 0.35, dr); // elbow on the sill
-  box(0.4, 0.32, 0.5, CAR_SHIRTS[Math.floor(Math.random() * CAR_SHIRTS.length)], 0.36, 2.1, -0.15, dr);
-  g.userData.driver = dr;
+  // the driver: a proper villager, sitting, leaning out of the window with an arm on the sill
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const hat = Math.random() < 0.3;
+  const ch = makeChar({
+    skin: pick(['#f1c79a', '#e8b48a', '#d9a273', '#f6cfa8', '#c98b5e', '#f0c8a0']),
+    shirt: pick(['#ffffff', '#2f80ed', '#e53935', '#41b883', '#ffc93c', '#8e5aa8', '#ff8fb1', '#2b2f38']),
+    pants: pick(['#26336b', '#2b2b2b', '#5a4a3a']),
+    hair: pick(['#1c1c1c', '#3b2616', '#6b3a1e', '#8a8a8a', '#2a1a10']),
+    hairStyle: Math.random() < 0.25 ? 'bun' : 'short',
+    style: pick(['tee', 'shirt', 'hood', 'tee']), sleeve: Math.random() < 0.3 ? 'long' : undefined,
+    hat: hat ? pick(['cap', 'beret']) : undefined, hatColor: pick([0xe53935, 0x1f3d7a, 0xffd23f, 0x111111]),
+    glasses: Math.random() < 0.3, mustache: Math.random() < 0.3, blush: Math.random() < 0.3,
+    mouth: pick(['smile', 'open', 'smile']),
+  });
+  const dr = ch.root; dr.scale.setScalar(0.9); dr.position.set(1.2, -0.36, 0.2);
+  ch.body.rotation.z = -0.2; // lean toward the window
+  for (const l of ch.legs) l.rotation.x = -Math.PI / 2; // sitting
+  ch.arms[1].rotation.set(0, 0, 1.4);  // elbow out over the sill
+  ch.arms[0].rotation.set(-1.2, 0, 0.2); // hand on the wheel
+  g.add(dr);
+  g.drv = { root: dr, head: ch.head, ch }; // plain property: Object3D.clone() JSON-copies userData
   scene.add(g); return g;
 }
 const CAR_SHIRTS = [0xffffff, 0x2f80ed, 0xe53935, 0x41b883, 0xffc93c, 0x8e5aa8];
@@ -810,8 +821,8 @@ function explodeCar(c) {
   }
   // flying wheels, panels and the poor driver
   const fxr = Math.sin(ry), fzr = Math.cos(ry);
-  for (const [lx, lz] of [[-1.7, -2.2], [1.7, -2.2], [-1.7, 2.2], [1.7, 2.2]]) {
-    const m = new THREE.Mesh(fxWheel, mat(0x1b1b1b)); m.castShadow = true;
+  for (const [lx, lz] of [[-1.7 * CAR_S, -2.2 * CAR_S], [1.7 * CAR_S, -2.2 * CAR_S], [-1.7 * CAR_S, 2.2 * CAR_S], [1.7 * CAR_S, 2.2 * CAR_S]]) {
+    const m = new THREE.Mesh(fxWheel, mat(0x1b1b1b)); m.castShadow = true; m.scale.setScalar(CAR_S);
     m.position.set(x + lx * fzr + lz * fxr, 0.8, z - lx * fxr + lz * fzr); m.rotation.z = Math.PI / 2;
     addFx(m, { kind: 'debris', life: 5, vx: lx * rand(3, 6), vy: rand(12, 20), vz: lz * rand(2, 4), sx: rand(-8, 8), sz: rand(-8, 8) });
   }
@@ -820,7 +831,7 @@ function explodeCar(c) {
     m.scale.set(rand(0.8, 2), rand(0.3, 0.9), rand(0.8, 2)); m.position.set(x + rand(-1.5, 1.5), rand(1, 3), z + rand(-2, 2));
     addFx(m, { kind: 'debris', life: 5, vx: rand(-9, 9), vy: rand(10, 22), vz: rand(-9, 9), sx: rand(-10, 10), sz: rand(-10, 10) });
   }
-  const head = c.g.userData.driver.clone(); head.position.set(c.hx, c.hy - 3, c.hz); head.rotation.y = ry;
+  const head = c.g.drv.root.clone(); head.position.set(c.hx, c.hy - 4, c.hz); head.rotation.y = ry;
   addFx(head, { kind: 'debris', life: 5, vx: rand(-3, 3), vy: 26, vz: rand(-3, 3), sx: rand(-6, 6), sz: rand(-6, 6), driver: true });
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false }));
   sc.rotation.x = -Math.PI / 2; sc.position.set(x, groundAt(x, z) + 0.04, z);
@@ -848,7 +859,7 @@ function updateFx(dt) {
     } else if (f.kind === 'debris') {
       f.vy -= 32 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt;
       m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt;
-      const gy = groundAt(m.position.x, m.position.z) + (f.driver ? -2 : 0.35);
+      const gy = groundAt(m.position.x, m.position.z) + (f.driver ? 0.5 : 0.35);
       if (m.position.y < gy) { m.position.y = gy; if (f.vy < -4) { f.vy *= -0.35; f.vx *= 0.6; f.vz *= 0.6; f.sx *= 0.5; f.sz *= 0.5; } else { f.vy = 0; f.vx *= 0.9; f.vz *= 0.9; f.sx *= 0.9; f.sz *= 0.9; } }
       if (u > 0.8) m.scale.multiplyScalar(0.94);
     } else if (f.kind === 'scorch') {
@@ -1200,7 +1211,7 @@ function avoidDir(n, p, dx, dz) {
   };
   consider(player.pos.x, player.pos.z, 0.6);
   for (const m of npcs) if (m !== n) consider(m.c.root.position.x, m.c.root.position.z, m.down > 0 ? 2 : 0.8);
-  for (const car of cars) if (!(car.dead > 0)) consider(car.g.position.x, car.g.position.z, 2.5);
+  for (const car of cars) if (!(car.dead > 0)) consider(car.g.position.x, car.g.position.z, 3.5);
   if (!worst) return [dx, dz];
   let ex = dx + sx * 0.9, ez = dz + sz * 0.9, l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
   // swerving into a wall? try the other side instead
@@ -1303,7 +1314,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
   for (const car of cars) {
     if (car.dead > 0) continue;
     const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (Math.hypot(x1 - q.x, z1 - q.z) < 2.6 || Math.hypot(cx - q.x, cz - q.z) < 2.6) if (y1 < 3.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 2.6 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
+    if (Math.hypot(x1 - q.x, z1 - q.z) < 3.4 || Math.hypot(cx - q.x, cz - q.z) < 3.4) if (y1 < 4.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 3.4 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
   }
   // hedge at the edge of town
   if ((Math.abs(x1) > EXT || Math.abs(z1) > EXT) && y1 < 2.2 && best < 0) best = 1;
@@ -1359,9 +1370,13 @@ function updatePee(dt) {
     for (const car of cars) {
       if (car.dead > 0) continue;
       // closest point of this step to the driver's head
+      if (!car.hit) continue;
       const sx = d.x - ox, sy = d.y - oy, sz = d.z - oz, sl = sx * sx + sy * sy + sz * sz || 1;
-      const t = clamp(((car.hx - ox) * sx + (car.hy - oy) * sy + (car.hz - oz) * sz) / sl, 0, 1);
-      if (Math.hypot(ox + sx * t - car.hx, oy + sy * t - car.hy, oz + sz * t - car.hz) < 1.0) { explodeCar(car); boomed = true; break; }
+      for (const h of car.hit) {
+        const t = clamp(((h.x - ox) * sx + (h.y - oy) * sy + (h.z - oz) * sz) / sl, 0, 1);
+        if (Math.hypot(ox + sx * t - h.x, oy + sy * t - h.y, oz + sz * t - h.z) < 1.1) { boomed = true; break; }
+      }
+      if (boomed) { explodeCar(car); break; }
     }
     if (boomed) { drops.splice(i, 1); continue; }
     const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
@@ -1537,7 +1552,7 @@ function step(dt) {
   for (const c of cars) {
     if (c.dead > 0) continue;
     const dx = player.pos.x - c.g.position.x, dz = player.pos.z - c.g.position.z, d = Math.hypot(dx, dz);
-    if (d < 3.6 && d > 0.01 && player.pos.y < 3) { player.pos.x += dx / d * (3.6 - d); player.pos.z += dz / d * (3.6 - d); }
+    if (d < 4.8 && d > 0.01 && player.pos.y < 4) { player.pos.x += dx / d * (4.8 - d); player.pos.z += dz / d * (4.8 - d); }
   }
   for (const n of npcs) {
     const q = n.c.root.position, dx = player.pos.x - q.x, dz = player.pos.z - q.z, d = Math.hypot(dx, dz);
@@ -1743,7 +1758,7 @@ function step(dt) {
       if (along > 0 && along < near && lat < 3.4) want = 0;
     };
     // they don't stop for people any more, only for the car in front
-    for (const o of cars) if (o !== c && o.li === c.li && !(o.dead > 0)) check(o.g.position.x, o.g.position.z, 11);
+    for (const o of cars) if (o !== c && o.li === c.li && !(o.dead > 0)) check(o.g.position.x, o.g.position.z, 14);
     c.v += (want - c.v) * Math.min(1, dt * (want ? 1.5 : 5));
     c.s += c.v * dt;
     const nx = samplePath(c.p, c.s);
@@ -1751,11 +1766,17 @@ function step(dt) {
     const ty = Math.atan2(nx.dx, nx.dz);
     let d = ty - c.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     c.g.rotation.y += d * Math.min(1, dt * 10);
-    c.g.userData.driver.children[0].getWorldPosition(tmpH); c.hx = tmpH.x; c.hy = tmpH.y; c.hz = tmpH.z;
+    { const ch = c.g.drv.ch; ch.head.rotation.y = Math.sin(time * 0.7 + c.li * 2 + c.s * 0.01) * 0.35;
+      ch.blinkT -= dt; if (ch.blinkT < 0) { ch.head.material[4] = ch.faceBlink; if (ch.blinkT < -0.12) { ch.head.material[4] = ch.faceOpen; ch.blinkT = rand(2, 5); } } }
+    c.g.drv.head.getWorldPosition(tmpH); c.hx = tmpH.x; c.hy = tmpH.y; c.hz = tmpH.z;
+    // hit points for the stream: head, shoulder and the hand hanging out of the window
+    { const arm = c.g.drv.ch.arms[1]; arm.updateWorldMatrix(true, false);
+      c.hit = c.hit || [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      c.hit[0].copy(tmpH); c.hit[1].set(0, 0, 0).applyMatrix4(arm.matrixWorld); c.hit[2].set(0, -1.7, 0).applyMatrix4(arm.matrixWorld); }
     // run people over
     if (c.v > 6) {
       const fx = Math.sin(c.g.rotation.y), fz = Math.cos(c.g.rotation.y);
-      const hits = (x, z, r) => { const dx = x - nx.x, dz = z - nx.z, al = dx * fx + dz * fz, lat = dx * fz - dz * fx; return Math.abs(al) < 3.5 + r && Math.abs(lat) < 1.8 + r ? lat : null; };
+      const hits = (x, z, r) => { const dx = x - nx.x, dz = z - nx.z, al = dx * fx + dz * fz, lat = dx * fz - dz * fx; return Math.abs(al) < 3.5 * CAR_S + r && Math.abs(lat) < 1.8 * CAR_S + r ? lat : null; };
       for (const n of npcs) {
         const q = n.c.root.position;
         if (n.fly || n.hitCool > 0 || q.y > 2) continue;
