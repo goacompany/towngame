@@ -17,12 +17,12 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const FOG = 0xcfe6f8;
-scene.fog = new THREE.Fog(FOG, 90, 340);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 700);
+scene.fog = new THREE.Fog(FOG, 120, 640);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 900);
 
 // sky dome
 {
-  const g = new THREE.SphereGeometry(500, 32, 16);
+  const g = new THREE.SphereGeometry(800, 32, 16);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(0x4f9fe8) }, bot: { value: new THREE.Color(0xd6ecfb) } },
@@ -78,23 +78,41 @@ const footprints = [];
 const overlaps = (cx, cz, w, d, pad = 0) => colliders.concat(footprints).some(c =>
   cx + w / 2 + pad > c.x0 && cx - w / 2 - pad < c.x1 && cz + d / 2 + pad > c.z0 && cz - d / 2 - pad < c.z1);
 
+// ---------- island shapes ----------
+function roundRect(h, r) {
+  const s = new THREE.Shape();
+  s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h);
+  s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return s;
+}
+// a flat-topped slab whose sides slope outwards and down (the bevel makes the slope)
+function slab(h, r, depth, slopeH, slopeW) {
+  const g = new THREE.ExtrudeGeometry(roundRect(h, r), { depth, bevelEnabled: true, bevelThickness: slopeH, bevelSize: slopeW, bevelSegments: 3, curveSegments: 10 });
+  g.rotateX(-Math.PI / 2); g.translate(0, slopeH, 0); return g;
+}
+// distance outside the island's sandy edge (negative inside)
+const shoreDist = (x, z, h = BEACH, r = 44) => { const qx = Math.abs(x) - h + r, qz = Math.abs(z) - h + r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; };
+
 // ---------- town layout ----------
 const ROADS = [-90, -30, 30, 90];  // road centers on both axes
 const RW = 12;            // road width
 const EXT = 120;          // town half size
-const BOUND = 116;
+const BOUND = 116;        // villagers stay in town
+const PBOUND = 147;       // the player can walk out onto the beach
+const ISL = 134, BEACH = 150; // grass and sand half sizes
 
 // ground
 {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(0x9ad46e));
-  g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+  // grass plateau with a soft edge, sitting on a sandy beach that slopes into the sea
+  // (a slab's top is at depth + 2 * slope height)
+  const grass = new THREE.Mesh(slab(ISL, 26, 1, 0.15, 0.8), mat(0x9ad46e)); grass.position.y = -(1 + 0.3); grass.receiveShadow = true; scene.add(grass);
+  const sand = new THREE.Mesh(slab(BEACH, 44, 2, 2.2, 11), mat(0xf1dca6)); sand.position.y = -0.06 - (2 + 4.4); sand.receiveShadow = true; scene.add(sand);
   const park = box(48, 0.06, 48, 0x86cc5c, 0, 0.03, 0, scene, false);
   park.castShadow = false;
 }
 
 const asphalt = mat(0x50555e), walk = mat(0xd8d2c8), curb = mat(0xb9b3a8);
 const isRoadAt = t => ROADS.some(r => Math.abs(t - r) < RW / 2);
-const groundAt = (x, z) => ROADS.some(r => (Math.abs(Math.abs(x - r) - 7.6) < 1.6 && !isRoadAt(z)) || (Math.abs(Math.abs(z - r) - 7.6) < 1.6 && !isRoadAt(x))) ? 0.3 : 0;
+const groundAt = (x, z) => shoreDist(x, z) > 2.5 ? -0.6 : ROADS.some(r => (Math.abs(Math.abs(x - r) - 7.6) < 1.6 && !isRoadAt(z)) || (Math.abs(Math.abs(z - r) - 7.6) < 1.6 && !isRoadAt(x))) ? 0.3 : 0;
 // segments along a road that are not inside a crossing road
 function freeSegments(from, to, gap) {
   const cuts = ROADS.map(r => [r - gap, r + gap]).sort((a, b) => a[0] - b[0]);
@@ -374,15 +392,6 @@ for (let i = 0; i < 140; i++) {
   if (Math.random() < 0.5) tree(e, t, rand(0.9, 1.4)); else tree(t, e, rand(0.9, 1.4));
 }
 
-// hedge marking the edge of town
-{
-  const hm = mat(0x3f8f3a, { flatShading: true });
-  for (const s of [-1, 1]) {
-    box(EXT * 2 + 4, 2.2, 2.2, hm, 0, 1.1, s * (EXT + 1), scene);
-    box(2.2, 2.2, EXT * 2 + 4, hm, s * (EXT + 1), 1.1, 0, scene);
-  }
-}
-
 // ---------- park in the middle ----------
 const fountainWater = [];
 const fountain = { stain: 0, water: null, spout: null };
@@ -437,21 +446,90 @@ const flowerBeds = [];
   addCol(20, -20, 3.4, 3.4);
 }
 
-// ---------- city skyline in the distance ----------
+// ---------- the sea around the island ----------
+const sea = { mat: null, foam: null, boat: null };
 {
-  const winTex = canvasTex(64, 128, (x, w, h) => {
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
-    x.fillStyle = '#c3cfdc';
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) x.fillRect(6 + c * 15, 8 + r * 15, 9, 9);
-  }, true);
-  const tones = [0xd5dde7, 0xc6d1de, 0xdfe3e8, 0xbfcad8, 0xe8e2d8];
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * Math.PI * 2 + rand(-0.04, 0.04), dist = rand(200, 270);
-    const w = rand(16, 30), h = rand(45, 120), d = rand(16, 30);
-    const t = winTex.clone(); t.repeat.set(Math.round(w / 8), Math.round(h / 12)); t.needsUpdate = true;
-    const m = new THREE.Mesh(boxG, new THREE.MeshLambertMaterial({ color: pick(tones), map: t }));
-    m.scale.set(w, h, d); m.position.set(Math.cos(a) * dist, h / 2, Math.sin(a) * dist); m.rotation.y = -a;
-    scene.add(m);
+  // gently waving water, turquoise in the shallows and deep blue further out
+  const N = 160, S = 1800, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+  const shallow = new THREE.Color(0x46d6cf), mid = new THREE.Color(0x2a9be0), deep = new THREE.Color(0x1d6fc4);
+  for (let i = 0; i < pos.count; i++) {
+    const d = shoreDist(pos.getX(i), pos.getZ(i));
+    if (d < 60) c.copy(shallow).lerp(mid, clamp(d / 60, 0, 1)); else c.copy(mid).lerp(deep, clamp((d - 60) / 220, 0, 1));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x9fd8ff, transparent: true, opacity: 0.9 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = { value: 0 }; sea.mat = sh;
+    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n transformed.y += sin(position.x * 0.045 + uT * 1.1) * 0.22 + cos(position.z * 0.06 + uT * 0.8) * 0.18 + sin((position.x + position.z) * 0.12 + uT * 2.0) * 0.06;');
+  };
+  const w = new THREE.Mesh(g, m); w.position.y = -0.62; w.receiveShadow = true; w.userData.dyn = true; w.renderOrder = 1; scene.add(w);
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x1b5f8f })); bed.rotation.x = -Math.PI / 2; bed.position.y = -7; scene.add(bed);
+  // white foam where the waves meet the sand
+  const fs = roundRect(BEACH + 4.6, 48.6); fs.holes.push(roundRect(BEACH + 1.4, 45.4));
+  const fg = new THREE.ShapeGeometry(fs, 16); fg.rotateX(-Math.PI / 2);
+  const foam = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+  foam.position.y = -0.5; foam.userData.dyn = true; foam.renderOrder = 2; scene.add(foam); sea.foam = foam;
+}
+// palm trees, beach umbrellas and a little pier
+function palm(x, z, s = 1, parent = scene) {
+  const g = new THREE.Group(), lean = rand(-0.35, 0.35), dir = rand(0, Math.PI * 2);
+  let px = 0, py = 0;
+  for (let k = 0; k < 7; k++) {
+    const seg = cyl(0.42 - k * 0.03, 0.48 - k * 0.03, 1.5, 0x9c7a4e, px, py + 0.75, 0, g, 8);
+    seg.rotation.z = -lean * 0.5; px += Math.sin(lean) * 0.5; py += 1.45;
+  }
+  const lm = mat(0x3fae4a, { flatShading: true });
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2, f = new THREE.Group(); f.position.set(px, py + 0.2, 0); f.rotation.y = a; g.add(f);
+    const leaf = box(0.9, 0.12, 4.2, lm, 0, 0, 2, f); leaf.rotation.x = 0.45 + rand(-0.1, 0.15);
+  }
+  for (let k = 0; k < 3; k++) { const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), mat(0x6b4a2a)); c2.position.set(px + Math.cos(k * 2.1) * 0.4, py - 0.2, Math.sin(k * 2.1) * 0.4); g.add(c2); }
+  g.position.set(x, 0, z); g.rotation.y = dir; g.scale.setScalar(s); parent.add(g);
+  return g;
+}
+{
+  // palms all round the beach
+  for (let k = 0; k < 44; k++) {
+    const side = k % 4, t = rand(-118, 118), o = rand(137, 145) * (side < 2 ? 1 : -1);
+    const [x, z] = side % 2 ? [o, t] : [t, o];
+    if (shoreDist(x, z) > -4) continue;
+    palm(x, z, rand(0.9, 1.3)); addCol(x, z, 0.9, 0.9);
+  }
+  // beach umbrellas with towels
+  const stripes = [[0xff5a5a, 0xffffff], [0x3f9bff, 0xffffff], [0xffd23f, 0xff8f3f], [0x5ad17a, 0xffffff]];
+  for (let k = 0; k < 14; k++) {
+    const side = k % 4, t = rand(-100, 100), o = rand(139, 144) * (side < 2 ? 1 : -1);
+    const [x, z] = side % 2 ? [o, t] : [t, o];
+    const g = new THREE.Group(), [c1, c2] = stripes[k % stripes.length];
+    cyl(0.12, 0.12, 4.6, 0xeeeeee, 0, 2.3, 0, g, 6);
+    for (let q = 0; q < 8; q++) {
+      const seg = new THREE.Mesh(new THREE.ConeGeometry(3, 1.2, 8, 1, true, q * Math.PI / 4, Math.PI / 4), mat(q % 2 ? c1 : c2, { side: THREE.DoubleSide }));
+      seg.position.y = 4.6; seg.castShadow = true; g.add(seg);
+    }
+    box(2, 0.06, 3.6, pick([0xff8fb1, 0x7fc8ff, 0xffe066, 0xb07cff]), 1.8, 0.04, 0, g, false);
+    g.position.set(x, 0, z); g.rotation.y = rand(0, 6.3); scene.add(g);
+    addCol(x, z, 0.5, 0.5);
+  }
+  // wooden pier out into the sea, with a little boat
+  const pier = new THREE.Group(), wood = mat(0xa9773f);
+  box(5, 0.4, 40, wood, 0, 0.4, 0, pier);
+  for (let z = -18; z <= 18; z += 6) for (const s2 of [-1, 1]) cyl(0.3, 0.3, 4, 0x7a5230, s2 * 2.3, -1.6, z, pier, 8);
+  pier.position.set(40, 0, BEACH + 14); scene.add(pier);
+  const boat = new THREE.Group();
+  box(3.4, 1.2, 8, 0xffffff, 0, 0.2, 0, boat); box(3.6, 0.3, 8.2, 0xe53935, 0, 0.85, 0, boat); box(2.2, 1.4, 2.4, 0x2f80ed, 0, 1.6, -1, boat);
+  boat.position.set(46.5, -0.4, BEACH + 22); boat.traverse(o => o.userData.dyn = true); scene.add(boat); sea.boat = boat;
+  // far-off islands on the horizon
+  for (let k = 0; k < 7; k++) {
+    const a = k / 7 * Math.PI * 2 + rand(-0.2, 0.2), d = rand(340, 520), x = Math.cos(a) * d, z = Math.sin(a) * d, r = rand(28, 55);
+    const isl = new THREE.Group();
+    cyl(r, r + 6, 2, 0xf1dca6, 0, -0.4, 0, isl, 24);
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(r * 0.8, 18, 10), mat(pick([0x5fb54a, 0x4fa34a, 0x6cc15a]), { flatShading: true }));
+    hill.scale.y = rand(0.35, 0.7); hill.position.y = 0; isl.add(hill);
+    for (let q = 0; q < 4; q++) palm(rand(-r * 0.7, r * 0.7), rand(-r * 0.7, r * 0.7), rand(1.4, 2), isl).position.y = r * 0.15;
+    isl.position.set(x, 0, z); scene.add(isl);
   }
 }
 
@@ -754,6 +832,7 @@ function makeCar(color) {
   for (const l of ch.legs) l.rotation.x = -Math.PI / 2; // sitting
   ch.arms[1].rotation.set(0, 0, 1.4);  // elbow out over the sill
   ch.arms[0].rotation.set(-1.2, 0, 0.2); // hand on the wheel
+  for (const l of ch.legs) l.visible = false; ch.arms[0].visible = false; if (ch.butt) ch.butt.visible = false; // hidden inside the car anyway
   g.add(dr);
   g.drv = { root: dr, head: ch.head, ch }; // plain property: Object3D.clone() JSON-copies userData
   scene.add(g); return g;
@@ -875,7 +954,7 @@ function updateFx(dt) {
 }
 
 // ---------- villagers peeing back ----------
-const REVENGE_CHANCE = 0.15, GAUGE_PER_DROP = 1 / 450; // a few seconds of solid hits empties their gauge
+const REVENGE_CHANCE = 0.4, GAUGE_PER_DROP = 1 / 450; // a few seconds of solid hits empties their gauge
 const AVENGE_START = ['요이 너도 당해봐라 줴줴이야', '엄... 복수다 줴줴이야', '예 받은 만큼 돌려준다 줴줴이야', '요이 이번엔 내 차례야 줴줴이야', '엄... 거기 서 줴줴이야'];
 const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 맞혀봐라 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
 const AVENGE_END = ['엄... 졌다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 다음엔 안 진다 줴줴이야', '엄... 게이지 바닥났어 줴줴이야'];
@@ -1252,8 +1331,11 @@ function resolve(p) {
     }
   }
   let hit = false;
-  if (Math.abs(p.x) > BOUND) { p.x = Math.sign(p.x) * BOUND; hit = true; }
-  if (Math.abs(p.z) > BOUND) { p.z = Math.sign(p.z) * BOUND; hit = true; }
+  if (Math.abs(p.x) > PBOUND) { p.x = Math.sign(p.x) * PBOUND; hit = true; }
+  if (Math.abs(p.z) > PBOUND) { p.z = Math.sign(p.z) * PBOUND; hit = true; }
+  if (shoreDist(p.x, p.z) > -3) { // rounded corners of the beach
+    for (let k = 0; k < 8 && shoreDist(p.x, p.z) > -3; k++) { p.x *= 0.995; p.z *= 0.995; } hit = true;
+  }
   return hit;
 }
 // ---------- NPC navigation: occupancy grid + A* ----------
@@ -1469,7 +1551,7 @@ function playerGround(x, z, y) {
   }
   return g;
 }
-const EDGE_LINES = ['엄... 여기서 더는 못 가 줴줴이야', '요이 울타리 막혔네 줴줴이야', '예 동네 끝까지 와버림 줴줴이야', '요이 저 너머는 다음에 가보자 줴줴이야'];
+const EDGE_LINES = ['엄... 바다다 줴줴이야', '요이 더 가면 빠져 줴줴이야', '예 여기가 섬 끝이야 줴줴이야', '요이 바닷바람 시원하다 줴줴이야'];
 let edgeCool = 0, edgeN = 0, inHouse = null, enterN = 0;
 const ENTER_LINES = ['요이 남의 집 들어와도 돼? 줴줴이야', '엄... 집 예쁘다 줴줴이야', '예 집 구경 잘하고 갑니다 줴줴이야', '엄... 침대 푹신해 보임 줴줴이야', '요이 TV 켜져 있네 줴줴이야'];
 
@@ -1540,8 +1622,6 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
     const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (Math.hypot(x1 - q.x, z1 - q.z) < 3.4 || Math.hypot(cx - q.x, cz - q.z) < 3.4) if (y1 < 4.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 3.4 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
   }
-  // hedge at the edge of town
-  if ((Math.abs(x1) > EXT || Math.abs(z1) > EXT) && y1 < 2.2 && best < 0) best = 1;
   return best;
 }
 function splashAt(x, y, z, n, power) {
@@ -1658,7 +1738,7 @@ function updatePee(dt) {
       }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
-        hit.revenge = Math.random() < REVENGE_CHANCE && npcs.filter(m => m.avenge).length < 2;
+        hit.revenge = Math.random() < REVENGE_CHANCE && npcs.filter(m => m.avenge).length < 3;
         hit.ft = 0; hit.el.lastChild.textContent = pickFrom(FREAK, hit.el.lastChild.textContent); lastVictim = hit.d.name; lastVictimT = time;
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
@@ -2025,6 +2105,9 @@ function step(dt) {
 
   // --- world details ---
   for (const cl of clouds) { cl.position.x += dt * 2.5; if (cl.position.x > 280) cl.position.x = -280; }
+  if (sea.mat) sea.mat.uniforms.uT.value = time;
+  sea.foam.material.opacity = 0.45 + Math.sin(time * 1.3) * 0.2; sea.foam.scale.setScalar(1 + Math.sin(time * 1.3) * 0.004);
+  sea.boat.position.y = -0.4 + Math.sin(time * 1.6) * 0.18; sea.boat.rotation.z = Math.sin(time * 1.1) * 0.05; sea.boat.rotation.x = Math.sin(time * 1.4) * 0.03;
   fountainWater[0].scale.y = 1 + Math.sin(time * 6) * 0.08;
   // fountain colour follows how much pee is in it (it never clears)
   if (fountain.stain > 0 && fountain.shown !== fountain.stain) {
