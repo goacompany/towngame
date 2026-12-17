@@ -73,7 +73,7 @@ function canvasTex(w, h, draw, repeat) {
 
 const colliders = [];   // {x0,x1,z0,z1}
 const camBlockers = [];
-const addCol = (cx, cz, w, d) => colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
+const addCol = (cx, cz, w, d, h = 12) => colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h });
 const footprints = [];
 const overlaps = (cx, cz, w, d, pad = 0) => colliders.concat(footprints).some(c =>
   cx + w / 2 + pad > c.x0 && cx - w / 2 - pad < c.x1 && cz + d / 2 + pad > c.z0 && cz - d / 2 - pad < c.z1);
@@ -152,7 +152,7 @@ function makeHouse(cx, cz, rotY) {
   const g = new THREE.Group();
   const cs = Math.cos(rotY), sn = Math.sin(rotY);
   // collider given in house-local coordinates
-  const colL = (lx, lz, lw, ld) => addCol(cx + lx * cs + lz * sn, cz - lx * sn + lz * cs, swap ? ld : lw, swap ? lw : ld);
+  const colL = (lx, lz, lw, ld, h) => addCol(cx + lx * cs + lz * sn, cz - lx * sn + lz * cs, swap ? ld : lw, swap ? lw : ld, h);
   const wallM = mat(pick(WALLS)), roofM = mat(pick(ROOFS));
   const T = 0.4, fz = d / 2;
   const DW = 3.8, DH = 5.8;
@@ -213,29 +213,29 @@ function makeHouse(cx, cz, rotY) {
     box(3.4, 0.9, 5.2, wood, bx, 0.45, bz, g); box(3.2, 0.5, 5, 0xffffff, bx, 1.1, bz, g);
     box(3.28, 0.32, 3.2, pick(BLANKETS), bx, 1.32, bz + 0.85, g); box(2.4, 0.45, 1, 0xffffff, bx, 1.55, bz - 1.9, g);
     box(3.4, 2.2, 0.3, wood, bx, 1.1, -iz + 0.15, g);
-    colL(bx, bz, 3.4, 5.2); }
+    colL(bx, bz, 3.4, 5.2, 2.2); }
   // TV + sofa on the other side
   { const tx = -s1 * (ix - 2.2);
     box(3.2, 1.2, 1, wood, tx, 0.6, -iz + 0.55, g); box(2.8, 1.7, 0.2, 0x15171c, tx, 2.2, -iz + 0.55, g);
     box(2.5, 1.4, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), tx, 2.2, -iz + 0.67, g, false);
-    colL(tx, -iz + 0.55, 3.2, 1);
+    colL(tx, -iz + 0.55, 3.2, 1, 3.1);
     const sz = -iz + 4.4, sc = pick(SOFAS);
     box(3.8, 1, 1.5, sc, tx, 0.5, sz, g); box(3.8, 1.5, 0.45, sc, tx, 1.25, sz + 0.55, g);
     for (const a2 of [-1, 1]) box(0.45, 1.3, 1.5, sc, tx + a2 * 1.9, 0.65, sz, g);
-    colL(tx, sz, 4.2, 1.6);
+    colL(tx, sz, 4.2, 1.6, 2);
     box(3.6, 0.04, 2.4, pick(BLANKETS), tx, 0.16, -iz + 2.45, g, false); }
   // table + chairs near the front, away from the door
   { const side = dx === 0 ? s1 : -Math.sign(dx), tx = side * (ix - 2.3), tz = iz - 2.5;
     box(2.4, 0.2, 2.4, 0xd9a066, tx, 1.9, tz, g); box(0.3, 1.8, 0.3, wood, tx, 0.9, tz, g);
     for (const o of [-1, 1]) { box(1, 0.15, 1, wood, tx + o * 1.7, 1.1, tz, g); box(0.15, 1.3, 1, wood, tx + o * 2.15, 1.7, tz, g); for (const q of [-0.4, 0.4]) box(0.12, 1.1, 0.12, wood, tx + o * 1.7 + q, 0.55, tz + q, g, false); }
     box(0.5, 0.5, 0.5, 0xff6b8b, tx, 2.25, tz, g, false);
-    colL(tx, tz, 4.6, 2.6); }
+    colL(tx, tz, 4.6, 2.6, 2.4); }
   // bookshelf on a side wall, plant, picture, ceiling light
   { const bz = 0.6, bx = -s1 * (ix - 0.5);
     if (Math.random() < 0.8) {
       box(1, 4.4, 2.6, wood, bx, 2.2, bz, g);
       for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) box(0.7, 0.9, 0.35, pick(BLANKETS), bx + s1 * 0.05, 0.9 + k * 1.3, bz - 0.9 + j * 0.6, g, false);
-      colL(bx, bz, 1, 2.6);
+      colL(bx, bz, 1, 2.6, 4.4);
     }
     box(0.9, 0.9, 0.9, 0xb5651d, s1 * (ix - 0.6), 0.45, iz - 0.6, g);
     const pl = new THREE.Mesh(leafG, mat(0x4aa23f, { flatShading: true })); pl.scale.setScalar(0.9); pl.position.set(s1 * (ix - 0.6), 1.6, iz - 0.6); g.add(pl);
@@ -396,7 +396,7 @@ const fountainWater = [];
   cyl(2.2, 1.4, 0.6, stone, 0, 3.8, 0, scene, 24);
   const spout = cyl(0.25, 0.6, 2.2, mat(0xbfe6ff, { emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, scene, 12);
   spout.castShadow = false; spout.userData.dyn = true; fountainWater.push(spout);
-  addCol(0, 0, 10, 10);
+  addCol(0, 0, 10, 10, 1.5);
   // benches & flower beds
   const flowers = [0xff6b8b, 0xffd23f, 0xffffff, 0xb07cff, 0xff8f3f];
   for (const [x, z, ry] of [[12, 4.5, 0], [-12, 4.5, 0], [12, -4.5, Math.PI], [-12, -4.5, Math.PI], [4.5, 13, Math.PI / 2], [-4.5, -13, -Math.PI / 2]]) {
@@ -404,7 +404,7 @@ const fountainWater = [];
     box(4, 0.3, 1.3, 0xb8763f, 0, 1.3, 0, g); box(4, 1.2, 0.25, 0xb8763f, 0, 2.1, -0.6, g);
     for (const s of [-1.6, 1.6]) box(0.25, 1.3, 1.2, 0x2f3540, s, 0.65, 0, g);
     g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
-    addCol(x, z, ry % Math.PI ? 1.6 : 4.2, ry % Math.PI ? 4.2 : 1.6);
+    addCol(x, z, ry % Math.PI ? 1.6 : 4.2, ry % Math.PI ? 4.2 : 1.6, 2.7);
   }
   for (const [x, z] of [[14, 14], [-14, 14], [14, -14], [-14, -14]]) {
     box(8, 0.6, 8, 0x7a5236, x, 0.3, z, scene, false);
@@ -413,7 +413,7 @@ const fountainWater = [];
       f.scale.setScalar(rand(0.35, 0.55)); f.position.set(x + rand(-3.4, 3.4), 0.85, z + rand(-3.4, 3.4)); scene.add(f);
     }
     tree(x + (x > 0 ? 6 : -6), z + (z > 0 ? 6 : -6), 1.2);
-    addCol(x, z, 8, 8);
+    addCol(x, z, 8, 8, 0.7);
   }
   // the "broadcast camera" hidden in the park
   const g = new THREE.Group();
@@ -913,6 +913,45 @@ function peeSound(on) {
 }
 const pv = new THREE.Vector3(), lastPos = new THREE.Vector3();
 const tA = new THREE.Vector3(), nA = new THREE.Vector3(), bA = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+// static obstacles in a coarse grid so the stream can test against them cheaply
+const GRID = 8, grid = new Map();
+let gridBuilt = false;
+function buildGrid() {
+  for (const c of colliders) for (let gx = Math.floor(c.x0 / GRID); gx <= Math.floor(c.x1 / GRID); gx++) for (let gz = Math.floor(c.z0 / GRID); gz <= Math.floor(c.z1 / GRID); gz++) {
+    const k = gx * 1000 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c);
+  }
+  gridBuilt = true;
+}
+// first hit (0..1 along the step) of a segment against solid things, or -1
+function streamBlock(x0, y0, z0, x1, y1, z1) {
+  if (!gridBuilt) buildGrid();
+  let best = -1;
+  const seen = new Set();
+  for (let gx = Math.floor(Math.min(x0, x1) / GRID); gx <= Math.floor(Math.max(x0, x1) / GRID); gx++)
+    for (let gz = Math.floor(Math.min(z0, z1) / GRID); gz <= Math.floor(Math.max(z0, z1) / GRID); gz++) {
+      const list = grid.get(gx * 1000 + gz); if (!list) continue;
+      for (const c of list) {
+        if (seen.has(c)) continue; seen.add(c);
+        // slab test in x/z
+        let t0 = 0, t1 = 1;
+        const dx = x1 - x0, dz = z1 - z0;
+        if (Math.abs(dx) < 1e-9) { if (x0 < c.x0 || x0 > c.x1) continue; }
+        else { let a = (c.x0 - x0) / dx, b = (c.x1 - x0) / dx; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) continue; }
+        if (Math.abs(dz) < 1e-9) { if (z0 < c.z0 || z0 > c.z1) continue; }
+        else { let a = (c.z0 - z0) / dz, b = (c.z1 - z0) / dz; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) continue; }
+        if (y0 + (y1 - y0) * t0 > c.h) continue;
+        if (best < 0 || t0 < best) best = t0;
+      }
+    }
+  // cars
+  for (const car of cars) {
+    const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (Math.hypot(x1 - q.x, z1 - q.z) < 2.6 || Math.hypot(cx - q.x, cz - q.z) < 2.6) if (y1 < 3.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 2.6 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
+  }
+  // hedge at the edge of town
+  if ((Math.abs(x1) > EXT || Math.abs(z1) > EXT) && y1 < 2.2 && best < 0) best = 1;
+  return best;
+}
 function splashAt(x, y, z, n, power) {
   for (let k = 0; k < n && splashes.length < SPL_N; k++) {
     const a = rand(0, Math.PI * 2), o = rand(0.8, 3) * power;
@@ -956,7 +995,16 @@ function updatePee(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.age += dt;
-    d.vy -= PEE_G * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    d.vy -= PEE_G * dt;
+    const ox = d.x, oy = d.y, oz = d.z;
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
+    if (tb >= 0) {
+      // smack into the obstacle: splash back off it and stop
+      const hx = ox + (d.x - ox) * tb, hy = oy + (d.y - oy) * tb, hz = oz + (d.z - oz) * tb;
+      if (Math.random() < 0.5 && splashes.length < SPL_N) splashes.push({ x: hx - d.vx * 0.01, y: hy, z: hz - d.vz * 0.01, vx: -d.vx * rand(0.05, 0.2) + rand(-2, 2), vy: rand(-0.5, 3), vz: -d.vz * rand(0.05, 0.2) + rand(-2, 2), s: rand(0.05, 0.1) });
+      drops.splice(i, 1); continue;
+    }
     // a fast jet: also test the midpoint of this step so it can't skip through someone
     let hit = null;
     const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
