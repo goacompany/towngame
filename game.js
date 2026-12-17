@@ -385,16 +385,17 @@ for (let i = 0; i < 140; i++) {
 
 // ---------- park in the middle ----------
 const fountainWater = [];
+const fountain = { stain: 0, water: null, spout: null };
 {
   const stone = mat(0xd6d0c4), path = mat(0xe8dcc0);
   box(48, 0.1, 5, path, 0, 0.1, 0, scene, false);
   box(5, 0.1, 48, path, 0, 0.1, 0, scene, false);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.12, 40), path); ring.position.y = 0.11; ring.receiveShadow = true; scene.add(ring);
   cyl(5, 5.3, 1.4, stone, 0, 0.7, 0, scene, 32);
-  const water = cyl(4.4, 4.4, 1.45, mat(0x5ab4f0, { emissive: 0x0d3550 }), 0, 0.75, 0, scene, 32); water.castShadow = false;
+  const water = cyl(4.4, 4.4, 1.45, new THREE.MeshLambertMaterial({ color: 0x5ab4f0, emissive: 0x0d3550 }), 0, 0.75, 0, scene, 32); water.castShadow = false; water.userData.dyn = true; fountain.water = water;
   cyl(0.8, 1.1, 3.6, stone, 0, 2, 0, scene, 16);
   cyl(2.2, 1.4, 0.6, stone, 0, 3.8, 0, scene, 24);
-  const spout = cyl(0.25, 0.6, 2.2, mat(0xbfe6ff, { emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, scene, 12);
+  const spout = cyl(0.25, 0.6, 2.2, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, scene, 12); fountain.spout = spout;
   spout.castShadow = false; spout.userData.dyn = true; fountainWater.push(spout);
   addCol(0, 0, 10, 10, 1.5);
   // benches & flower beds
@@ -782,6 +783,7 @@ loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CA
 
 // ---------- flying villagers, explosions ----------
 const tmpH = new THREE.Vector3();
+const FOUNT_Y = new THREE.Color(0xf2c40f), FOUNT_Y2 = new THREE.Color(0xffe680), FOUNT_YE = new THREE.Color(0x4a3600);
 let shake = 0;
 function launch(n, vx, vy, vz) {
   const c = n.c;
@@ -933,6 +935,7 @@ const HIT = ['아이고!!! 차에 치있다!!! 줴줴이야', '요이 내 날아
 const DOWN = ['엄... 내 쫌만 누워있을란다 줴줴이야', '요이 바닥이 와 이리 차갑노 줴줴이야', '예 오늘은 고마 여기까지다 줴줴이야', '요이 하늘 억수로 예쁘네(누움) 줴줴이야', '엄... 일어날 힘이 없데이 줴줴이야', '예 이기 꿈이가 생시가 줴줴이야'];
 const FREAK = ['으악!!! 이기 뭐꼬!!! 줴줴이야', '요이 와 따뜻하노!!! 줴줴이야', '엄... 새 옷인데 우짜노!!! 줴줴이야', '예 사람 살리라!!! 줴줴이야', '요이 저리 가라 쫌!!! 줴줴이야', '엄마야아아!!! 줴줴이야', '엄... 냄새 와 이라노!!! 줴줴이야', '예 와 내한테 이라노!!! 줴줴이야'];
 const REACT = ['엄... 거서 뭐하노 줴줴이야', '요이 냄새가 여까지 오노 줴줴이야', '예 화장실은 저 있다 아이가 줴줴이야', '엄... 바닥은 누가 닦노 줴줴이야', '요이 내 쪽으로 오지 마래이 줴줴이야', '예 동네 사람들 다 본다 아이가 줴줴이야'];
+const FOUNT_LINES = ['엄... 분수 물이 와 노랗노 줴줴이야', '요이 분수에 누가 뭘 탔노 줴줴이야', '예 저 분수 이제 못 쓴다 아이가 줴줴이야', '엄... 동전 던질라 캤는데 고마 안 할란다 줴줴이야', '요이 분수 냄새 와 이라노 줴줴이야'];
 // small talk anyone in town might say
 const SMALLTALK = ['엄... 오늘 날씨 직이네 줴줴이야', '요이 니 밥 뭇나? 줴줴이야', '예 주말에 뭐하노 줴줴이야', '엄... 분수대 물 시원해 보인다 줴줴이야', '요이 아이스크림 카트 문 열었다 카더라 줴줴이야', '예 니 오늘 와 이래 기분 좋아 보이노 줴줴이야', '엄... 억수로 졸리네 줴줴이야', '요이 니 어디 가노 줴줴이야'];
 // gossip about the last villager who got hosed (filled in with their name)
@@ -943,6 +946,7 @@ function pickLine(n) {
   n.recent ??= [];
   let pool = n.d.lines.map(t => t);
   if (Math.random() < 0.3) pool = SMALLTALK;
+  if (fountain.stain > 0.35 && Math.hypot(n.c.root.position.x, n.c.root.position.z) < 40 && Math.random() < 0.45) pool = FOUNT_LINES;
   if (lastVictim && lastVictim !== n.d.name && time - lastVictimT < 40 && Math.random() < 0.5) {
     const g = GOSSIP[Math.floor(Math.random() * GOSSIP.length)](lastVictim);
     if (!n.recent.includes(g)) { n.recent.push(g); return g; }
@@ -1379,6 +1383,14 @@ function updatePee(dt) {
       if (boomed) { explodeCar(car); break; }
     }
     if (boomed) { drops.splice(i, 1); continue; }
+    // into the fountain: the water slowly turns yellow
+    const fr = Math.hypot(d.x, d.z);
+    if ((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) {
+      fountain.stain = Math.min(1, fountain.stain + 0.0007);
+      if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
+      if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
+      drops.splice(i, 1); continue;
+    }
     const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
     if (tb >= 0) {
       // smack into the obstacle: splash back off it and stop
@@ -1801,6 +1813,15 @@ function step(dt) {
   // --- world details ---
   for (const cl of clouds) { cl.position.x += dt * 2.5; if (cl.position.x > 280) cl.position.x = -280; }
   fountainWater[0].scale.y = 1 + Math.sin(time * 6) * 0.08;
+  // fountain colour follows how much pee is in it, and clears very slowly
+  if (fountain.stain > 0) {
+    fountain.stain = Math.max(0, fountain.stain - dt * 0.003);
+    const k = fountain.stain;
+    fountain.water.material.color.setHex(0x5ab4f0).lerp(FOUNT_Y, k);
+    fountain.water.material.emissive.setHex(0x0d3550).lerp(FOUNT_YE, k);
+    fountain.spout.material.color.setHex(0xbfe6ff).lerp(FOUNT_Y2, k);
+    fountain.spout.material.emissive.setHex(0x335577).lerp(FOUNT_YE, k);
+  }
   for (const t of trafficLights) {
     const ph = (time + t.off) % 10, on = ph < 4.2 ? 2 : ph < 5 ? 1 : 0;
     t.lights.forEach((l, i) => l.m.color.setHex(i === on ? l.c : 0x333333));
