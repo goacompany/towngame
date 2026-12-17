@@ -415,16 +415,23 @@ const fountainWater = [];
     tree(x + (x > 0 ? 6 : -6), z + (z > 0 ? 6 : -6), 1.2);
     addCol(x, z, 8, 8, 0.7);
   }
-  // the "broadcast camera" hidden in the park
+  // ice cream cart with a striped umbrella
   const g = new THREE.Group();
-  for (const a of [0, 2.1, 4.2]) { const l = box(0.2, 4.6, 0.2, 0x2a2a2a, Math.sin(a) * 0.9, 2.2, Math.cos(a) * 0.9, g); l.rotation.set(Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.2); }
-  box(1.6, 1.4, 2.8, 0x2b2f38, 0, 5, 0, g);
-  cyl(0.55, 0.65, 1.2, 0x15171c, 0, 5, 1.8, g, 16).rotation.x = Math.PI / 2;
-  const rec = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
-  rec.position.set(0.5, 5.9, 1.1); g.add(rec);
+  box(3.2, 1.8, 1.8, 0xfff3f8, 0, 1.5, 0, g);
+  box(3.3, 0.25, 1.9, 0xff8fbf, 0, 2.5, 0, g);
+  box(3.2, 0.4, 1.82, 0x7fd1e8, 0, 0.9, 0, g);
+  for (const s2 of [-1, 1]) { const w = cyl(0.45, 0.45, 0.25, 0x333333, s2 * 1.1, 0.45, 1, g, 14); w.rotation.x = Math.PI / 2; }
+  for (const [c, x] of [[0xffe08a, -0.8], [0xff9ec4, 0], [0x9be38f, 0.8]]) {
+    cyl(0.18, 0.05, 0.5, 0xd9a25e, x, 2.85, 0, g, 8);
+    const sc = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshLambertMaterial({ color: c })); sc.position.set(x, 3.2, 0); g.add(sc);
+  }
+  cyl(0.07, 0.07, 3.4, 0x888888, 1.3, 3.6, 0, g, 6);
+  for (let k = 0; k < 8; k++) {
+    const seg = new THREE.Mesh(new THREE.ConeGeometry(2.2, 0.9, 8, 1, true, k * Math.PI / 4, Math.PI / 4), new THREE.MeshLambertMaterial({ color: k % 2 ? 0xffffff : 0xff6fa8, side: THREE.DoubleSide }));
+    seg.position.set(1.3, 5.6, 0); seg.castShadow = true; g.add(seg);
+  }
   g.position.set(20, 0, -20); g.rotation.y = -Math.PI * 0.75; scene.add(g);
-  addCol(20, -20, 2.4, 2.4);
-  scene.userData.rec = rec;
+  addCol(20, -20, 3.4, 3.4);
 }
 
 // ---------- city skyline in the distance ----------
@@ -661,41 +668,41 @@ const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 // ---------- NPCs ----------
 const NPCS = [
   { name: '안경 아저씨', o: { bigButt: true, skin: '#f0c49a', shirt: '#2c3140', pants: '#232733', hair: '#1c1c1c', style: 'suit', tie: '#1f9d55', glasses: true, sleeve: 'long', shoes: 0x111111 },
-    lines: ['엄... 출근도 안 했는데 현타 옴 줴줴이야', '요이 저기 카메라 완전 밤티 줴줴이야', '엄... 우리 마을은 트루먼쇼임 줴줴이야', '요이 넥타이 협찬 받음 아자스 줴줴이야'], path: [[-30 - 7.6, -105], [-30 - 7.6, 105]] },
+    lines: ['엄... 출근도 안 했는데 현타 옴 줴줴이야', '요이 넥타이 오늘 폼 미쳤다 줴줴이야', '엄... 월요일은 왜 매주 옴? 킹받네 줴줴이야', '요이 회의 또 잡힘 스불재 줴줴이야', '엄... 점심 뭐 먹지 점메추 ㄱ 줴줴이야', '요이 퇴근하면 바로 누울 거임 갓생 반납 줴줴이야', '엄... 부장님 카톡 읽씹함 도파민 미쳤음 줴줴이야'], path: [[-30 - 7.6, -105], [-30 - 7.6, 105]] },
   { name: '별무늬 아줌마', o: { bigButt: true, skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
-    lines: ['엄... 잠옷 바이브체크 통과? 줴줴이야', '요이 어제 하늘에서 조명 떨어짐 난리자베스 줴줴이야', '엄... 마을 밖으론 못 나감 킹받네 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
+    lines: ['엄... 잠옷 바이브체크 통과? 줴줴이야', '요이 잠옷 입고 마트 감 꾸안꾸 줴줴이야', '엄... 별무늬는 근본임 킹정? 줴줴이야', '요이 빨래 널어놨는데 비 옴 샤갈 줴줴이야', '엄... 오늘 저녁 김치찌개 맛도리 예약 줴줴이야', '요이 우리 집 화분 꽃 핌 럭키비키 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['요이 술래잡기 ㄱ? 야르 줴줴이야', '엄... 분수대 뒤에 뭐 있대 딜루루 줴줴이야', '요이 나 오늘부터 갓생 삶 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 술래잡기 ㄱ? 야르 줴줴이야', '엄... 분수대에 동전 던지면 소원 이뤄짐 딜루루 줴줴이야', '요이 나 오늘부터 갓생 삶 줴줴이야', '엄... 숙제 어쩔티비 줴줴이야', '요이 아이스크림 사주면 개이득 줴줴이야', '엄... 나 달리기 반에서 1등임 폼 미쳤다 줴줴이야', '요이 모자 거꾸로 쓰면 더 멋짐 ㄹㅇ 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { bigButt: true, skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
-    lines: ['엄... 이거 다 방송으로 나간대 샤갈 줴줴이야', '요이 숙제 안 함 오히려 좋아 줴줴이야', '엄... 점메추해 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
+    lines: ['요이 숙제 안 함 오히려 좋아 줴줴이야', '엄... 점메추해 줴줴이야', '요이 시험 망함 그래도 중꺾마 줴줴이야', '엄... 너 MBTI 뭐임? 나 ENFP 줴줴이야', '요이 학원 째고 싶음 현타 줴줴이야', '엄... 매점 빵 품절 실화냐 줴줴이야', '요이 이어폰 한쪽 잃어버림 밤티 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
   { name: '빵집 할머니', o: { bigButt: true, skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
-    lines: ['엄... 우리 강아지 왔니 럭키비키 줴줴이야', '요이 이 빵 광고 아님 진심임 줴줴이야', '엄... 밤엔 하늘이 꺼진단다 할렐야루 줴줴이야'], path: [[105, -30 - 7.6], [-105, -30 - 7.6]] },
+    lines: ['엄... 우리 강아지 왔니 럭키비키 줴줴이야', '요이 이 빵 광고 아님 진심임 줴줴이야', '엄... 소금빵 방금 나옴 맛도리 줴줴이야', '요이 밥은 먹고 다니니? 줴줴이야', '엄... 할미도 요즘 말 좀 앎 야르 줴줴이야', '요이 단팥빵 하나 더 줄게 아자스 줴줴이야', '엄... 젊을 땐 나도 폼 미쳤었지 할렐야루 줴줴이야'], path: [[105, -30 - 7.6], [-105, -30 - 7.6]] },
   { name: '조깅맨', o: { bigButt: true, skin: '#d9a273', shirt: '#ffffff', pants: '#e53935', hair: '#2a1a10', style: 'tee', shoes: 0x2f80ed },
-    lines: ['엄... 이 길만 백 번째 뇌절 중 줴줴이야', '요이 오운완 인증 가능? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
+    lines: ['요이 오운완 인증 가능? 줴줴이야', '엄... 오늘 5km 찍음 야르 줴줴이야', '요이 러닝 크루 들어올래? 줴줴이야', '엄... 숨차서 말 못 함 헥헥 줴줴이야', '요이 새 운동화 폼 미쳤다 줴줴이야', '엄... 뛰고 나면 도파민 터짐 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
   { name: '우체부 아저씨', o: { bigButt: true, skin: '#e8b48a', shirt: '#2e6fd8', pants: '#1f3d7a', hair: '#2a1a10', style: 'shirt', hat: 'cap', hatColor: 0x1f3d7a, mustache: true },
-    lines: ['엄... 택배 왔음 아자스 줴줴이야', '요이 동네 넓어짐 킹받음 줴줴이야', '엄... 주소가 다 똑같음 밤티 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
+    lines: ['엄... 택배 왔음 아자스 줴줴이야', '요이 오늘 등기만 30개 현타 줴줴이야', '엄... 이 집 강아지 맨날 짖음 킹받네 줴줴이야', '요이 편지 쓰는 사람 아직 있음 감동 줴줴이야', '엄... 비 오는 날 배달은 스불재 줴줴이야', '요이 경비실에 맡겨둠 알잘딱깔센 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
   { name: '새치 안경 형', o: { bigButt: true, skin: '#f0c8a0', shirt: '#9aa3ad', pants: '#2f3542', hair: '#1e1e22', hairStyle: 'short', style: 'hood', sleeve: 'long', glasses: true, brow: '#1e1e22', shoes: 0x111111 },
-    lines: ['엄... 흰머리 몇 개 났음 현타 줴줴이야', '요이 안경 바이브 미쳤지? 줴줴이야', '엄... 앞머리 너무 짧게 자름 밤티 줴줴이야', '요이 점메추해 줴줴이야'], path: [[-22.4, -105], [-22.4, 105]] },
+    lines: ['엄... 흰머리 몇 개 났음 현타 줴줴이야', '요이 안경 바이브 미쳤지? 줴줴이야', '엄... 앞머리 너무 짧게 자름 밤티 줴줴이야', '요이 점메추해 줴줴이야', '엄... 밤새 게임함 갓생 반납 줴줴이야', '요이 너 T야? 공감 좀 해줘 줴줴이야', '엄... 안경 닦으면 세상이 HD임 줴줴이야'], path: [[-22.4, -105], [-22.4, 105]] },
   { name: '강아지 산책 누나', o: { bigButt: true, skin: '#f6cfa8', shirt: '#ff9ec4', pants: '#ffffff', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
-    lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] },
+    lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 우리 애 이름 콩이임 귀엽지 줴줴이야', '엄... 콩이가 비둘기 쫓아감 샤갈 줴줴이야', '요이 강아지 간식 개이득 줴줴이야', '엄... 오늘 날씨 산책 맛도리 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] },
   { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#f0c49a', shirt: '#ff7eb6', pants: '#e0569a', hair: '#4a2a18', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
-    lines: ['엄... 배 나온 거 아님 행복 저장소임 줴줴이야', '요이 점메추해 삼겹살 ㄱ 줴줴이야', '엄... 배 통통 튕기기 장인 줴줴이야'], path: [[-105, -90 + 7.6], [105, -90 + 7.6]] },
+    lines: ['엄... 배 나온 거 아님 행복 저장소임 줴줴이야', '요이 점메추해 삼겹살 ㄱ 줴줴이야', '엄... 배 통통 튕기기 장인 줴줴이야', '요이 다이어트는 내일부터 킹정 줴줴이야', '엄... 핑크 원피스 사러 감 야르 줴줴이야', '요이 수다 떨 사람 구함 줴줴이야'], path: [[-105, -90 + 7.6], [105, -90 + 7.6]] },
   { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#eebd94', shirt: '#ff9fcf', pants: '#d94c8f', hair: '#2a1a10', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
-    lines: ['요이 우리 셋이 계모임 함 럭키비키 줴줴이야', '엄... 핑크는 근본임 줴줴이야', '요이 배로 튕기기 대회 나감 야르 줴줴이야'], path: [[22.4, -105], [22.4, 105]] },
+    lines: ['요이 우리 셋이 계모임 함 럭키비키 줴줴이야', '엄... 핑크는 근본임 줴줴이야', '요이 배로 튕기기 대회 나감 야르 줴줴이야', '엄... 떡볶이 2인분 혼자 먹음 맛도리 줴줴이야', '요이 아까 마트 세일함 개이득 줴줴이야', '엄... 우리 아들 또 게임함 킹받네 줴줴이야'], path: [[22.4, -105], [22.4, 105]] },
   { name: '배불뚝이 아줌마', o: { bigButt: true, bigBelly: true, skin: '#f6cfa8', shirt: '#ff5fa8', pants: '#f29bc4', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open', shoes: 0xff4fa0 },
-    lines: ['엄... 언니들 어디 감? 난리자베스 줴줴이야', '요이 오늘 핑크 바이브체크 통과 줴줴이야', '엄... 배 통통은 오운완임 줴줴이야'], path: [[90 - 7.6, 105], [90 - 7.6, -105]] },
+    lines: ['엄... 언니들 어디 감? 난리자베스 줴줴이야', '요이 오늘 핑크 바이브체크 통과 줴줴이야', '엄... 배 통통은 오운완임 줴줴이야', '요이 드라마 결말 스포 ㄴㄴ 줴줴이야', '엄... 에어로빅 다녀옴 도파민 줴줴이야', '요이 언니들이랑 노래방 ㄱ? 줴줴이야'], path: [[90 - 7.6, 105], [90 - 7.6, -105]] },
   { name: '편의점 알바생', o: { bigButt: true, skin: '#f6cfa8', shirt: '#2fbf71', pants: '#2b2b2b', hair: '#3b2616', style: 'tee', blush: true },
-    lines: ['요이 1+1 행사 중 아자스 줴줴이야', '엄... 야간 알바 현타 옴 줴줴이야', '요이 영수증 필요? 줴줴이야'], path: [[-90 + 7.6, -105], [-90 + 7.6, 105]] },
+    lines: ['요이 1+1 행사 중 아자스 줴줴이야', '엄... 야간 알바 현타 옴 줴줴이야', '요이 영수증 필요? 줴줴이야', '엄... 삼각김밥 폐기 개이득 줴줴이야', '요이 신상 젤리 맛도리임 줴줴이야', '엄... 손님이 컵라면 물 쏟음 샤갈 줴줴이야'], path: [[-90 + 7.6, -105], [-90 + 7.6, 105]] },
   { name: '등산복 아저씨', o: { bigButt: true, skin: '#d9a273', shirt: '#e53935', pants: '#2f3542', hair: '#555555', style: 'hood', sleeve: 'long', hat: 'cap', hatColor: 0x1f3d7a, glasses: true },
-    lines: ['엄... 이 동네엔 산이 없음 밤티 줴줴이야', '요이 등산복은 바이브임 줴줴이야', '엄... 오늘 만보 찍음 야르 줴줴이야'], path: [[-105, 90 + 7.6], [105, 90 + 7.6]] },
+    lines: ['요이 등산복은 바이브임 줴줴이야', '엄... 오늘 만보 찍음 야르 줴줴이야', '요이 주말에 산 ㄱ? 막걸리 맛도리 줴줴이야', '엄... 등산 스틱 새로 삼 폼 미쳤다 줴줴이야', '요이 정상에서 먹는 컵라면 할렐야루 줴줴이야', '엄... 무릎이 비명 지름 현타 줴줴이야'], path: [[-105, 90 + 7.6], [105, 90 + 7.6]] },
   { name: '헬스 형', o: { bigButt: true, skin: '#c98b5e', shirt: '#111111', pants: '#7a7a7a', hair: '#111111', style: 'tee', shoes: 0xff4f4f },
-    lines: ['요이 오운완 인증 가능? 줴줴이야', '엄... 하체 데이 난리자베스 줴줴이야', '요이 단백질 쉐이크 아자스 줴줴이야'], path: [[-105, -30 + 7.6], [-40, -30 + 7.6]], fast: true },
+    lines: ['요이 오운완 인증 가능? 줴줴이야', '엄... 하체 데이 난리자베스 줴줴이야', '요이 단백질 쉐이크 아자스 줴줴이야', '엄... 닭가슴살 100일째 현타 줴줴이야', '요이 3대 500 가능? 중꺾마 줴줴이야', '엄... 거울 셀카 폼 미쳤다 줴줴이야'], path: [[-105, -30 + 7.6], [-40, -30 + 7.6]], fast: true },
   { name: '카페 사장님', o: { bigButt: true, skin: '#f0c8a0', shirt: '#8a5a3c', pants: '#e8dcc0', hair: '#6b3a1e', hairStyle: 'bun', style: 'shirt', blush: true },
-    lines: ['엄... 아아 한 잔? 럭키비키 줴줴이야', '요이 오늘 원두 바이브 미쳤음 줴줴이야', '엄... 손님이 없음 오히려 좋아 줴줴이야'], path: [[-90 - 7.6, -105], [-90 - 7.6, 105]] },
+    lines: ['엄... 아아 한 잔? 럭키비키 줴줴이야', '요이 오늘 원두 바이브 미쳤음 줴줴이야', '엄... 손님이 없음 오히려 좋아 줴줴이야', '요이 신메뉴 딸기라떼 맛도리 줴줴이야', '엄... 라떼아트 하트 실패함 밤티 줴줴이야', '요이 스탬프 10개면 한 잔 공짜 개이득 줴줴이야'], path: [[-90 - 7.6, -105], [-90 - 7.6, 105]] },
   { name: '배달 기사님', o: { bigButt: true, skin: '#e8b48a', shirt: '#2e6fd8', pants: '#222222', hair: '#222222', style: 'hood', sleeve: 'long', hat: 'cap', hatColor: 0xffd23f },
-    lines: ['요이 배달 왔음 줴줴이야', '엄... 주소가 다 똑같음 킹받네 줴줴이야', '요이 별점 5개 부탁 아자스 줴줴이야'], path: [[-105, 90 - 7.6], [105, 90 - 7.6]], fast: true },
+    lines: ['요이 배달 왔음 줴줴이야', '요이 별점 5개 부탁 아자스 줴줴이야', '엄... 엘베 고장 남 계단 각 현타 줴줴이야', '요이 치킨 식기 전에 감 알잘딱깔센 줴줴이야', '엄... 오늘 콜 미쳤음 야르 줴줴이야', '요이 비 와서 콜 폭발 도파민 줴줴이야'], path: [[-105, 90 - 7.6], [105, 90 - 7.6]], fast: true },
   { name: '고양이 집사 언니', o: { bigButt: true, skin: '#f6cfa8', shirt: '#b07cff', pants: '#3a3a5a', hair: '#1e1e22', style: 'tee', glasses: true, mouth: 'open' },
-    lines: ['엄... 우리 냥이 츄르 먹방 중 줴줴이야', '요이 고양이 사진 볼래? 줴줴이야', '엄... 냥펀치 맞음 난리자베스 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
+    lines: ['엄... 우리 냥이 츄르 먹방 중 줴줴이야', '요이 고양이 사진 볼래? 줴줴이야', '엄... 냥펀치 맞음 난리자베스 줴줴이야', '요이 우리 냥이 이름 치즈임 귀엽지 줴줴이야', '엄... 집사는 오늘도 출근함 현타 줴줴이야', '요이 고양이가 키보드 밟음 ㅋㅋㅋ 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -810,9 +817,29 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
 }));
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
-const DOWN = ['엄... 쓰러짐 ㄹㅇ 줴줴이야', '요이 기절각 난리자베스 줴줴이야', '샤갈... 일어날 힘 없음 줴줴이야', '엄... 오히려 좋아(아님) 줴줴이야'];
-const FREAK = ['샤갈!!! 뭐야 이거 줴줴이야', '엄... 완전 밤티!!! 줴줴이야', '요이 따뜻함 난리자베스!!! 줴줴이야', '킹받네!!!! 줴줴이야', '엄마아아 억텐 아님!!! 줴줴이야'];
-const REACT = ['엄... 거기서 싸는 거 밤티 줴줴이야', '요이 냄새 실화냐 샤갈 줴줴이야', '엄... 방송 중인데 뇌절 ㄴㄴ 줴줴이야', '요이 화장실 저기 있음 줴줴이야', '엄... 바닥 난리자베스 줴줴이야'];
+const DOWN = ['엄... 쓰러짐 ㄹㅇ 줴줴이야', '요이 기절각 난리자베스 줴줴이야', '샤갈... 일어날 힘 없음 줴줴이야', '엄... 오히려 좋아(아님) 줴줴이야', '요이 바닥 차가움 현타 줴줴이야', '엄... 나 여기서 5분만 잘게 줴줴이야', '요이 인생 2회차 시작각 줴줴이야', '엄... 하늘 예쁘다(누움) 줴줴이야'];
+const FREAK = ['샤갈!!! 뭐야 이거 줴줴이야', '엄... 완전 밤티!!! 줴줴이야', '요이 따뜻함 난리자베스!!! 줴줴이야', '킹받네!!!! 줴줴이야', '엄마아아 억텐 아님!!! 줴줴이야', '요이 새 옷인데!!! 스불재!!! 줴줴이야', '엄... 이거 실화냐!!! 줴줴이야', '살려줘어어 도파민 과다!!! 줴줴이야', '요이 어쩔티비!!! 저리 가!!! 줴줴이야'];
+const REACT = ['엄... 거기서 싸는 거 밤티 줴줴이야', '요이 냄새 실화냐 샤갈 줴줴이야', '요이 화장실 저기 있음 줴줴이야', '엄... 바닥 난리자베스 줴줴이야', '요이 너 T야? 매너 좀 줴줴이야', '엄... 경찰 아저씨 어디 계심? 줴줴이야', '요이 나 쪽으로 오지 마라 줴줴이야', '엄... 동네 망신 뇌절 ㄴㄴ 줴줴이야'];
+// small talk anyone in town might say
+const SMALLTALK = ['엄... 오늘 날씨 미쳤다 럭키비키 줴줴이야', '요이 점메추 해줘 줴줴이야', '엄... 요즘 다들 MBTI 물어봄 줴줴이야', '요이 주말에 뭐 함? 줴줴이야', '엄... 분수대 물 시원해 보임 줴줴이야', '요이 편의점 신상 먹어봄? 맛도리 줴줴이야', '엄... 졸려서 현타 옴 줴줴이야', '요이 안녕! 오늘도 갓생 ㄱ 줴줴이야', '엄... 저 아이스크림 카트 맛도리임 줴줴이야', '요이 너 옷 꾸안꾸 폼 미쳤다 줴줴이야'];
+// gossip about the last villager who got hosed (filled in with their name)
+const GOSSIP = [n => `요이 아까 ${n} 엄청 뛰어감 난리자베스 줴줴이야`, n => `엄... ${n} 젖어서 울었대 샤갈 줴줴이야`, n => `요이 ${n} 봤음? 완전 밤티 줴줴이야`, n => `엄... ${n} 도망가는 거 폼 미쳤음 줴줴이야`];
+let lastVictim = null, lastVictimT = -99;
+// pick a line without repeating the last few
+function pickLine(n) {
+  n.recent ??= [];
+  let pool = n.d.lines.map(t => t);
+  if (Math.random() < 0.3) pool = SMALLTALK;
+  if (lastVictim && lastVictim !== n.d.name && time - lastVictimT < 40 && Math.random() < 0.5) {
+    const g = GOSSIP[Math.floor(Math.random() * GOSSIP.length)](lastVictim);
+    if (!n.recent.includes(g)) { n.recent.push(g); return g; }
+  }
+  const fresh = pool.filter(t => !n.recent.includes(t));
+  const t = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+  n.recent.push(t); if (n.recent.length > 4) n.recent.shift();
+  return t;
+}
+const pickFrom = (arr, prev) => { let t; do t = arr[Math.floor(Math.random() * arr.length)]; while (t === prev && arr.length > 1); return t; };
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -1105,7 +1132,7 @@ function stepNPC(n, p, dx, dz, s) {
   return Math.hypot(p.x - ox, p.z - oz);
 }
 
-const EDGE_LINES = ['엄... 더는 못 감 킹받네 줴줴이야', '요이 벽 있음 실화? 줴줴이야', '엄... 세트장 끝인가 현타 옴 줴줴이야'];
+const EDGE_LINES = ['엄... 더는 못 감 킹받네 줴줴이야', '요이 여기 울타리 막힘 줴줴이야', '엄... 동네 끝까지 옴 오운완 줴줴이야', '요이 저 너머는 다음에 가보자 줴줴이야'];
 let edgeCool = 0, edgeN = 0, inHouse = null, enterN = 0;
 const ENTER_LINES = ['요이 남의 집 무단침입 ㄹㅇ 줴줴이야', '엄... 인테리어 바이브 미쳤음 줴줴이야', '요이 집 구경 아자스 줴줴이야', '엄... 침대 밤티 아님 럭키비키 줴줴이야', '요이 TV 켜져 있음 난리자베스 줴줴이야'];
 
@@ -1256,7 +1283,7 @@ function updatePee(dt) {
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
-        hit.ft = 0; hit.el.lastChild.textContent = FREAK[Math.floor(Math.random() * FREAK.length)];
+        hit.ft = 0; hit.el.lastChild.textContent = pickFrom(FREAK, hit.el.lastChild.textContent); lastVictim = hit.d.name; lastVictimT = time;
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
       if (!(hit.down > 0)) { hit.freak = Math.max(hit.freak || 0, 2.6); hit.hitAcc = (hit.hitAcc || 0) + 1 / 320; }
@@ -1454,7 +1481,7 @@ function step(dt) {
         if (fall) {
           // hosed down for too long: they go over
           n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
-          n.el.lastChild.textContent = DOWN[Math.floor(Math.random() * DOWN.length)];
+          n.el.lastChild.textContent = pickFrom(DOWN, n.el.lastChild.textContent);
           beep(400, 90, 0.45, 'triangle', 0.07);
         } else { n.flee = 0.8; n.wait = 0; }
       }
@@ -1500,12 +1527,12 @@ function step(dt) {
       continue;
     }
     if (dPlayer < 6) {
-      if (!n.talking) { n.talking = true; n.line = (n.line + 1) % n.d.lines.length; n.el.lastChild.textContent = n.d.lines[n.line]; beep(520, 780, 0.08, 'triangle', 0.05); }
+      if (!n.talking) { n.talking = true; n.el.lastChild.textContent = pickLine(n); beep(520, 780, 0.08, 'triangle', 0.05); }
       n.talkT = 2.5;
     } else if (n.talking) { n.talkT -= dt; if (n.talkT < 0 || dPlayer > 14) n.talking = false; }
     if (pee.on && !n.reacted && dPlayer < 16) {
       n.reacted = true; n.talking = true; n.talkT = 3;
-      n.el.lastChild.textContent = REACT[Math.floor(Math.random() * REACT.length)];
+      n.el.lastChild.textContent = pickFrom(REACT, n.el.lastChild.textContent);
     }
     if (!pee.on) n.reacted = false;
     let spd = 0;
@@ -1580,7 +1607,6 @@ function step(dt) {
   // --- world details ---
   for (const cl of clouds) { cl.position.x += dt * 2.5; if (cl.position.x > 280) cl.position.x = -280; }
   fountainWater[0].scale.y = 1 + Math.sin(time * 6) * 0.08;
-  scene.userData.rec.visible = Math.sin(time * 4) > 0;
   for (const t of trafficLights) {
     const ph = (time + t.off) % 10, on = ph < 4.2 ? 2 : ph < 5 ? 1 : 0;
     t.lights.forEach((l, i) => l.m.color.setHex(i === on ? l.c : 0x333333));
