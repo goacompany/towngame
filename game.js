@@ -724,7 +724,7 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 520, RING = 7;
+const PEE_N = 900, RING = 10;
 // continuous stream: a tube rebuilt every frame along the flying drops
 const streamGeo = new THREE.BufferGeometry();
 const sPos = new Float32Array(PEE_N * RING * 3), sNor = new Float32Array(PEE_N * RING * 3);
@@ -732,7 +732,7 @@ streamGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(T
 streamGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
 const sIdx = new Uint32Array((PEE_N - 1) * RING * 6);
 streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
-const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 // splash droplets
@@ -819,10 +819,10 @@ touchLayer.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY *
   }, { passive: true });
 }
 const peeBtn = $('pee');
-peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.pee = true; pee.min = Math.max(pee.min, 2); });
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) peeBtn.addEventListener(ev, () => { input.pee = false; });
-addEventListener('keydown', e => { if (e.code === 'KeyP') { input.pee = true; pee.min = Math.max(pee.min, 2); } });
-addEventListener('keyup', e => { if (e.code === 'KeyP') input.pee = false; });
+// tap to start, tap again to stop: the stream never cuts out on its own
+const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : '싸기'; };
+peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
+addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) togglePee(); });
 const jumpBtn = $('jump');
 jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.jump = true; });
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -899,27 +899,37 @@ function splashAt(x, y, z, n, power) {
   }
 }
 function updatePee(dt) {
-  if (dt > 0) { pv.subVectors(player.pos, lastPos).divideScalar(dt); pv.y = 0; if (pv.length() > 20) pv.set(0, 0, 0); }
+  if (dt > 0) {
+    tA.subVectors(player.pos, lastPos).divideScalar(dt); tA.y = 0;
+    if (tA.length() > 25) tA.set(0, 0, 0);
+    pv.lerp(tA, Math.min(1, dt * 10));
+  }
   lastPos.copy(player.pos);
-  pee.min -= dt;
-  const want = (input.pee || pee.min > 0) && player.ground;
+  const want = input.pee;
   if (want && !pee.on) {
-    pee.on = true; pee.t = 0; pee.puddle = null; peeSound(true);
+    pee.on = true; pee.t = 0; pee.puddle = null; pee.last = null; peeSound(true);
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (pee.on) {
-    pee.t += dt; pee.emit += dt * 240;
+    pee.t += dt; pee.emit += dt * 320;
+    const nNew = Math.floor(pee.emit);
     // ramps up, pulses a little, and the aim wobbles slightly like a real stream
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
     const wob = Math.sin(pee.t * 3.1) * 0.025 + Math.sin(pee.t * 11.3) * 0.008;
     const wx = fx * Math.cos(wob) + fz * Math.sin(wob), wz = fz * Math.cos(wob) - fx * Math.sin(wob);
-    while (pee.emit >= 1 && drops.length < PEE_N) {
-      pee.emit -= 1;
-      const sp = 10 * power;
-      drops.push({ x: player.pos.x + fx * 0.75, y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75,
-        vx: wx * sp + pv.x + rand(-0.06, 0.06), vy: 11 * power + rand(-0.08, 0.08), vz: wz * sp + pv.z + rand(-0.06, 0.06), age: 0 });
+    // spread this frame's drops evenly over the frame so neighbours never share a spot
+    // and blend aim/velocity from last frame to this one, so turning bends the stream instead of tearing it
+    const L0 = pee.last || { wx, wz, px: pv.x, pz: pv.z, pw: power };
+    for (let k = 0; k < nNew && drops.length < PEE_N; k++) {
+      const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
+      let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+      const pw = L0.pw + (power - L0.pw) * f, sp = 10 * pw;
+      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 11 * pw, vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
+      drops.push({ x: player.pos.x + fx * 0.75 - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - 15 * age * age,
+        z: player.pos.z + fz * 0.75 - pv.z * age + vz * age, vx, vy: vy - 30 * age, vz, age });
     }
-    pee.emit = Math.min(pee.emit, 5);
+    pee.emit -= nNew;
+    pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power };
   }
   rippleCool -= dt;
   for (let i = drops.length - 1; i >= 0; i--) {
@@ -967,15 +977,15 @@ function updatePee(dt) {
   let rings = 0, vi = 0, ii = 0;
   for (let i = 0; i < drops.length; i++) {
     const d = drops[i], prev = drops[i - 1], next = drops[i + 1];
-    const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 1.2 ? prev : null;
-    const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 1.2 ? next : null;
+    const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 4 ? prev : null;
+    const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 4 ? next : null;
     if (!a && !b) continue;
-    const p0 = a || d, p1 = b || d;
+    const p0 = (a && drops[i - 3]) || a || d, p1 = (b && drops[i + 3]) || b || d;
     tA.set(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z).normalize();
     nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
     bA.crossVectors(nA, tA);
     // thin at the source, swelling and rippling as it travels, pinched at the ends
-    const r = (0.1 + Math.min(d.age, 0.6) * 0.14) * (1 + Math.sin(d.age * 30 + i * 0.9) * 0.08) * (b ? 1 : 0.35) * (a ? 1 : 0.35);
+    const r = (0.1 + Math.min(d.age, 0.6) * 0.14) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
     for (let j = 0; j < RING; j++) {
       const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
       const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
@@ -1236,5 +1246,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘도 갓생 가보자 야르 줴줴이야', 3), 600);
 });
-window.__game = { renderer, houseRooms, player, npcs, cars, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, houseRooms, drops, player, npcs, cars, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
 }
