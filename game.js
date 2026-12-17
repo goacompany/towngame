@@ -873,10 +873,10 @@ function updateFx(dt) {
 }
 
 // ---------- villagers peeing back ----------
-const REVENGE_CHANCE = 0.15, AMMO_RATE = 0.16; // a full tank lasts about 6 s of peeing
+const REVENGE_CHANCE = 0.15, GAUGE_PER_DROP = 1 / 450; // a few seconds of solid hits empties their gauge
 const AVENGE_START = ['요이 너도 당해봐라 줴줴이야', '엄... 복수다 줴줴이야', '예 받은 만큼 돌려준다 줴줴이야', '요이 이번엔 내 차례야 줴줴이야', '엄... 거기 서 줴줴이야'];
-const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 아직 많이 남았어 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
-const AVENGE_END = ['엄... 다 나왔다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 물 좀 마시고 올게 줴줴이야', '엄... 탱크 비었어 줴줴이야'];
+const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 맞혀봐라 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
+const AVENGE_END = ['엄... 졌다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 다음엔 안 진다 줴줴이야', '엄... 게이지 바닥났어 줴줴이야'];
 const PLAYER_WET = ['엄... 뭐야 따뜻해!!! 줴줴이야', '요이 나한테 왜 그래!!! 줴줴이야', '예 냄새!!! 냄새!!! 줴줴이야', '엄... 내 옷!!! 줴줴이야'];
 function startAvenge(n) {
   const c = n.c;
@@ -920,7 +920,6 @@ function updateAvenger(n, dt) {
   animChar(c, dt, spd * (A.peeing ? 0.4 : 1), false);
   if (A.peeing) {
     c.body.rotation.x = -0.12; // lean back and let it fly
-    A.ammo -= AMMO_RATE * dt;
     if (A.talkT < 0) { n.el.lastChild.textContent = pickFrom(AVENGE_MID, n.el.lastChild.textContent); A.talkT = rand(2.5, 4); }
     // aim a lob at the player's chest; a little wobble so it isn't a laser
     const fx = Math.sin(c.root.rotation.y), fz = Math.cos(c.root.rotation.y);
@@ -936,8 +935,11 @@ function updateAvenger(n, dt) {
       const age = dt * (nNew - k - 1) / nNew;
       A.drops.push({ x: ox + ax * sp * age, y: oy + vy * age - PEE_G / 2 * age * age, z: oz + az * sp * age, vx: ax * sp, vy: vy - PEE_G * age, vz: az * sp, age });
     }
-    if (A.ammo <= 0) { A.ammo = 0; endAvenge(n); }
   } else c.body.rotation.x = 0;
+  if (A.flinch > 0) { A.flinch -= dt; c.body.rotation.z = Math.sin(A.t * 40) * 0.12; } else c.body.rotation.z = 0;
+  // lost you: give up after a while
+  A.lostT = dist > 45 ? (A.lostT || 0) + dt : 0;
+  if (A.lostT > 6) endAvenge(n);
 }
 let wetT = 0, wetLineT = 0;
 function updateEnemyPee(dt) {
@@ -1589,7 +1591,13 @@ function updatePee(dt) {
       hit.push = hit.push || { x: 0, z: 0 };
       hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
-      if (hit.avenge) { if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2); drops.splice(i, 1); continue; }
+      if (hit.avenge && !hit.avenge.over) {
+        // fighting back: every drop that lands knocks their pee gauge down
+        const A = hit.avenge; A.ammo -= GAUGE_PER_DROP; A.flinch = 0.15;
+        if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
+        if (A.ammo <= 0) { A.ammo = 0; endAvenge(hit); beep(500, 120, 0.4, 'triangle', 0.07); }
+        drops.splice(i, 1); continue;
+      }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
         hit.revenge = Math.random() < REVENGE_CHANCE && npcs.filter(m => m.avenge).length < 2;
