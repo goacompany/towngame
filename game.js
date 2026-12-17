@@ -13,7 +13,7 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.6 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const FOG = 0xcfe6f8;
@@ -86,7 +86,7 @@ function roundRect(h, r) {
 }
 // a flat-topped slab whose sides slope outwards and down (the bevel makes the slope)
 function slab(h, r, depth, slopeH, slopeW) {
-  const g = new THREE.ExtrudeGeometry(roundRect(h, r), { depth, bevelEnabled: true, bevelThickness: slopeH, bevelSize: slopeW, bevelSegments: 3, curveSegments: 10 });
+  const g = new THREE.ExtrudeGeometry(roundRect(h, r), { depth, bevelEnabled: true, bevelThickness: slopeH, bevelSize: slopeW, bevelSegments: 2, curveSegments: 6 });
   g.rotateX(-Math.PI / 2); g.translate(0, slopeH, 0); return g;
 }
 // distance outside the island's sandy edge (negative inside)
@@ -450,7 +450,7 @@ const flowerBeds = [];
 const sea = { mat: null, foam: null, boat: null };
 {
   // gently waving water, turquoise in the shallows and deep blue further out
-  const N = 160, S = 1800, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2);
+  const N = 100, S = 1800, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
   const shallow = new THREE.Color(0x46d6cf), mid = new THREE.Color(0x2a9be0), deep = new THREE.Color(0x1d6fc4);
   for (let i = 0; i < pos.count; i++) {
@@ -645,6 +645,38 @@ function torsoFront(o) {
   });
 }
 const charHeadG = new THREE.BoxGeometry(1.3, 1.3, 1.3);
+// merge a node's plain child meshes that share a material into one mesh (fewer draw calls per villager)
+const bakeM = new THREE.Matrix4(), bakeN = new THREE.Matrix3();
+function bakeChildren(node, keep) {
+  const groups = new Map();
+  for (const m of node.children) {
+    if (!m.isMesh || m.children.length || Array.isArray(m.material) || keep.includes(m) || !m.geometry.index) continue;
+    if (!groups.has(m.material)) groups.set(m.material, []);
+    groups.get(m.material).push(m);
+  }
+  for (const [material, list] of groups) {
+    if (list.length < 2) continue;
+    let nv = 0, ni = 0;
+    for (const m of list) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
+    let vo = 0, io = 0; const v = new THREE.Vector3();
+    for (const m of list) {
+      m.updateMatrix(); bakeM.copy(m.matrix); bakeN.getNormalMatrix(bakeM);
+      const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(bakeM); pos.set([v.x, v.y, v.z], (vo + i) * 3);
+        v.fromBufferAttribute(N, i).applyMatrix3(bakeN).normalize(); nor.set([v.x, v.y, v.z], (vo + i) * 3);
+        if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+      }
+      for (let i = 0; i < I.count; i++) idx[io + i] = I.getX(i) + vo;
+      vo += P.count; io += I.count; node.remove(m);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+    const merged = new THREE.Mesh(g, material); merged.castShadow = true; node.add(merged);
+  }
+}
 function makeChar(o) {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -718,6 +750,7 @@ function makeChar(o) {
     for (const s of [-1, 1]) { const m = new THREE.Mesh(bg, pantsM); m.scale.set(0.92, 1.0, 0.85); m.position.set(s * 0.5, 0, 0); m.castShadow = true; butt.add(m); }
     const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.0, 0.8, 0.6); mid.position.set(0, 0.1, 0.3); mid.castShadow = true; butt.add(mid);
   }
+  for (const node of [body, head, ...arms, ...legs, butt]) if (node) bakeChildren(node, [torso, head, belly]);
   return { root, body, head, arms, legs, butt, belly, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
 }
 function animChar(c, dt, speed, air) {
@@ -813,6 +846,7 @@ function makeCar(color) {
     box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, k, false);
     for (const z of [-2.2, 2.2]) { const w = cyl(0.75, 0.75, 0.6, 0x1b1b1b, s * 1.7, 0.75, z, k, 14); w.rotation.z = Math.PI / 2; }
   }
+  bakeChildren(k, []);
   // the driver: a proper villager, sitting, leaning out of the window with an arm on the sill
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const hat = Math.random() < 0.3;
@@ -1137,7 +1171,7 @@ streamGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(T
 streamGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
 const sIdx = new Uint32Array((PEE_N - 1) * RING * 6);
 streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
-const peeMat = new THREE.MeshPhongMaterial({ color: 0xf6f9ff, emissive: 0x3c4250, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
+const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
@@ -1196,7 +1230,7 @@ const splashes = [];
 // ripple rings where the stream lands
 const rippleG = new THREE.RingGeometry(0.82, 1, 28); rippleG.rotateX(-Math.PI / 2);
 const ripples = Array.from({ length: 14 }, () => {
-  const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+  const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0, depthWrite: false }));
   m.visible = false; m.renderOrder = 3; m.userData.dyn = true; scene.add(m); return { m, t: 1 };
 });
 let rippleI = 0, rippleCool = 0;
@@ -1213,7 +1247,7 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   }
   x.closePath();
   const g = x.createRadialGradient(64, 64, 8, 64, 64, 64);
-  g.addColorStop(0, 'rgba(250,252,255,0.95)'); g.addColorStop(0.75, 'rgba(236,242,250,0.85)'); g.addColorStop(1, 'rgba(215,224,236,0.5)');
+  g.addColorStop(0, 'rgba(255,214,40,0.95)'); g.addColorStop(0.75, 'rgba(250,200,30,0.85)'); g.addColorStop(1, 'rgba(230,180,20,0.5)');
   x.fillStyle = g; x.filter = 'blur(2px)'; x.fill();
   x.filter = 'none'; x.fillStyle = 'rgba(255,255,255,0.35)';
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
@@ -1757,7 +1791,7 @@ function updatePee(dt) {
       // grow (or start) the puddle where the stream lands
       let p = pee.puddle;
       if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
-        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a2e36,
+        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
           transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
         m.position.set(d.x, gy + 0.01, d.z); m.rotation.y = rand(0, Math.PI * 2); m.scale.setScalar(0.3); m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
         p = pee.puddle = { m, r: 0.3, life: 25 };
@@ -2168,11 +2202,41 @@ function step(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
 }
 
+// hide villagers, drivers and their shadows when they're too far to matter
+const FAR2 = 135 * 135, SHADOW2 = 60 * 60;
+function cullFar() {
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const n of npcs) {
+    const p = n.c.root.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
+    n.c.root.visible = d2 < FAR2;
+  }
+  for (const c of cars) {
+    const p = c.g.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
+    c.g.visible = c.dead <= 0 && d2 < FAR2 * 1.4;
+  }
+}
+// adaptive resolution: drop render scale when frames run slow, raise it back when there's headroom
+const DPR_MAX = Math.min(devicePixelRatio, isTouch ? 1.6 : 2), DPR_MIN = Math.min(DPR_MAX, isTouch ? 0.9 : 1);
+let dpr = DPR_MAX, qT = 0, qN = 0, qAcc = 0, qCool = 2000;
+function adaptQuality(now) {
+  const ft = now - (adaptQuality.prev || now); adaptQuality.prev = now;
+  if (ft <= 0 || ft > 250 || document.hidden) return; // tab switches etc.
+  qAcc += ft; qN++;
+  if (qAcc < 1000) return;
+  const avg = qAcc / qN; qAcc = 0; qN = 0;
+  if (qCool > 0) { qCool -= 1000; return; }
+  let nd = dpr;
+  if (avg > 21) nd = Math.max(DPR_MIN, dpr - (avg > 30 ? 0.25 : 0.12));
+  else if (avg < 14.5) nd = Math.min(DPR_MAX, dpr + 0.08);
+  if (Math.abs(nd - dpr) > 0.01) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); qCool = 1000; }
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!started) yaw += dt * 0.12;
   step(dt);
+  cullFar();
   renderer.render(scene, camera);
+  adaptQuality(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -2190,5 +2254,5 @@ $('start').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
 }
