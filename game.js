@@ -677,12 +677,47 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 600;
-const peeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffe14a, emissive: 0x4a3a00 }), PEE_N);
-peeMesh.frustumCulled = false; peeMesh.count = 0; peeMesh.userData.dyn = true; scene.add(peeMesh);
+const PEE_N = 520, RING = 7;
+// continuous stream: a tube rebuilt every frame along the flying drops
+const streamGeo = new THREE.BufferGeometry();
+const sPos = new Float32Array(PEE_N * RING * 3), sNor = new Float32Array(PEE_N * RING * 3);
+streamGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage));
+streamGeo.setAttribute('normal', new THREE.BufferAttribute(sNor, 3).setUsage(THREE.DynamicDrawUsage));
+const sIdx = new Uint32Array((PEE_N - 1) * RING * 6);
+streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
+const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+const streamMesh = new THREE.Mesh(streamGeo, peeMat);
+streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
+// splash droplets
+const SPL_N = 260;
+const splashMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), peeMat, SPL_N);
+splashMesh.frustumCulled = false; splashMesh.count = 0; splashMesh.userData.dyn = true; scene.add(splashMesh);
+const splashes = [];
+// ripple rings where the stream lands
+const rippleG = new THREE.RingGeometry(0.82, 1, 28); rippleG.rotateX(-Math.PI / 2);
+const ripples = Array.from({ length: 14 }, () => {
+  const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false; m.renderOrder = 3; m.userData.dyn = true; scene.add(m); return { m, t: 1 };
+});
+let rippleI = 0, rippleCool = 0;
 const drops = [];
 const puddles = [];
-const puddleG = new THREE.CircleGeometry(1, 24); puddleG.rotateX(-Math.PI / 2);
+const puddleG = new THREE.PlaneGeometry(2, 2); puddleG.rotateX(-Math.PI / 2);
+const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
+  // irregular blob with a soft edge
+  const pts = 14, rs = Array.from({ length: pts }, () => rand(0.72, 1));
+  x.beginPath();
+  for (let i = 0; i <= pts; i++) {
+    const a = i / pts * Math.PI * 2, r = rs[i % pts] * 58;
+    x[i ? 'lineTo' : 'moveTo'](64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+  }
+  x.closePath();
+  const g = x.createRadialGradient(64, 64, 8, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,214,40,0.95)'); g.addColorStop(0.75, 'rgba(250,200,30,0.85)'); g.addColorStop(1, 'rgba(230,180,20,0.5)');
+  x.fillStyle = g; x.filter = 'blur(2px)'; x.fill();
+  x.filter = 'none'; x.fillStyle = 'rgba(255,255,255,0.35)';
+  x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
+}));
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
 const FREAK = ['으아아아악!!! 줴줴이야', '엄... 뭐야 이거!!! 줴줴이야', '요이 따뜻해!!!! 줴줴이야', '엄마아아아!!! 줴줴이야', '요이 살려줘!!! 줴줴이야'];
 const REACT = ['엄... 거기서 싸면 어떡해 줴줴이야', '요이 냄새 실화냐 줴줴이야', '엄... 방송 중인데 줴줴이야', '요이 화장실 저기 있잖아 줴줴이야', '엄... 우리 마을 바닥 줴줴이야'];
@@ -810,6 +845,13 @@ function peeSound(on) {
   }
 }
 const pv = new THREE.Vector3(), lastPos = new THREE.Vector3();
+const tA = new THREE.Vector3(), nA = new THREE.Vector3(), bA = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function splashAt(x, y, z, n, power) {
+  for (let k = 0; k < n && splashes.length < SPL_N; k++) {
+    const a = rand(0, Math.PI * 2), o = rand(0.8, 3) * power;
+    splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) });
+  }
+}
 function updatePee(dt) {
   if (dt > 0) { pv.subVectors(player.pos, lastPos).divideScalar(dt); pv.y = 0; if (pv.length() > 20) pv.set(0, 0, 0); }
   lastPos.copy(player.pos);
@@ -820,19 +862,23 @@ function updatePee(dt) {
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (pee.on) {
-    pee.t += dt; pee.emit += dt * 260;
-    const power = Math.min(1, pee.t * 3) * (0.85 + Math.sin(pee.t * 9) * 0.15);
+    pee.t += dt; pee.emit += dt * 240;
+    // ramps up, pulses a little, and the aim wobbles slightly like a real stream
+    const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
+    const wob = Math.sin(pee.t * 3.1) * 0.025 + Math.sin(pee.t * 11.3) * 0.008;
+    const wx = fx * Math.cos(wob) + fz * Math.sin(wob), wz = fz * Math.cos(wob) - fx * Math.sin(wob);
     while (pee.emit >= 1 && drops.length < PEE_N) {
       pee.emit -= 1;
-      const sp = 10 * power + rand(-0.5, 0.5);
-      drops.push({ x: player.pos.x + fx * 0.75 + rand(-0.04, 0.04), y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75 + rand(-0.04, 0.04),
-        vx: fx * sp + pv.x + rand(-0.3, 0.3), vy: 11 * power + rand(-0.4, 0.4), vz: fz * sp + pv.z + rand(-0.3, 0.3) });
+      const sp = 10 * power;
+      drops.push({ x: player.pos.x + fx * 0.75, y: player.pos.y + 2.05, z: player.pos.z + fz * 0.75,
+        vx: wx * sp + pv.x + rand(-0.06, 0.06), vy: 11 * power + rand(-0.08, 0.08), vz: wz * sp + pv.z + rand(-0.06, 0.06), age: 0 });
     }
     pee.emit = Math.min(pee.emit, 5);
   }
-  let n = 0;
+  rippleCool -= dt;
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
+    d.age += dt;
     d.vy -= 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
     let hit = null;
     for (const nn of npcs) {
@@ -845,15 +891,22 @@ function updatePee(dt) {
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
       hit.freak = Math.max(hit.freak || 0, 1.8);
+      if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 0.7);
       drops.splice(i, 1); continue;
     }
     const gy = groundAt(d.x, d.z) + 0.02;
     if (d.y <= gy) {
+      if (Math.random() < 0.45) splashAt(d.x, gy, d.z, 1 + (Math.random() < 0.3), 1);
+      if (rippleCool <= 0) {
+        const r = ripples[rippleI++ % ripples.length];
+        r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07;
+      }
       // grow (or start) the puddle where the stream lands
       let p = pee.puddle;
       if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
-        const m = new THREE.Mesh(puddleG, new THREE.MeshLambertMaterial({ color: 0xf2cf2a, emissive: 0x3a2c00, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-        m.position.set(d.x, gy + 0.01, d.z); m.scale.setScalar(0.3); m.renderOrder = 1; scene.add(m);
+        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
+          transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+        m.position.set(d.x, gy + 0.01, d.z); m.rotation.y = rand(0, Math.PI * 2); m.scale.setScalar(0.3); m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
         p = pee.puddle = { m, r: 0.3, life: 25 };
         puddles.push(p);
         if (puddles.length > 24) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
@@ -863,15 +916,59 @@ function updatePee(dt) {
       p.m.scale.setScalar(p.r);
       drops.splice(i, 1); continue;
     }
-    dummy.position.set(d.x, d.y, d.z); dummy.updateMatrix();
-    peeMesh.setMatrixAt(n++, dummy.matrix);
   }
-  peeMesh.count = n; peeMesh.instanceMatrix.needsUpdate = true;
+  // build the tube: drops are in emission order, so neighbours form the stream
+  let rings = 0, vi = 0, ii = 0;
+  for (let i = 0; i < drops.length; i++) {
+    const d = drops[i], prev = drops[i - 1], next = drops[i + 1];
+    const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 1.2 ? prev : null;
+    const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 1.2 ? next : null;
+    if (!a && !b) continue;
+    const p0 = a || d, p1 = b || d;
+    tA.set(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z).normalize();
+    nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
+    bA.crossVectors(nA, tA);
+    // thin at the source, swelling and rippling as it travels, pinched at the ends
+    const r = (0.1 + Math.min(d.age, 0.6) * 0.14) * (1 + Math.sin(d.age * 30 + i * 0.9) * 0.08) * (b ? 1 : 0.35) * (a ? 1 : 0.35);
+    for (let j = 0; j < RING; j++) {
+      const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
+      const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
+      sPos[vi] = d.x + nx * r; sPos[vi + 1] = d.y + ny * r; sPos[vi + 2] = d.z + nz * r;
+      sNor[vi] = nx; sNor[vi + 1] = ny; sNor[vi + 2] = nz; vi += 3;
+    }
+    if (a && rings > 0) {
+      const base = (rings - 1) * RING;
+      for (let j = 0; j < RING; j++) {
+        const q0 = base + j, q1 = base + (j + 1) % RING, q2 = q0 + RING, q3 = q1 + RING;
+        sIdx[ii++] = q0; sIdx[ii++] = q2; sIdx[ii++] = q1; sIdx[ii++] = q1; sIdx[ii++] = q2; sIdx[ii++] = q3;
+      }
+    }
+    rings++;
+  }
+  streamGeo.setDrawRange(0, ii);
+  streamGeo.index.needsUpdate = true;
+  streamGeo.attributes.position.needsUpdate = true; streamGeo.attributes.normal.needsUpdate = true;
+  // splashes
+  let n = 0;
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const s3 = splashes[i];
+    s3.vy -= 30 * dt; s3.x += s3.vx * dt; s3.y += s3.vy * dt; s3.z += s3.vz * dt;
+    if (s3.y < groundAt(s3.x, s3.z)) { splashes.splice(i, 1); continue; }
+    dummy.position.set(s3.x, s3.y, s3.z); dummy.scale.setScalar(s3.s * 1.6); dummy.updateMatrix();
+    splashMesh.setMatrixAt(n++, dummy.matrix);
+  }
+  splashMesh.count = n; splashMesh.instanceMatrix.needsUpdate = true;
+  for (const r of ripples) {
+    if (!r.m.visible) continue;
+    r.t += dt * 2.2;
+    if (r.t >= 1) { r.m.visible = false; continue; }
+    r.m.scale.setScalar(0.25 + r.t * 1.3); r.m.material.opacity = 0.7 * (1 - r.t);
+  }
   for (let i = puddles.length - 1; i >= 0; i--) {
     const p = puddles[i];
     if (p === pee.puddle && pee.on) continue;
     p.life -= dt;
-    p.m.material.opacity = Math.min(0.85, p.life / 6);
+    p.m.material.opacity = Math.min(0.9, p.life / 6);
     if (p.life <= 0) { scene.remove(p.m); p.m.material.dispose(); puddles.splice(i, 1); }
   }
 }
@@ -1103,5 +1200,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘도 평범한 하루 맞겠지? 줴줴이야', 3), 600);
 });
-window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; }, set yaw(v) { yaw = v; } };
+window.__game = { renderer, player, npcs, cars, coins, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
 }
