@@ -386,6 +386,7 @@ for (let i = 0; i < 140; i++) {
 // ---------- park in the middle ----------
 const fountainWater = [];
 const fountain = { stain: 0, water: null, spout: null };
+const flowerBeds = [];
 {
   const stone = mat(0xd6d0c4), path = mat(0xe8dcc0);
   box(48, 0.1, 5, path, 0, 0.1, 0, scene, false);
@@ -408,6 +409,7 @@ const fountain = { stain: 0, water: null, spout: null };
     addCol(x, z, ry % Math.PI ? 1.6 : 4.2, ry % Math.PI ? 4.2 : 1.6, 2.7);
   }
   for (const [x, z] of [[14, 14], [-14, 14], [14, -14], [-14, -14]]) {
+    flowerBeds.push({ x, z, n: 0 });
     box(8, 0.6, 8, 0x7a5236, x, 0.3, z, scene, false);
     for (let i = 0; i < 26; i++) {
       const f = new THREE.Mesh(leafG, mat(pick(flowers), { flatShading: true }));
@@ -983,6 +985,53 @@ function updateEnemyPee(dt) {
 }
 const wetEl = document.getElementById('wet');
 
+// ---------- flowers that bloom where you water them ----------
+const BLOOM_MAX = 70 * 4;
+function mergeGeos(parts) {
+  let n = 0; const ready = parts.map(([g, m]) => { const q = g.toNonIndexed(); q.applyMatrix4(m); n += q.attributes.position.count; return q; });
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const q of ready) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); o += q.attributes.position.count; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return out;
+}
+const M4 = (x, y, z, sx, sy, sz, rz = 0, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, rz)), new THREE.Vector3(sx, sy, sz));
+const petalGeo = mergeGeos(Array.from({ length: 6 }, (_, k) => { const a = k / 6 * Math.PI * 2; return [new THREE.SphereGeometry(1, 10, 6), M4(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32, 0.26, 0.09, 0.26, 0, -a)]; }));
+const stemGeo = mergeGeos([[new THREE.CylinderGeometry(0.05, 0.06, 1, 6), M4(0, 0.5, 0, 1, 1, 1)], [new THREE.SphereGeometry(1, 8, 5), M4(0.16, 0.45, 0, 0.2, 0.05, 0.1, 0.5)], [new THREE.SphereGeometry(1, 8, 5), M4(-0.16, 0.3, 0, 0.2, 0.05, 0.1, -0.5)]]);
+const blooms = new THREE.InstancedMesh(petalGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), BLOOM_MAX);
+const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshLambertMaterial({ color: 0x3f9b3a }), BLOOM_MAX);
+const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 6), new THREE.MeshLambertMaterial({ color: 0xffc21a }), BLOOM_MAX);
+for (const m of [blooms, stems, centers]) { m.count = 0; m.userData.dyn = true; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+const BLOOM_COLORS = [0xff6b8b, 0xffd23f, 0xffffff, 0xb07cff, 0xff8f3f, 0xff4f6d, 0x7fc8ff, 0xffa6d9].map(c => new THREE.Color(c));
+const flowerList = [];
+let popCool = 0;
+function bloom(bed, x, z) {
+  if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
+  bed.n++;
+  const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.7, bed.x + 3.7), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.7, bed.z + 3.7), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
+  flowerList.push(f);
+  blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]); blooms.instanceColor.needsUpdate = true;
+  for (const m of [blooms, stems, centers]) m.count = flowerList.length;
+  if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; }
+}
+const fq = new THREE.Quaternion(), fe = new THREE.Euler(), fv = new THREE.Vector3(), fsc = new THREE.Vector3(), fmat = new THREE.Matrix4();
+function updateFlowers(dt) {
+  popCool -= dt;
+  let changed = false;
+  for (const f of flowerList) {
+    if (f.t >= 1) continue;
+    f.t = Math.min(1, f.t + dt * 1.8); changed = true;
+    const u = f.t, e = u < 1 ? 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) : 1; // springy overshoot
+    const grow = Math.min(1, u * 1.6) * e;
+    fe.set(0, f.ry, 0); fq.setFromEuler(fe);
+    fmat.compose(fv.set(f.x, 0.6, f.z), fq, fsc.set(1, f.h * Math.min(1, u * 2.2), 1)); stems.setMatrixAt(f.i, fmat);
+    const top = 0.6 + f.h * Math.min(1, u * 2.2);
+    const s = f.size * Math.max(0, (u - 0.25) / 0.75) * e;
+    fmat.compose(fv.set(f.x, top, f.z), fq, fsc.set(s, s, s)); blooms.setMatrixAt(f.i, fmat);
+    fmat.compose(fv.set(f.x, top + 0.04 * s, f.z), fq, fsc.set(s, s * 0.7, s)); centers.setMatrixAt(f.i, fmat);
+    void grow;
+  }
+  if (changed) for (const m of [blooms, stems, centers]) m.instanceMatrix.needsUpdate = true;
+}
+
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
@@ -1554,6 +1603,15 @@ function updatePee(dt) {
       if (boomed) { explodeCar(car); break; }
     }
     if (boomed) { drops.splice(i, 1); continue; }
+    // into a flower bed: flowers pop up where it lands
+    if (d.y < 2.6) {
+      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4 && Math.abs(d.z - b.z) < 4);
+      if (bed) {
+        // watering from the side as it sprays over, or soaking where it lands
+        if (Math.random() < (d.y < 0.8 ? 0.05 : 0.0016)) bloom(bed, d.x, d.z);
+        if (d.y < 0.8) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
+      }
+    }
     // into the fountain: the water slowly turns yellow
     const fr = Math.hypot(d.x, d.z);
     if ((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) {
@@ -1730,6 +1788,7 @@ function step(dt) {
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
   updatePee(dt);
   updateEnemyPee(dt);
+  updateFlowers(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
   // --- NPCs ---
@@ -1967,9 +2026,9 @@ function step(dt) {
   // --- world details ---
   for (const cl of clouds) { cl.position.x += dt * 2.5; if (cl.position.x > 280) cl.position.x = -280; }
   fountainWater[0].scale.y = 1 + Math.sin(time * 6) * 0.08;
-  // fountain colour follows how much pee is in it, and clears very slowly
-  if (fountain.stain > 0) {
-    fountain.stain = Math.max(0, fountain.stain - dt * 0.003);
+  // fountain colour follows how much pee is in it (it never clears)
+  if (fountain.stain > 0 && fountain.shown !== fountain.stain) {
+    fountain.shown = fountain.stain;
     const k = fountain.stain;
     fountain.water.material.color.setHex(0x5ab4f0).lerp(FOUNT_Y, k);
     fountain.water.material.emissive.setHex(0x0d3550).lerp(FOUNT_YE, k);
