@@ -620,10 +620,10 @@ function makeChar(o) {
   // big round cartoon backside (adults only)
   let butt = null;
   if (o.bigButt) {
-    butt = new THREE.Group(); butt.position.set(0, 2.15, -0.45); body.add(butt);
+    butt = new THREE.Group(); butt.position.set(0, 2.15, -1.0); body.add(butt);
     const bg = new THREE.SphereGeometry(1, 20, 14);
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(bg, pantsM); m.scale.set(0.95, 1.0, 1.0); m.position.set(s * 0.52, 0, 0); m.castShadow = true; butt.add(m); }
-    const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.05, 0.85, 0.8); mid.position.set(0, 0.1, 0.25); mid.castShadow = true; butt.add(mid);
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(bg, pantsM); m.scale.set(0.92, 1.0, 0.85); m.position.set(s * 0.5, 0, 0); m.castShadow = true; butt.add(m); }
+    const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.0, 0.8, 0.6); mid.position.set(0, 0.1, 0.3); mid.castShadow = true; butt.add(mid);
   }
   return { root, body, head, arms, legs, butt, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
 }
