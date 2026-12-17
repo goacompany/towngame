@@ -584,6 +584,15 @@ function makeChar(o) {
   } else if (o.hat === 'cap') {
     box(1.4, 0.45, 1.4, o.hatColor, 0, 0.8, 0, head); box(1.2, 0.12, 0.9, o.hatColor, 0, 0.62, 1.0, head);
     box(1.36, 0.6, 0.3, hairM, 0, 0.2, -0.56, head);
+  } else if (o.hairStyle === 'short') {
+    // close-cropped: thin cap of hair, short fringe well above the brows, a few white strands
+    box(1.38, 0.3, 1.38, hairM, 0, 0.72, 0, head);
+    box(1.38, 0.8, 0.24, hairM, 0, 0.35, -0.6, head);
+    for (const s of [-1, 1]) box(0.2, 0.55, 1.0, hairM, s * 0.68, 0.48, -0.1, head);
+    box(1.34, 0.16, 0.22, hairM, 0, 0.6, 0.6, head);
+    const grey = mat(0xe4e4e4);
+    for (const [x, y, z, sx, sy, sz] of [[-0.35, 0.88, 0.1, 0.34, 0.03, 0.1], [0.3, 0.88, -0.25, 0.1, 0.03, 0.38], [0.05, 0.88, 0.42, 0.28, 0.03, 0.08],
+      [0.79, 0.55, -0.2, 0.03, 0.08, 0.36], [-0.79, 0.6, 0.15, 0.03, 0.08, 0.3], [0.25, 0.6, 0.72, 0.22, 0.07, 0.03]]) box(sx, sy, sz, grey, x, y, z, head, false);
   } else if (o.hairStyle === 'bun') {
     box(1.4, 0.4, 1.4, hairM, 0, 0.78, 0, head); box(1.4, 1.1, 0.3, hairM, 0, 0.2, -0.56, head);
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), hairM); bun.position.set(0, 1.12, -0.35); head.add(bun);
@@ -650,6 +659,8 @@ const NPCS = [
     lines: ['엄... 이 길만 백 번째 뇌절 중 줴줴이야', '요이 오운완 인증 가능? 줴줴이야'], path: [[-37.6, -37.6], [37.6, -37.6], [37.6, 37.6], [97.6, 37.6], [97.6, 97.6], [-97.6, 97.6], [-97.6, 37.6], [-37.6, 37.6]], fast: true },
   { name: '우체부 아저씨', o: { skin: '#e8b48a', shirt: '#2e6fd8', pants: '#1f3d7a', hair: '#2a1a10', style: 'shirt', hat: 'cap', hatColor: 0x1f3d7a, mustache: true },
     lines: ['엄... 택배 왔음 아자스 줴줴이야', '요이 동네 넓어짐 킹받음 줴줴이야', '엄... 주소가 다 똑같음 밤티 줴줴이야'], path: [[-105, -90 - 7.6], [105, -90 - 7.6]] },
+  { name: '새치 안경 형', o: { skin: '#f0c8a0', shirt: '#9aa3ad', pants: '#2f3542', hair: '#1e1e22', hairStyle: 'short', style: 'hood', sleeve: 'long', glasses: true, brow: '#1e1e22', shoes: 0x111111 },
+    lines: ['엄... 흰머리 몇 개 났음 현타 줴줴이야', '요이 안경 바이브 미쳤지? 줴줴이야', '엄... 앞머리 너무 짧게 자름 밤티 줴줴이야', '요이 점메추해 줴줴이야'], path: [[-22.4, -105], [-22.4, 105]] },
   { name: '강아지 산책 누나', o: { skin: '#f6cfa8', shirt: '#ff9ec4', pants: '#ffffff', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
     lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] }
 ];
@@ -766,6 +777,7 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
 }));
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
+const DOWN = ['엄... 쓰러짐 ㄹㅇ 줴줴이야', '요이 기절각 난리자베스 줴줴이야', '샤갈... 일어날 힘 없음 줴줴이야', '엄... 오히려 좋아(아님) 줴줴이야'];
 const FREAK = ['샤갈!!! 뭐야 이거 줴줴이야', '엄... 완전 밤티!!! 줴줴이야', '요이 따뜻함 난리자베스!!! 줴줴이야', '킹받네!!!! 줴줴이야', '엄마아아 억텐 아님!!! 줴줴이야'];
 const REACT = ['엄... 거기서 싸는 거 밤티 줴줴이야', '요이 냄새 실화냐 샤갈 줴줴이야', '엄... 방송 중인데 뇌절 ㄴㄴ 줴줴이야', '요이 화장실 저기 있음 줴줴이야', '엄... 바닥 난리자베스 줴줴이야'];
 const keys = new Set();
@@ -942,11 +954,12 @@ function updatePee(dt) {
       if (Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4 && d.y > q.y && d.y < q.y + 5.6) { hit = nn; break; }
     }
     if (hit) {
-      if (!(hit.freak > 0)) {
+      if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
+      else if (!(hit.freak > 0)) {
         hit.ft = 0; hit.el.lastChild.textContent = FREAK[Math.floor(Math.random() * FREAK.length)];
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
-      hit.freak = Math.max(hit.freak || 0, 1.8);
+      if (!(hit.down > 0)) hit.freak = Math.max(hit.freak || 0, 1.8);
       if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 0.7);
       drops.splice(i, 1); continue;
     }
@@ -1108,8 +1121,35 @@ function step(dt) {
       c.head.material[4] = Math.sin(t * 20) > 0 ? c.faceBlink : c.faceOpen;
       p.y = groundAt(p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
-      if (n.freak <= 0) {
-        c.body.position.set(0, 0, 0); c.body.rotation.z = 0; c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
+      if (n.freak <= 0 || n.ft > 1.3) {
+        n.freak = 0; c.body.position.set(0, 0, 0); c.body.rotation.z = 0; c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
+        n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
+        n.el.lastChild.textContent = DOWN[Math.floor(Math.random() * DOWN.length)];
+        beep(400, 90, 0.45, 'triangle', 0.07);
+      }
+      continue;
+    }
+    if (n.down > 0) {
+      // topple backwards, lie there twitching, then get back up and run
+      n.downTime += dt;
+      if (n.downT > 0) {
+        n.fallP = Math.min(1, n.fallP + dt * 3.2);
+        if (n.fallP >= 1) n.downT -= dt;
+      } else {
+        n.fallP = Math.max(0, n.fallP - dt * 1.8);
+      }
+      const e = n.fallP, ease = e < 1 ? 1 - (1 - e) * (1 - e) : 1 + Math.sin(n.downTime * 9) * 0.015 * Math.max(0, 1.5 - n.downTime);
+      c.body.rotation.x = -Math.PI / 2 * ease;
+      c.body.position.set(0, 0.55 * e, 0);
+      c.arms[0].rotation.set(0, 0, -1.3 * e); c.arms[1].rotation.set(0, 0, 1.3 * e);
+      const tw = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 22) * 0.25 : 0;
+      c.legs[0].rotation.set(0.25 * e + tw, 0, -0.25 * e); c.legs[1].rotation.set(0.25 * e - tw, 0, 0.25 * e);
+      c.head.material[4] = e >= 1 && n.downT > 0 ? c.faceBlink : c.faceOpen;
+      p.y = groundAt(p.x, p.z);
+      n.talking = true; n.talkT = 1.5; n.el.style.display = '';
+      if (n.downT <= 0 && n.fallP <= 0) {
+        n.down = 0; c.body.rotation.x = 0; c.body.position.set(0, 0, 0);
+        for (const l of c.legs) l.rotation.set(0, 0, 0);
         n.flee = 1.8; n.wait = 0;
       }
       continue;
