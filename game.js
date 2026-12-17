@@ -977,7 +977,7 @@ function updatePee(dt) {
         hit.ft = 0; hit.el.lastChild.textContent = FREAK[Math.floor(Math.random() * FREAK.length)];
         beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
-      if (!(hit.down > 0)) hit.freak = Math.max(hit.freak || 0, 1.8);
+      if (!(hit.down > 0)) { hit.freak = Math.max(hit.freak || 0, 2.6); hit.hitAcc = (hit.hitAcc || 0) + 1 / 320; }
       if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
       drops.splice(i, 1); continue;
     }
@@ -1132,23 +1132,38 @@ function step(dt) {
     }
     const dPlayer = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
     if (n.freak > 0) {
+      // flail wildly while sprinting away from the player in a panicked zig-zag
       n.freak -= dt; n.ft += dt;
+      n.hitAcc = Math.max(0, (n.hitAcc || 0) - dt * 0.4);
       const t = n.ft;
-      c.root.rotation.y += dt * 10 * Math.sin(t * 2.3 + 1);
-      c.body.position.set(rand(-0.18, 0.18), Math.abs(Math.sin(t * 14)) * 1.1, rand(-0.18, 0.18));
+      let ax = p.x - player.pos.x, az = p.z - player.pos.z; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+      const zig = Math.sin(t * 7 + (n.zigP ??= rand(0, 6))) * 0.75;
+      const rx = ax - az * zig, rz = az + ax * zig, rl = Math.hypot(rx, rz) || 1;
+      const sp = 12.5;
+      p.x += rx / rl * sp * dt; p.z += rz / rl * sp * dt; resolve(p);
+      const ty = Math.atan2(rx, rz) + Math.sin(t * 17) * 0.35;
+      let df = ty - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+      c.root.rotation.y += df * Math.min(1, dt * 12);
+      c.body.position.set(rand(-0.12, 0.12), Math.abs(Math.sin(t * 15)) * 0.9, rand(-0.12, 0.12));
       c.body.rotation.z = Math.sin(t * 23) * 0.3;
-      c.arms[0].rotation.set(Math.sin(t * 31) * 1.6, 0, -2.2 + Math.sin(t * 27) * 0.9);
-      c.arms[1].rotation.set(Math.cos(t * 29) * 1.6, 0, 2.2 + Math.cos(t * 25) * 0.9);
-      c.legs[0].rotation.x = Math.sin(t * 26) * 1.2; c.legs[1].rotation.x = -Math.sin(t * 26) * 1.2;
+      c.body.rotation.x = 0.25 + Math.sin(t * 11) * 0.1;
+      c.arms[0].rotation.set(Math.sin(t * 31) * 1.4, 0, -2.5 + Math.sin(t * 27) * 0.7);
+      c.arms[1].rotation.set(Math.cos(t * 29) * 1.4, 0, 2.5 + Math.cos(t * 25) * 0.7);
+      c.legs[0].rotation.x = Math.sin(t * 22) * 1.3; c.legs[1].rotation.x = -Math.sin(t * 22) * 1.3;
+      if (c.butt) { const j = Math.sin(t * 44) * 0.12; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.3); }
       c.head.rotation.set(Math.sin(t * 37) * 0.35, Math.sin(t * 41) * 0.45, 0);
       c.head.material[4] = Math.sin(t * 20) > 0 ? c.faceBlink : c.faceOpen;
       p.y = groundAt(p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
-      if (n.freak <= 0 || n.ft > 1.3) {
-        n.freak = 0; c.body.position.set(0, 0, 0); c.body.rotation.z = 0; c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
-        n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
-        n.el.lastChild.textContent = DOWN[Math.floor(Math.random() * DOWN.length)];
-        beep(400, 90, 0.45, 'triangle', 0.07);
+      if (n.hitAcc > 1.2 || n.freak <= 0) {
+        const fall = n.hitAcc > 1.2;
+        n.freak = 0; n.hitAcc = 0; c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
+        if (fall) {
+          // hosed down for too long: they go over
+          n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
+          n.el.lastChild.textContent = DOWN[Math.floor(Math.random() * DOWN.length)];
+          beep(400, 90, 0.45, 'triangle', 0.07);
+        } else { n.flee = 0.8; n.wait = 0; }
       }
       continue;
     }
