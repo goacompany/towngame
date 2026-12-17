@@ -619,13 +619,19 @@ function makeChar(o) {
   root.traverse(m => { if (m.isMesh) m.castShadow = true; });
   // big round cartoon backside (adults only)
   let butt = null;
+  let belly = null;
+  if (o.bigBelly) {
+    belly = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), shirtM);
+    belly.scale.set(1.05, 0.95, 0.85); belly.position.set(0, 2.85, 0.55); belly.castShadow = true; body.add(belly);
+    box(0.12, 0.12, 0.05, 0xc98f6a, 0, 2.75, 1.39, body, false);
+  }
   if (o.bigButt) {
     butt = new THREE.Group(); butt.position.set(0, 2.15, -1.0); body.add(butt);
     const bg = new THREE.SphereGeometry(1, 20, 14);
     for (const s of [-1, 1]) { const m = new THREE.Mesh(bg, pantsM); m.scale.set(0.92, 1.0, 0.85); m.position.set(s * 0.5, 0, 0); m.castShadow = true; butt.add(m); }
     const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.0, 0.8, 0.6); mid.position.set(0, 0.1, 0.3); mid.castShadow = true; butt.add(mid);
   }
-  return { root, body, head, arms, legs, butt, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
+  return { root, body, head, arms, legs, butt, belly, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
 }
 function animChar(c, dt, speed, air) {
   c.blinkT -= dt;
@@ -640,6 +646,7 @@ function animChar(c, dt, speed, air) {
   c.legs[0].rotation.x = sw; c.legs[1].rotation.x = -sw;
   c.arms[0].rotation.set(-sw, 0, 0); c.arms[1].rotation.set(sw, 0, 0);
   c.body.position.y = amt > 0.05 ? Math.abs(Math.cos(c.phase)) * 0.18 * amt : Math.sin(c.phase * 0.5) * 0.03;
+  if (c.belly) { const j = Math.sin(c.phase * 2 + 1) * 0.06 * amt; c.belly.scale.set(1.05 - j * 0.4, 0.95 + j, 0.85 - j * 0.3); }
   if (c.butt) { const j = Math.sin(c.phase * 2) * 0.07 * amt; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.3); c.butt.rotation.z = Math.sin(c.phase) * 0.08 * amt; }
   if (amt < 0.05) { c.arms[0].rotation.z = -0.06; c.arms[1].rotation.z = 0.06; }
 }
@@ -671,7 +678,21 @@ const NPCS = [
   { name: '새치 안경 형', o: { bigButt: true, skin: '#f0c8a0', shirt: '#9aa3ad', pants: '#2f3542', hair: '#1e1e22', hairStyle: 'short', style: 'hood', sleeve: 'long', glasses: true, brow: '#1e1e22', shoes: 0x111111 },
     lines: ['엄... 흰머리 몇 개 났음 현타 줴줴이야', '요이 안경 바이브 미쳤지? 줴줴이야', '엄... 앞머리 너무 짧게 자름 밤티 줴줴이야', '요이 점메추해 줴줴이야'], path: [[-22.4, -105], [-22.4, 105]] },
   { name: '강아지 산책 누나', o: { bigButt: true, skin: '#f6cfa8', shirt: '#ff9ec4', pants: '#ffffff', hair: '#6b3a1e', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
-    lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] }
+    lines: ['요이 우리 강아지 못 봄? 난리자베스 줴줴이야', '엄... 산책 코스 갓생 그 자체 줴줴이야', '요이 저 끝에 벽 있음 실화? 줴줴이야'], path: [[90 + 7.6, -105], [90 + 7.6, 105]] },
+  { name: '배불뚝이 아저씨', o: { bigButt: true, bigBelly: true, skin: '#e8b48a', shirt: '#f4f1e8', pants: '#5a4a3a', hair: '#2a1a10', style: 'tee', mustache: true, mouth: 'open' },
+    lines: ['엄... 배 나온 거 아님 갓생 근육임 줴줴이야', '요이 점메추해 삼겹살 ㄱ 줴줴이야', '엄... 배 통통 튕기기 장인 줴줴이야'], path: [[-105, -90 + 7.6], [105, -90 + 7.6]] },
+  { name: '편의점 알바생', o: { bigButt: true, skin: '#f6cfa8', shirt: '#2fbf71', pants: '#2b2b2b', hair: '#3b2616', style: 'tee', blush: true },
+    lines: ['요이 1+1 행사 중 아자스 줴줴이야', '엄... 야간 알바 현타 옴 줴줴이야', '요이 영수증 필요? 줴줴이야'], path: [[-90 + 7.6, -105], [-90 + 7.6, 105]] },
+  { name: '등산복 아저씨', o: { bigButt: true, skin: '#d9a273', shirt: '#e53935', pants: '#2f3542', hair: '#555555', style: 'hood', sleeve: 'long', hat: 'cap', hatColor: 0x1f3d7a, glasses: true },
+    lines: ['엄... 이 동네엔 산이 없음 밤티 줴줴이야', '요이 등산복은 바이브임 줴줴이야', '엄... 오늘 만보 찍음 야르 줴줴이야'], path: [[-105, 90 + 7.6], [105, 90 + 7.6]] },
+  { name: '헬스 형', o: { bigButt: true, skin: '#c98b5e', shirt: '#111111', pants: '#7a7a7a', hair: '#111111', style: 'tee', shoes: 0xff4f4f },
+    lines: ['요이 오운완 인증 가능? 줴줴이야', '엄... 하체 데이 난리자베스 줴줴이야', '요이 단백질 쉐이크 아자스 줴줴이야'], path: [[-105, -30 + 7.6], [-40, -30 + 7.6]], fast: true },
+  { name: '카페 사장님', o: { bigButt: true, skin: '#f0c8a0', shirt: '#8a5a3c', pants: '#e8dcc0', hair: '#6b3a1e', hairStyle: 'bun', style: 'shirt', blush: true },
+    lines: ['엄... 아아 한 잔? 럭키비키 줴줴이야', '요이 오늘 원두 바이브 미쳤음 줴줴이야', '엄... 손님이 없음 오히려 좋아 줴줴이야'], path: [[-90 - 7.6, -105], [-90 - 7.6, 105]] },
+  { name: '배달 기사님', o: { bigButt: true, skin: '#e8b48a', shirt: '#2e6fd8', pants: '#222222', hair: '#222222', style: 'hood', sleeve: 'long', hat: 'cap', hatColor: 0xffd23f },
+    lines: ['요이 배달 왔음 줴줴이야', '엄... 주소가 다 똑같음 킹받네 줴줴이야', '요이 별점 5개 부탁 아자스 줴줴이야'], path: [[-105, 90 - 7.6], [105, 90 - 7.6]], fast: true },
+  { name: '고양이 집사 언니', o: { bigButt: true, skin: '#f6cfa8', shirt: '#b07cff', pants: '#3a3a5a', hair: '#1e1e22', style: 'tee', glasses: true, mouth: 'open' },
+    lines: ['엄... 우리 냥이 츄르 먹방 중 줴줴이야', '요이 고양이 사진 볼래? 줴줴이야', '엄... 냥펀치 맞음 난리자베스 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -1208,9 +1229,22 @@ function step(dt) {
       if (c.butt) { const j = Math.sin(t * 44) * 0.12; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.3); }
       c.head.rotation.set(Math.sin(t * 37) * 0.35, Math.sin(t * 41) * 0.45, 0);
       c.head.material[4] = Math.sin(t * 20) > 0 ? c.faceBlink : c.faceOpen;
+      if (c.belly) {
+        // belly-flop: face down, boing-boing along on his tummy
+        const bo = Math.abs(Math.sin(t * 9)), squash = Math.max(0, 0.25 - bo) * 1.2;
+        c.body.rotation.set(Math.PI / 2 - 0.15, 0, Math.sin(t * 9) * 0.15);
+        c.body.position.set(0, 1.4 + bo * 1.6, 0);
+        c.belly.scale.set(1.05 + squash, 0.95 + squash * 0.5, 0.85 - squash);
+        c.arms[0].rotation.set(-2.6 + Math.sin(t * 18) * 0.5, 0, -0.4); c.arms[1].rotation.set(-2.6 - Math.sin(t * 18) * 0.5, 0, 0.4);
+        c.legs[0].rotation.set(Math.sin(t * 20) * 0.7, 0, -0.2); c.legs[1].rotation.set(-Math.sin(t * 20) * 0.7, 0, 0.2);
+        c.head.rotation.set(-0.6, Math.sin(t * 13) * 0.3, 0);
+        p.x -= rx / rl * 2.5 * dt; p.z -= rz / rl * 2.5 * dt;
+        if (bo > 0.97 && !n.boing) { n.boing = true; beep(180, 360, 0.12, 'sine', 0.05); } else if (bo < 0.5) n.boing = false;
+      }
       p.y = groundAt(p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
       if (n.hitAcc > 1.2 || n.freak <= 0) {
+        if (c.belly) { c.belly.scale.set(1.05, 0.95, 0.85); for (const l of c.legs) l.rotation.set(0, 0, 0); }
         const fall = n.hitAcc > 1.2;
         n.freak = 0; n.hitAcc = 0; c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
         if (fall) {
@@ -1234,7 +1268,7 @@ function step(dt) {
       const e = n.fallP, ease = e < 1 ? 1 - (1 - e) * (1 - e) : 1 + Math.sin(n.downTime * 9) * 0.015 * Math.max(0, 1.5 - n.downTime);
       c.body.rotation.x = Math.PI / 2 * ease;
       if (c.butt) { const j = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 18) * 0.06 : 0; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.5); }
-      c.body.position.set(0, 0.55 * e, 0);
+      c.body.position.set(0, (c.belly ? 1.4 : 0.55) * e, 0);
       c.arms[0].rotation.set(0, 0, -1.3 * e); c.arms[1].rotation.set(0, 0, 1.3 * e);
       const tw = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 22) * 0.25 : 0;
       c.legs[0].rotation.set(0.25 * e + tw, 0, -0.25 * e); c.legs[1].rotation.set(0.25 * e - tw, 0, 0.25 * e);
