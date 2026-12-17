@@ -731,8 +731,20 @@ function makeCar(color) {
     box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, g, false);
     for (const z of [-2.2, 2.2]) { const w = cyl(0.75, 0.75, 0.6, 0x1b1b1b, s * 1.7, 0.75, z, g, 14); w.rotation.z = Math.PI / 2; }
   }
+  // the driver, leaning a little out of the driver's window
+  const SKINS = ['#f1c79a', '#e8b48a', '#d9a273', '#f6cfa8', '#c98b5e'], HAIRS = [0x1c1c1c, 0x3b2616, 0x6b3a1e, 0x8a8a8a, 0x2a1a10];
+  const skin = new THREE.Color(SKINS[Math.floor(Math.random() * SKINS.length)]).getHex();
+  const dr = new THREE.Group(); dr.position.set(1.42, 0, 0.15); g.add(dr);
+  box(0.9, 0.9, 0.85, skin, 0, 3.0, 0, dr);
+  box(0.96, 0.3, 0.92, HAIRS[Math.floor(Math.random() * HAIRS.length)], 0, 3.52, -0.03, dr);
+  for (const ex of [-0.2, 0.2]) box(0.13, 0.17, 0.04, 0x1b1b1b, ex, 3.06, 0.44, dr, false);
+  box(0.34, 0.08, 0.04, 0xb5553f, 0, 2.78, 0.44, dr, false);
+  box(0.32, 0.3, 1.1, skin, 0.42, 2.1, 0.35, dr); // elbow on the sill
+  box(0.4, 0.32, 0.5, CAR_SHIRTS[Math.floor(Math.random() * CAR_SHIRTS.length)], 0.36, 2.1, -0.15, dr);
+  g.userData.driver = dr;
   scene.add(g); return g;
 }
+const CAR_SHIRTS = [0xffffff, 0x2f80ed, 0xe53935, 0x41b883, 0xffc93c, 0x8e5aa8];
 function loopPath(half, r, cw) {
   const pts = [];
   const corners = [[half, half, 0], [-half, half, Math.PI / 2], [-half, -half, Math.PI], [half, -half, Math.PI * 1.5]];
@@ -754,8 +766,97 @@ function samplePath(p, s) {
 const loops = [loopPath(27, 5, false), loopPath(33, 9, true), loopPath(87, 7, false), loopPath(93, 10, true)];
 const CAR_COLORS = [0xe53935, 0x2f80ed, 0xffffff, 0x58c9a0, 0xffc93c, 0xff8fb1, 0x8e5aa8, 0x2b2f38, 0xff8f3f, 0x9fd3f2, 0xd9d9d9, 0x4f8a6e];
 const cars = [];
-loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CAR_COLORS[li * 3 + k]), p, li, s: p.total * k / 3 + li * 20, v: 11, max: 11 }); });
+loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CAR_COLORS[li * 3 + k]), color: CAR_COLORS[li * 3 + k], p, li, s: p.total * k / 3 + li * 20, v: 20, max: rand(24, 30), dead: 0, hx: 0, hy: 0, hz: 0 }); });
 
+
+// ---------- flying villagers, explosions ----------
+const tmpH = new THREE.Vector3();
+let shake = 0;
+function launch(n, vx, vy, vz) {
+  const c = n.c;
+  n.fly = { vx, vy, vz, spin: rand(8, 14) * (Math.random() < 0.5 ? -1 : 1), yspin: rand(-6, 6), bounced: false };
+  n.hitCool = 1.2; n.freak = 0; n.down = 0; n.flee = 0; n.push = null; n.route = null; n.home = null;
+  c.body.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
+  lastVictim = n.d.name; lastVictimT = time;
+}
+const fx = [];
+const fxSphere = new THREE.SphereGeometry(1, 14, 10), fxBox = new THREE.BoxGeometry(1, 1, 1), fxWheel = new THREE.CylinderGeometry(0.75, 0.75, 0.6, 12);
+const scorchTex = canvasTex(128, 128, (x, w, h) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(20,16,12,0.9)'); g.addColorStop(0.6, 'rgba(30,24,18,0.6)'); g.addColorStop(1, 'rgba(30,24,18,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+function addFx(mesh, o) { mesh.userData.dyn = true; scene.add(mesh); fx.push(Object.assign({ m: mesh, t: 0 }, o)); }
+function boom() {
+  if (!ac) return;
+  const len = ac.sampleRate * 1.4, buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+  const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, ac.currentTime); lp.frequency.exponentialRampToValueAtTime(120, ac.currentTime + 1.2);
+  g.gain.value = 0.5; src.connect(lp).connect(g).connect(ac.destination); src.start();
+  beep(90, 30, 0.8, 'sawtooth', 0.12);
+}
+function explodeCar(c) {
+  const q = c.g.position, x = q.x, z = q.z, ry = c.g.rotation.y;
+  c.dead = 7; c.g.visible = false; c.v = 0;
+  boom(); shake = 1.1;
+  // fireball
+  for (let k = 0; k < 9; k++) {
+    const m = new THREE.Mesh(fxSphere, new THREE.MeshBasicMaterial({ color: [0xfff2a0, 0xffb020, 0xff6a10, 0xff3a00][k % 4], transparent: true, depthWrite: false }));
+    m.position.set(x + rand(-1.5, 1.5), rand(1, 3.5), z + rand(-2, 2)); m.scale.setScalar(0.1);
+    addFx(m, { kind: 'fire', life: rand(0.6, 0.9), size: rand(2.2, 3.6), vy: rand(2, 5) });
+  }
+  // smoke
+  for (let k = 0; k < 10; k++) {
+    const m = new THREE.Mesh(fxSphere, new THREE.MeshLambertMaterial({ color: [0x3a3a3a, 0x555555, 0x2a2a2a][k % 3], transparent: true, opacity: 0.85, depthWrite: false }));
+    m.position.set(x + rand(-2, 2), rand(2, 4), z + rand(-2, 2)); m.scale.setScalar(0.5);
+    addFx(m, { kind: 'smoke', life: rand(2.2, 3.4), size: rand(2, 3.2), vy: rand(2.5, 5), vx: rand(-1, 1), vz: rand(-1, 1), delay: rand(0.05, 0.3) });
+  }
+  // flying wheels, panels and the poor driver
+  const fxr = Math.sin(ry), fzr = Math.cos(ry);
+  for (const [lx, lz] of [[-1.7, -2.2], [1.7, -2.2], [-1.7, 2.2], [1.7, 2.2]]) {
+    const m = new THREE.Mesh(fxWheel, mat(0x1b1b1b)); m.castShadow = true;
+    m.position.set(x + lx * fzr + lz * fxr, 0.8, z - lx * fxr + lz * fzr); m.rotation.z = Math.PI / 2;
+    addFx(m, { kind: 'debris', life: 5, vx: lx * rand(3, 6), vy: rand(12, 20), vz: lz * rand(2, 4), sx: rand(-8, 8), sz: rand(-8, 8) });
+  }
+  for (let k = 0; k < 7; k++) {
+    const m = new THREE.Mesh(fxBox, mat(k < 5 ? c.color : 0x2a4766)); m.castShadow = true;
+    m.scale.set(rand(0.8, 2), rand(0.3, 0.9), rand(0.8, 2)); m.position.set(x + rand(-1.5, 1.5), rand(1, 3), z + rand(-2, 2));
+    addFx(m, { kind: 'debris', life: 5, vx: rand(-9, 9), vy: rand(10, 22), vz: rand(-9, 9), sx: rand(-10, 10), sz: rand(-10, 10) });
+  }
+  const head = c.g.userData.driver.clone(); head.position.set(c.hx, c.hy - 3, c.hz); head.rotation.y = ry;
+  addFx(head, { kind: 'debris', life: 5, vx: rand(-3, 3), vy: 26, vz: rand(-3, 3), sx: rand(-6, 6), sz: rand(-6, 6), driver: true });
+  const sc = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false }));
+  sc.rotation.x = -Math.PI / 2; sc.position.set(x, groundAt(x, z) + 0.04, z);
+  addFx(sc, { kind: 'scorch', life: 10 });
+  // the blast throws people around
+  for (const n of npcs) {
+    const p = n.c.root.position, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+    if (d < 13 && !n.fly) { const k = (13 - d) / 13; launch(n, dx / (d || 1) * 18 * k, 10 + 14 * k, dz / (d || 1) * 18 * k); n.el.lastChild.textContent = pickFrom(['엄... 차가 터졌다!!! 줴줴이야', '요이 귀가 멍하다!!! 줴줴이야', '예 이기 무슨 일이고!!! 줴줴이야'], ''); }
+  }
+  const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz);
+  if (d < 12) { const k = (12 - d) / 12; player.vy = 10 + 10 * k; player.ground = false; player.kx = dx / (d || 1) * 20 * k; player.kz = dz / (d || 1) * 20 * k; }
+  sayMe(pickFrom(['엄... 차가 터져뿟다 줴줴이야', '요이 이거 내 탓이가? 줴줴이야', '예 운전자 아재 날아갔데이 줴줴이야'], ''), 3);
+}
+function updateFx(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i], m = f.m;
+    if (f.delay > 0) { f.delay -= dt; continue; }
+    f.t += dt; const u = f.t / f.life;
+    if (f.kind === 'fire') {
+      m.scale.setScalar(f.size * Math.min(1, u * 4)); m.position.y += f.vy * dt;
+      m.material.opacity = Math.max(0, 1 - Math.max(0, u - 0.3) / 0.7);
+    } else if (f.kind === 'smoke') {
+      m.scale.setScalar(f.size * (0.5 + u)); m.position.x += f.vx * dt; m.position.y += f.vy * dt * (1 - u * 0.6); m.position.z += f.vz * dt;
+      m.material.opacity = 0.85 * (1 - u);
+    } else if (f.kind === 'debris') {
+      f.vy -= 32 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt;
+      m.rotation.x += f.sx * dt; m.rotation.z += f.sz * dt;
+      const gy = groundAt(m.position.x, m.position.z) + (f.driver ? -2 : 0.35);
+      if (m.position.y < gy) { m.position.y = gy; if (f.vy < -4) { f.vy *= -0.35; f.vx *= 0.6; f.vz *= 0.6; f.sx *= 0.5; f.sz *= 0.5; } else { f.vy = 0; f.vx *= 0.9; f.vz *= 0.9; f.sx *= 0.9; f.sz *= 0.9; } }
+      if (u > 0.8) m.scale.multiplyScalar(0.94);
+    } else if (f.kind === 'scorch') {
+      m.material.opacity = Math.min(1, (1 - u) * 3);
+    }
+    if (u >= 1) { scene.remove(m); if (m.material && m.material.dispose && f.kind !== 'debris') m.material.dispose(); fx.splice(i, 1); }
+  }
+}
 
 // ---------- audio ----------
 let ac = null;
@@ -817,6 +918,7 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
 }));
 const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
+const HIT = ['아이고!!! 차에 치있다!!! 줴줴이야', '요이 내 날아간다아아!!! 줴줴이야', '엄... 운전 똑바로 해라!!! 줴줴이야', '예 와 사람을 치노!!! 줴줴이야', '아이고 내 허리야!!! 줴줴이야', '요이 번호판 외웠데이!!! 줴줴이야'];
 const DOWN = ['엄... 내 쫌만 누워있을란다 줴줴이야', '요이 바닥이 와 이리 차갑노 줴줴이야', '예 오늘은 고마 여기까지다 줴줴이야', '요이 하늘 억수로 예쁘네(누움) 줴줴이야', '엄... 일어날 힘이 없데이 줴줴이야', '예 이기 꿈이가 생시가 줴줴이야'];
 const FREAK = ['으악!!! 이기 뭐꼬!!! 줴줴이야', '요이 와 따뜻하노!!! 줴줴이야', '엄... 새 옷인데 우짜노!!! 줴줴이야', '예 사람 살리라!!! 줴줴이야', '요이 저리 가라 쫌!!! 줴줴이야', '엄마야아아!!! 줴줴이야', '엄... 냄새 와 이라노!!! 줴줴이야', '예 와 내한테 이라노!!! 줴줴이야'];
 const REACT = ['엄... 거서 뭐하노 줴줴이야', '요이 냄새가 여까지 오노 줴줴이야', '예 화장실은 저 있다 아이가 줴줴이야', '엄... 바닥은 누가 닦노 줴줴이야', '요이 내 쪽으로 오지 마래이 줴줴이야', '예 동네 사람들 다 본다 아이가 줴줴이야'];
@@ -1098,7 +1200,7 @@ function avoidDir(n, p, dx, dz) {
   };
   consider(player.pos.x, player.pos.z, 0.6);
   for (const m of npcs) if (m !== n) consider(m.c.root.position.x, m.c.root.position.z, m.down > 0 ? 2 : 0.8);
-  for (const car of cars) consider(car.g.position.x, car.g.position.z, 2.5);
+  for (const car of cars) if (!(car.dead > 0)) consider(car.g.position.x, car.g.position.z, 2.5);
   if (!worst) return [dx, dz];
   let ex = dx + sx * 0.9, ez = dz + sz * 0.9, l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
   // swerving into a wall? try the other side instead
@@ -1199,6 +1301,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
     }
   // cars
   for (const car of cars) {
+    if (car.dead > 0) continue;
     const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (Math.hypot(x1 - q.x, z1 - q.z) < 2.6 || Math.hypot(cx - q.x, cz - q.z) < 2.6) if (y1 < 3.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 2.6 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
   }
@@ -1252,6 +1355,15 @@ function updatePee(dt) {
     d.vy -= PEE_G * dt;
     const ox = d.x, oy = d.y, oz = d.z;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    let boomed = false;
+    for (const car of cars) {
+      if (car.dead > 0) continue;
+      // closest point of this step to the driver's head
+      const sx = d.x - ox, sy = d.y - oy, sz = d.z - oz, sl = sx * sx + sy * sy + sz * sz || 1;
+      const t = clamp(((car.hx - ox) * sx + (car.hy - oy) * sy + (car.hz - oz) * sz) / sl, 0, 1);
+      if (Math.hypot(ox + sx * t - car.hx, oy + sy * t - car.hy, oz + sz * t - car.hz) < 1.0) { explodeCar(car); boomed = true; break; }
+    }
+    if (boomed) { drops.splice(i, 1); continue; }
     const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
     if (tb >= 0) {
       // smack into the obstacle: splash back off it and stop
@@ -1412,8 +1524,15 @@ function step(dt) {
   if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
   else if (player.ground && player.pos.y - gy < 0.35) player.pos.y = gy;
   else player.ground = false;
+  // thrown by a car or a blast
+  if (player.kx || player.kz) {
+    player.pos.x += player.kx * dt; player.pos.z += player.kz * dt;
+    const k = Math.exp(-(player.ground ? 6 : 0.8) * dt); player.kx *= k; player.kz *= k;
+    if (Math.hypot(player.kx, player.kz) < 0.1) player.kx = player.kz = 0;
+  }
   // cars push the player
   for (const c of cars) {
+    if (c.dead > 0) continue;
     const dx = player.pos.x - c.g.position.x, dz = player.pos.z - c.g.position.z, d = Math.hypot(dx, dz);
     if (d < 3.6 && d > 0.01 && player.pos.y < 3) { player.pos.x += dx / d * (3.6 - d); player.pos.z += dz / d * (3.6 - d); }
   }
@@ -1435,6 +1554,31 @@ function step(dt) {
   for (const n of npcs) {
     const c = n.c, p = c.root.position;
     n.indoors = !!roomAt(p.x, p.z);
+    n.hitCool = (n.hitCool || 0) - dt;
+    if (n.fly) {
+      // sent flying by a car: tumble through the air, bounce once, then lie there
+      const f = n.fly;
+      f.vy -= 40 * dt; p.x += f.vx * dt; p.z += f.vz * dt; p.y += f.vy * dt;
+      resolveNPC(n, p);
+      c.body.rotation.x += f.spin * dt; c.root.rotation.y += f.yspin * dt;
+      c.body.position.set(0, 2.5, 0);
+      c.arms[0].rotation.set(Math.sin(time * 30) * 1.5, 0, -2.4); c.arms[1].rotation.set(Math.cos(time * 28) * 1.5, 0, 2.4);
+      c.legs[0].rotation.x = Math.sin(time * 25) * 1.2; c.legs[1].rotation.x = -Math.sin(time * 25) * 1.2;
+      c.head.material[4] = c.faceBlink;
+      const gy = groundAt(p.x, p.z);
+      if (p.y <= gy && f.vy < 0) {
+        p.y = gy;
+        if (!f.bounced && f.vy < -10) { f.bounced = true; f.vy = -f.vy * 0.3; f.vx *= 0.5; f.vz *= 0.5; beep(160, 60, 0.15, 'triangle', 0.06); }
+        else {
+          n.fly = null; c.body.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
+          for (const l of c.legs) l.rotation.set(0, 0, 0);
+          if (c.belly) c.belly.scale.set(1.05, 0.95, 0.85);
+          n.down = 1; n.fallP = 0.5; n.downT = 2.5; n.downTime = 0;
+        }
+      }
+      n.talking = true; n.talkT = 1.5; n.el.style.display = '';
+      continue;
+    }
     if (n.push && (n.push.x || n.push.z)) {
       p.x += n.push.x * dt; p.z += n.push.z * dt; resolveNPC(n, p);
       const k = Math.exp(-3 * dt); n.push.x *= k; n.push.z *= k;
@@ -1571,20 +1715,23 @@ function step(dt) {
   // villagers don't walk through each other or through cars
   for (let i = 0; i < npcs.length; i++) {
     const a = npcs[i], pa = a.c.root.position;
-    if (a.down > 0) continue;
+    if (a.down > 0 || a.fly) continue;
     for (let j = i + 1; j < npcs.length; j++) {
-      const b = npcs[j], pb = b.c.root.position; if (b.down > 0) continue;
+      const b = npcs[j], pb = b.c.root.position; if (b.down > 0 || b.fly) continue;
       const dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz);
       if (d < 2.4 && d > 0.01) { const k = (2.4 - d) / 2 / d; pa.x -= dx * k; pa.z -= dz * k; pb.x += dx * k; pb.z += dz * k; resolveNPC(a, pa); resolveNPC(b, pb); }
-    }
-    for (const car of cars) {
-      const dx = pa.x - car.g.position.x, dz = pa.z - car.g.position.z, d = Math.hypot(dx, dz);
-      if (d < 4 && d > 0.01) { pa.x += dx / d * (4 - d); pa.z += dz / d * (4 - d); resolveNPC(a, pa); }
     }
   }
 
   // --- cars ---
+  player.hitCool = (player.hitCool || 0) - dt;
   for (const c of cars) {
+    if (c.dead > 0) {
+      c.dead -= dt;
+      if (c.dead <= 0) { c.g.visible = true; c.v = 0; c.s += c.p.total / 2; const sp = samplePath(c.p, c.s); c.g.position.set(sp.x, 0, sp.z); c.g.rotation.y = Math.atan2(sp.dx, sp.dz); c.g.scale.setScalar(0.01); }
+      continue;
+    }
+    if (c.g.scale.x < 1) c.g.scale.setScalar(Math.min(1, c.g.scale.x + dt * 3));
     const cur = samplePath(c.p, c.s);
     const L = Math.hypot(cur.dx, cur.dz) || 1, dx = cur.dx / L, dz = cur.dz / L;
     let want = c.max;
@@ -1592,9 +1739,8 @@ function step(dt) {
       const vx = x - cur.x, vz = z - cur.z, along = vx * dx + vz * dz, lat = Math.abs(vx * dz - vz * dx);
       if (along > 0 && along < near && lat < 3.4) want = 0;
     };
-    check(player.pos.x, player.pos.z, 11);
-    for (const n of npcs) check(n.c.root.position.x, n.c.root.position.z, 10);
-    for (const o of cars) if (o !== c && o.li === c.li) check(o.g.position.x, o.g.position.z, 11);
+    // they don't stop for people any more, only for the car in front
+    for (const o of cars) if (o !== c && o.li === c.li && !(o.dead > 0)) check(o.g.position.x, o.g.position.z, 11);
     c.v += (want - c.v) * Math.min(1, dt * (want ? 1.5 : 5));
     c.s += c.v * dt;
     const nx = samplePath(c.p, c.s);
@@ -1602,7 +1748,31 @@ function step(dt) {
     const ty = Math.atan2(nx.dx, nx.dz);
     let d = ty - c.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     c.g.rotation.y += d * Math.min(1, dt * 10);
+    c.g.userData.driver.children[0].getWorldPosition(tmpH); c.hx = tmpH.x; c.hy = tmpH.y; c.hz = tmpH.z;
+    // run people over
+    if (c.v > 6) {
+      const fx = Math.sin(c.g.rotation.y), fz = Math.cos(c.g.rotation.y);
+      const hits = (x, z, r) => { const dx = x - nx.x, dz = z - nx.z, al = dx * fx + dz * fz, lat = dx * fz - dz * fx; return Math.abs(al) < 3.5 + r && Math.abs(lat) < 1.8 + r ? lat : null; };
+      for (const n of npcs) {
+        const q = n.c.root.position;
+        if (n.fly || n.hitCool > 0 || q.y > 2) continue;
+        const lat = hits(q.x, q.z, 0.8);
+        if (lat === null) continue;
+        launch(n, fx * c.v * 0.8 + fz * Math.sign(lat || 1) * 6, 13 + c.v * 0.3, fz * c.v * 0.8 - fx * Math.sign(lat || 1) * 6);
+        n.el.lastChild.textContent = pickFrom(HIT, n.el.lastChild.textContent);
+        beep(220, 70, 0.25, 'square', 0.07);
+      }
+      if (player.pos.y < 2 && !(player.hitCool > 0)) {
+        const lat = hits(player.pos.x, player.pos.z, 0.6);
+        if (lat !== null) {
+          player.hitCool = 1; player.vy = 16; player.ground = false;
+          player.kx = fx * c.v * 0.7 + fz * Math.sign(lat || 1) * 8; player.kz = fz * c.v * 0.7 - fx * Math.sign(lat || 1) * 8;
+          sayMe('아야!!! 와 사람을 치노!!! 줴줴이야'); beep(220, 70, 0.25, 'square', 0.07); shake = Math.max(shake, 0.5);
+        }
+      }
+    }
   }
+  updateFx(dt);
 
   // --- world details ---
   for (const cl of clouds) { cl.position.x += dt * 2.5; if (cl.position.x > 280) cl.position.x = -280; }
@@ -1634,6 +1804,7 @@ function step(dt) {
   if (camera.position.y < 0.6) camera.position.y = 0.6;
   camera.lookAt(camTarget);
   }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; camera.position.z += rand(-1, 1) * shake; }
   scene.userData.sky.position.copy(camera.position);
   sun.position.copy(player.pos).add(SUN_OFF); sun.target.position.copy(player.pos);
 
