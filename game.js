@@ -2636,6 +2636,8 @@ addEventListener('keydown', e => { if (e.code === 'Escape') { if (askPanel.class
 applyGfx(); syncSet(); if (opts.view === '3') setView(false);
 
 $('loading').textContent = '준비 완료!';
+// tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
+$('start').addEventListener('pointerup', () => { if (!started && !document.fullscreenElement) goFull(); });
 // the game starts only from the 게임 시작 button (in full screen)
 $('go').addEventListener('click', async () => {
   if (started) return;
