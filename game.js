@@ -969,10 +969,10 @@ const NPCS = [
     lines: ['요이 배달 왔어요 줴줴이야', '엄... 엘베 점검 중이라 계단 각 줴줴이야', '예 치킨 식기 전에 도착 성공 줴줴이야', '요이 비 오는 날은 주문이 폭발함 줴줴이야', '엄... 이 동네 길 이제 눈 감고도 앎 줴줴이야', '예 다음 집 바로 옆이라 다행 줴줴이야'], path: [[-105, 90 - 7.6], [105, 90 - 7.6]], fast: true },
   { name: '고양이 집사 언니', o: { bigButt: true, skin: '#f6cfa8', shirt: '#b07cff', pants: '#3a3a5a', hair: '#1e1e22', style: 'tee', glasses: true, mouth: 'open' },
     lines: ['엄... 우리 치즈 간식 먹는 중 줴줴이야', '요이 고양이 사진 볼래? 백 장 있음 줴줴이야', '예 냥펀치 맞았는데 행복함 줴줴이야', '엄... 치즈가 노트북 위에서 잠 줴줴이야', '요이 고양이 털이 옷에 다 붙음 줴줴이야', '예 집에 가서 놀아줘야 함 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
-  // the village chief, pottering about his yard
+  // the village chief, strolling around inside his own walled yard
   { name: '이장님', o: { bigButt: true, skin: '#e8b48a', shirt: '#6b4f3a', pants: '#3a3f4a', hair: '#cfcfcf', hairStyle: 'short', style: 'suit', tie: '#c0392b', glasses: true, mustache: true, sleeve: 'long', shoes: 0x222222, brow: '#9a9a9a' },
     lines: ['예 우리 마을 축제 꼭 와 줴줴이야', '엄... 마을 방송 들었지? 축제 시작했어 줴줴이야', '요이 분수대 누가 노랗게 만들었어? 줴줴이야', '예 마을 일은 이장한테 말해 줴줴이야', '엄... 이장 일 하기 쉽지 않다 줴줴이야', '요이 우리 집 마당 구경하고 가 줴줴이야', '예 축제 떡볶이는 내가 쏜다 줴줴이야', '엄... 마을 회의는 매주 목요일이야 줴줴이야', '요이 아아 마을 주민 여러분~ 줴줴이야'],
-    path: [[-60, 48], [-60, 39.5], [-67, 50], [-53, 50]] },
+    path: [[-60, 48], [-68, 51], [-69, 57.5], [-63, 58], [-55, 57.5], [-51.5, 49]], yard: true },
   // festival crowd: they dance in front of the stage and wander between the stalls
   { name: '축제 언니', dance: true, o: { skin: '#f6cfa8', shirt: '#ff4f6d', pants: '#ffffff', hair: '#3b2616', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
     lines: ['요이 축제 너무 신나 줴줴이야', '엄... 이 노래 내 최애야 줴줴이야', '예 무대 앞자리 사수 줴줴이야', '요이 오늘 밤새 놀 거야 줴줴이야'], path: [[56, -62], [58, -57]] },
@@ -2296,7 +2296,7 @@ function step(dt) {
       if (!n.patrol) buildPatrol(n);
       const pt = n.patrol[n.pi], tx = pt.x, tz = pt.z;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      spd = n.d.fast ? 11 : 5;
+      spd = n.d.fast ? 11 : n.d.yard ? 3.6 : 5;
       if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
       else if (n.home || !losClear(p.x, p.z, tx, tz, n.indoors)) {
         // knocked off their route: find a way back around the houses instead of through them
