@@ -1119,7 +1119,7 @@ let popCool = 0;
 function bloom(bed, x, z) {
   if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
   bed.n++;
-  const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.7, bed.x + 3.7), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.7, bed.z + 3.7), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
+  const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
   flowerList.push(f);
   blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]); blooms.instanceColor.needsUpdate = true;
   for (const m of [blooms, stems, centers]) m.count = flowerList.length;
@@ -1726,7 +1726,7 @@ function updatePee(dt) {
         if (now - (bed.lastBloom || 0) > (low ? 35 : 60)) {
           bed.lastBloom = now;
           bloom(bed, d.x + rand(-1.5, 1.5), d.z + rand(-1.5, 1.5));
-          bloom(bed, bed.x + rand(-3.6, 3.6), bed.z + rand(-3.6, 3.6));
+          bloom(bed, bed.x + rand(-3.4, 3.4), bed.z + rand(-3.4, 3.4));
         }
         if (d.y < 0.8 && Math.abs(d.x - bed.x) < 4 && Math.abs(d.z - bed.z) < 4) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
       }
@@ -1908,6 +1908,13 @@ function step(dt) {
   updatePee(dt);
   updateEnemyPee(dt);
   updateFlowers(dt);
+  // peeing near a flower bed makes it bloom: just walk up to it while peeing
+  if (pee.on) for (const bed of flowerBeds) {
+    const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
+    if (dx * dx + dz * dz > 11 * 11) continue;
+    bed.nearT = (bed.nearT || 0) - dt;
+    if (bed.nearT <= 0) { bed.nearT = 0.07; bloom(bed, bed.x + rand(-3.4, 3.4), bed.z + rand(-3.4, 3.4)); }
+  }
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
   // --- NPCs ---
