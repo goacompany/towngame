@@ -432,16 +432,18 @@ let chiefFlag = null;
   const stone = mat(0xb8b0a2), cap = mat(0x8f877a);
   const wall = (x0, z0, x1, z1) => {
     const w = Math.abs(x1 - x0) || 0.8, d = Math.abs(z1 - z0) || 0.8, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    box(w, 1.5, d, stone, cx, 0.75, cz); box(w + 0.2, 0.25, d + 0.2, cap, cx, 1.62, cz); addCol(cx, cz, w, d, 1.75);
+    box(w, 1.5, d, stone, cx, 0.75, cz); box(w + 0.2, 0.25, d + 0.2, cap, cx, 1.62, cz); addCol(cx, cz, w, d, 12); // not climbable: no hopping over or through
   };
   const W0 = X - 17, W1 = X + 17, S0 = Z - 17, N1 = Z + 17;
   wall(W0, S0, X - 3.2, S0); wall(X + 3.2, S0, W1, S0);   // front, gap for the gate
   wall(W0, S0, W0, N1); wall(W1, S0, W1, N1); wall(W0, N1, W1, N1);
   // gate posts with a roof and the name board
-  for (const s2 of [-1, 1]) { box(1, 3.6, 1, 0x7a4b2e, X + s2 * 3.4, 1.8, S0); addCol(X + s2 * 3.4, S0, 1, 1, 3.6); }
-  box(8.4, 0.5, 1.8, 0x2f4f6f, X, 3.85, S0); box(7.6, 0.3, 1.2, 0x7a4b2e, X, 3.5, S0);
-  signBoard('이장님 댁', 5.2, 1.2, X, 2.75, S0 - 0.55, Math.PI, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
-  signBoard('이장님 댁', 5.2, 1.2, X, 2.75, S0 + 0.55, 0, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
+  // tall gate: well above head height, posts are solid
+  const GH = 8.2;
+  for (const s2 of [-1, 1]) { box(1.1, GH, 1.1, 0x7a4b2e, X + s2 * 3.4, GH / 2, S0); addCol(X + s2 * 3.4, S0, 1.3, 1.3, 12); }
+  box(8.8, 0.6, 2, 0x2f4f6f, X, GH + 0.3, S0); box(7.8, 0.35, 1.3, 0x7a4b2e, X, GH - 0.2, S0);
+  signBoard('이장님 댁', 5.2, 1.2, X, GH - 1.1, S0 - 0.6, Math.PI, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
+  signBoard('이장님 댁', 5.2, 1.2, X, GH - 1.1, S0 + 0.6, 0, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
   // nameplate by the front door
   signBoard('마을 이장 사무소', 4.4, 0.9, X, 7.4, Z + 0.88, Math.PI, '#ffffff', '#2f4f6f', { border: '#2f4f6f' });
   // the village loudspeaker on a pole (for announcements) and a village flag
@@ -1349,8 +1351,8 @@ for (const bed of flowerBeds) {
 }
 for (const m of FLOWER_MESHES) m.instanceMatrix.needsUpdate = true;
 blooms.morphTexture.needsUpdate = true;
-// ---------- festival lights, the chief's flag, and a heads-up when you walk in ----------
-let twinkleT = 0, zoneNow = '';
+// ---------- festival lights and the chief's flag ----------
+let twinkleT = 0;
 const twC = new THREE.Color();
 const BULB_COLS = [0xffe38a, 0xff9f6b, 0x9fe0ff, 0xffb3d9, 0xc9ffb0];
 function updateFestival(dt) {
@@ -1366,12 +1368,6 @@ function updateFestival(dt) {
     bm.instanceColor.needsUpdate = true;
   }
   if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
-  const zone = inBlock(FEST, player.pos.x, player.pos.z, 18) ? 'fest' : inBlock(CHIEF, player.pos.x, player.pos.z, 18) ? 'chief' : '';
-  if (zone !== zoneNow) {
-    zoneNow = zone;
-    if (zone === 'fest') showToast('🎉 블록 마을 축제 중!', 2.6);
-    else if (zone === 'chief') showToast('🏠 이장님 댁', 2.2);
-  }
 }
 // ---------- audio ----------
 let ac = null;
