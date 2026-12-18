@@ -409,6 +409,7 @@ const flowerBeds = [];
   const spout = cyl(0.25, 0.6, 2.2, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, scene, 12); fountain.spout = spout;
   spout.castShadow = false; spout.userData.dyn = true; fountainWater.push(spout);
   addCol(0, 0, 10, 10, 1.5);
+  addCol(0, 0, 2.4, 2.4, 6.4); // centre pillar and bowl: solid, too tall to climb
   // benches & flower beds
   const flowers = [0xff6b8b, 0xffd23f, 0xffffff, 0xb07cff, 0xff8f3f];
   for (const [x, z, ry] of [[12, 4.5, 0], [-12, 4.5, 0], [12, -4.5, Math.PI], [-12, -4.5, Math.PI], [4.5, 13, Math.PI / 2], [-4.5, -13, -Math.PI / 2]]) {
@@ -830,7 +831,8 @@ const npcs = NPCS.map((d, i) => {
   return { d, c, el, seg: 1, wait: rand(0, 2), line: -1, talking: false, talkT: 0, speed: 0, face: 0 };
 });
 const meBubble = document.createElement('div'); meBubble.className = 'bub'; meBubble.innerHTML = '<b>나</b><span></span>'; meBubble.style.display = 'none'; bubbleBox.appendChild(meBubble);
-let meBubbleT = 0;
+let meBubbleT = 0, seaSayT = -99;
+const SEA_LINES = ['예 아직 부족하다 줴줴이야', '엄... 바다 채우기엔 아직 부족해 줴줴이야', '요이 아직 부족하다 더 싸야 돼 줴줴이야', '예 바다가 너무 넓어 아직 부족해 줴줴이야', '엄... 아직 한참 부족하다 줴줴이야'];
 function sayMe(t, secs = 2.5) { meBubble.lastChild.textContent = t; meBubbleT = secs; }
 
 // ---------- cars ----------
@@ -1824,6 +1826,12 @@ function updatePee(dt) {
     const gy = groundAt(d.x, d.z) + 0.02;
     if (d.y <= gy) {
       if (Math.random() < 0.45) splashAt(d.x, gy, d.z, 1 + (Math.random() < 0.3), 1);
+      // into the sea: just ripples (no puddle on water), and a reminder that the sea is a bit big for this
+      if (shoreDist(d.x, d.z) > 2.5) {
+        if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
+        if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(SEA_LINES, ''), 2.8); }
+        drops.splice(i, 1); continue;
+      }
       if (rippleCool <= 0) {
         const r = ripples[rippleI++ % ripples.length];
         r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07;
