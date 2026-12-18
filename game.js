@@ -481,7 +481,7 @@ const festLights = [];
   box(17.4, 0.2, 8.4, 0x6b4428, X, 1.55, SZ);
   for (let k = 0; k < 3; k++) { const h = (3 - k) * 0.5; box(4, h, 1, 0x8a5a3c, X, h / 2, SZ + 4.5 + k); }
   box(17, 8, 0.4, 0x3a2f5b, X, 5.5, SZ - 3.9); addCol(X, SZ - 3.9, 17, 0.6);
-  signBoard('블록 마을 축제', 13, 2.6, X, 7.2, SZ - 3.65, 0, '#ff4f6d', '#ffffff', { border: '#ffe34d', shadow: '#9b1d33', size: 0.62 });
+  signBoard('골든마을 축제', 13, 2.6, X, 7.2, SZ - 3.65, 0, '#ff4f6d', '#ffffff', { border: '#ffe34d', shadow: '#9b1d33', size: 0.62 });
   for (const s2 of [-1, 1]) {
     box(0.6, 10, 0.6, 0x2b2f38, X + s2 * 8.6, 5, SZ - 3.9);
     box(2, 3, 1.6, 0x15171c, X + s2 * 7.2, 3, SZ + 2.6); addCol(X + s2 * 7.2, SZ + 2.6, 2, 1.6, 4.5);
@@ -2591,8 +2591,8 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 $('loading').textContent = '준비 완료!';
-// tapping anywhere on the title screen starts the game in full screen
-$('start').addEventListener('click', async () => {
+// the game starts only from the 게임 시작 button (in full screen)
+$('go').addEventListener('click', async () => {
   if (started) return;
   goFull(); // first, while the tap still counts as a user gesture
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); } catch (_) { ac = null; }

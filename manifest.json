@@ -1,6 +1,6 @@
 {
-  "name": "블록 마을",
-  "short_name": "블록 마을",
+  "name": "이 마을에서는...",
+  "short_name": "이 마을에서는",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",
