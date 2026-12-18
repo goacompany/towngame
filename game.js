@@ -100,6 +100,10 @@ const EXT = 120;          // town half size
 const BOUND = 116;        // villagers stay in town
 const PBOUND = 147;       // the player can walk out onto the beach
 const ISL = 134, BEACH = 150; // grass and sand half sizes
+// two town blocks kept free of ordinary houses: the village chief's place and the festival square
+const CHIEF = { x: -60, z: 60 }, FEST = { x: 60, z: -60 };
+const inBlock = (b, x, z, m = 24) => Math.abs(x - b.x) < m && Math.abs(z - b.z) < m;
+const special = (x, z, m) => inBlock(CHIEF, x, z, m) || inBlock(FEST, x, z, m);
 
 // ground
 {
@@ -164,18 +168,18 @@ const ringG = new THREE.TorusGeometry(1, 0.22, 8, 20), discG = new THREE.CircleG
 const FLOORS = [0xc8955f, 0xb07a4a, 0xd9b48a, 0x9c6b43], BLANKETS = [0xff8fb1, 0x6fa8ff, 0x7fd18b, 0xffc93c, 0xb07cff], SOFAS = [0x5a6fb0, 0xc4524c, 0x4f8a6e, 0x8e5aa8, 0xe0a040];
 const houseRooms = [];
 const PAPERS = [0xfff4e0, 0xe6f2ff, 0xffe8f0, 0xe9f7e2, 0xf3ecff].map(c => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.35) }));
-function makeHouse(cx, cz, rotY) {
-  const w = rand(12.5, 15), d = rand(11, 12.5), hgt = rand(8, 9), rh = rand(4.5, 5.5);
+function makeHouse(cx, cz, rotY, opt = {}) {
+  const w = opt.w ?? rand(12.5, 15), d = opt.d ?? rand(11, 12.5), hgt = opt.hgt ?? rand(8, 9), rh = opt.rh ?? rand(4.5, 5.5);
   const swap = Math.abs(Math.sin(rotY)) > 0.5;
   if (overlaps(cx, cz, (swap ? d : w) + 1, (swap ? w : d) + 1, 0.5)) return null;
   const g = new THREE.Group();
   const cs = Math.cos(rotY), sn = Math.sin(rotY);
   // collider given in house-local coordinates
   const colL = (lx, lz, lw, ld, h) => addCol(cx + lx * cs + lz * sn, cz - lx * sn + lz * cs, swap ? ld : lw, swap ? lw : ld, h);
-  const wallM = mat(pick(WALLS)), roofM = mat(pick(ROOFS));
+  const wallM = mat(opt.wall ?? pick(WALLS)), roofM = mat(opt.roof ?? pick(ROOFS));
   const T = 0.4, fz = d / 2;
   const DW = 3.8, DH = 5.8;
-  const dx = pick([-1, 0, 1]) * (w / 2 - 3.1);
+  const dx = opt.dx ?? pick([-1, 0, 1]) * (w / 2 - 3.1);
   // walls with a doorway in the front
   box(w, hgt, T, wallM, 0, hgt / 2, -fz + T / 2, g); colL(0, -fz + T / 2, w, T);
   for (const s2 of [-1, 1]) { box(T, hgt, d, wallM, s2 * (w / 2 - T / 2), hgt / 2, 0, g); colL(s2 * (w / 2 - T / 2), 0, T, d); }
@@ -211,7 +215,7 @@ function makeHouse(cx, cz, rotY) {
     r.rotation.z = -s2 * slope;
   }
   box(0.7, 0.7, d + 1.7, roofM, 0, hgt + rh + 0.3, 0, g);
-  if (Math.random() < 0.75) {
+  if (Math.random() < 0.75 && !opt.noChimney) {
     const cxo = rand(0.2, 0.4) * w * (Math.random() < 0.5 ? -1 : 1), czo = rand(-d / 4, d / 4);
     box(1.4, rh + 2.5, 1.4, 0xa0533c, cxo, hgt + rh / 2 + 1.2, czo, g);
     box(1.8, 0.5, 1.8, 0x7a3c2b, cxo, hgt + rh + 2.4, czo, g);
@@ -289,8 +293,8 @@ for (const r of ROADS) for (const side of [1, -1]) {
     for (let k = 0; k < n; k++) {
       const t = a + (b - a) / n * (k + 0.5);
       if (Math.abs(o) < 27 && Math.abs(t) < 27) continue;   // the park
-      housePlots.push([o, t, side > 0 ? -Math.PI / 2 : Math.PI / 2]);  // along road x=r
-      housePlots.push([t, o, side > 0 ? Math.PI : 0]);               // along road z=r
+      if (!special(o, t)) housePlots.push([o, t, side > 0 ? -Math.PI / 2 : Math.PI / 2]);  // along road x=r
+      if (!special(t, o)) housePlots.push([t, o, side > 0 ? Math.PI : 0]);               // along road z=r
     }
   }
 }
@@ -383,14 +387,159 @@ for (const r of ROADS) {
     for (const side of [-1, 1]) {
       const o = r + side * (RW / 2 + 5.3);
       if (Math.abs(o) < 24 && Math.abs(t) < 24) continue;
-      if (Math.random() < 0.45) { tree(o, t + rand(-1, 1), rand(0.8, 1.1)); }
-      if (Math.random() < 0.45) { tree(t + rand(-1, 1), o, rand(0.8, 1.1)); }
+      if (Math.random() < 0.45 && !special(o, t, 21)) { tree(o, t + rand(-1, 1), rand(0.8, 1.1)); }
+      if (Math.random() < 0.45 && !special(t, o, 21)) { tree(t + rand(-1, 1), o, rand(0.8, 1.1)); }
     }
   }
 }
 for (let i = 0; i < 140; i++) {
   const e = rand(EXT - 14, EXT - 4) * (Math.random() < 0.5 ? -1 : 1), t = rand(-EXT + 4, EXT - 4);
   if (Math.random() < 0.5) tree(e, t, rand(0.9, 1.4)); else tree(t, e, rand(0.9, 1.4));
+}
+
+
+// ---------- signs (redrawn once the web font has loaded) ----------
+const SIGN_FONT = '"Black Han Sans", Jua, sans-serif';
+const signs = [];
+function signTex(text, w, h, bg, fg, opts = {}) {
+  const draw = (x) => {
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = bg; x.fillRect(0, 0, w, h);
+    if (opts.border) { x.strokeStyle = opts.border; x.lineWidth = h * 0.08; x.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h - h * 0.12); }
+    x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let fs = h * (opts.size ?? 0.58); x.font = `${fs}px ${SIGN_FONT}`;
+    while (x.measureText(text).width > w * 0.88 && fs > 8) { fs -= 2; x.font = `${fs}px ${SIGN_FONT}`; }
+    if (opts.shadow) { x.fillStyle = opts.shadow; x.fillText(text, w / 2 + fs * 0.05, h / 2 + fs * 0.07); x.fillStyle = fg; }
+    x.fillText(text, w / 2, h / 2 + fs * 0.04);
+  };
+  const t = canvasTex(w, h, draw); signs.push([t, draw]); return t;
+}
+document.fonts && document.fonts.ready.then(() => { for (const [t, draw] of signs) { draw(t.image.getContext('2d')); t.needsUpdate = true; } });
+function signBoard(text, w, h, x, y, z, ry, bg, fg, opts, parent = scene) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: signTex(text, Math.round(256 * w / h), 256, bg, fg, opts), side: THREE.DoubleSide }));
+  m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m;
+}
+
+// ---------- the village chief's house ----------
+let chiefFlag = null;
+{
+  const { x: X, z: Z } = CHIEF;
+  // a big two-tone house set back behind a walled yard, front door facing the road to the south (-z)
+  makeHouse(X, Z + 8, Math.PI, { w: 21, d: 14, hgt: 10, rh: 6.5, wall: 0xfff3d6, roof: 0x2f4f6f, dx: 0, noChimney: true });
+  // yard: lawn, stone path, low stone wall with a gate
+  box(34, 0.05, 20, 0x8fd06a, X, 0.04, Z - 7, scene, false);
+  for (let k = 0; k < 7; k++) box(2.6, 0.12, 1.6, 0xd8d2c8, X, 0.08, Z - 16 + k * 2.6, scene, false);
+  const stone = mat(0xb8b0a2), cap = mat(0x8f877a);
+  const wall = (x0, z0, x1, z1) => {
+    const w = Math.abs(x1 - x0) || 0.8, d = Math.abs(z1 - z0) || 0.8, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    box(w, 1.5, d, stone, cx, 0.75, cz); box(w + 0.2, 0.25, d + 0.2, cap, cx, 1.62, cz); addCol(cx, cz, w, d, 1.75);
+  };
+  const W0 = X - 17, W1 = X + 17, S0 = Z - 17, N1 = Z + 17;
+  wall(W0, S0, X - 3.2, S0); wall(X + 3.2, S0, W1, S0);   // front, gap for the gate
+  wall(W0, S0, W0, N1); wall(W1, S0, W1, N1); wall(W0, N1, W1, N1);
+  // gate posts with a roof and the name board
+  for (const s2 of [-1, 1]) { box(1, 3.6, 1, 0x7a4b2e, X + s2 * 3.4, 1.8, S0); addCol(X + s2 * 3.4, S0, 1, 1, 3.6); }
+  box(8.4, 0.5, 1.8, 0x2f4f6f, X, 3.85, S0); box(7.6, 0.3, 1.2, 0x7a4b2e, X, 3.5, S0);
+  signBoard('이장님 댁', 5.2, 1.2, X, 2.75, S0 - 0.55, Math.PI, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
+  signBoard('이장님 댁', 5.2, 1.2, X, 2.75, S0 + 0.55, 0, '#5b3a22', '#ffe9b0', { border: '#e8c27a', shadow: '#2a170a' });
+  // nameplate by the front door
+  signBoard('마을 이장 사무소', 4.4, 0.9, X, 7.4, Z + 0.88, Math.PI, '#ffffff', '#2f4f6f', { border: '#2f4f6f' });
+  // the village loudspeaker on a pole (for announcements) and a village flag
+  cyl(0.16, 0.2, 9, 0x9aa1a8, X - 12, 4.5, Z - 12, scene, 8); addCol(X - 12, Z - 12, 0.6, 0.6);
+  for (const a of [Math.PI + 0.6, Math.PI - 0.6]) {
+    const hg = new THREE.Group(); hg.position.set(X - 12, 8.3, Z - 12); hg.rotation.y = a; scene.add(hg);
+    const horn = cyl(0.15, 0.75, 1.4, 0xd9d9d9, 0, 0, 0.75, hg, 12); horn.rotation.x = Math.PI / 2 + 0.25;
+  }
+  cyl(0.1, 0.12, 10, 0xffffff, X + 12, 5, Z - 12, scene, 8); addCol(X + 12, Z - 12, 0.5, 0.5);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), new THREE.MeshLambertMaterial({ map: canvasTex(192, 128, (x, w, h) => {
+    x.fillStyle = '#2f80ed'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w / 2, h / 2, 34, 0, 7); x.fill();
+    x.fillStyle = '#41b883'; x.beginPath(); x.moveTo(w / 2 - 26, h / 2 + 16); x.lineTo(w / 2 - 6, h / 2 - 18); x.lineTo(w / 2 + 8, h / 2 + 4); x.lineTo(w / 2 + 16, h / 2 - 8); x.lineTo(w / 2 + 28, h / 2 + 16); x.fill();
+  }), side: THREE.DoubleSide }));
+  flag.position.set(X + 13.55, 9, Z - 12); flag.userData.dyn = true; scene.add(flag); chiefFlag = flag;
+  // pine trees, flower pots and a bench in the yard
+  tree(X - 13, Z - 3, 1.1); tree(X + 13.5, Z - 2, 1.0);
+  for (const s2 of [-1, 1]) for (let k = 0; k < 3; k++) {
+    cyl(0.55, 0.42, 0.8, 0xb5651d, X + s2 * 2.6, 0.4, Z - 14 + k * 3.4, scene, 10);
+    const b = new THREE.Mesh(leafG, mat(pick([0xff6b8b, 0xffd23f, 0xb07cff, 0xff8f3f]), { flatShading: true })); b.scale.setScalar(0.55); b.position.set(X + s2 * 2.6, 1.15, Z - 14 + k * 3.4); scene.add(b);
+  }
+  box(4, 0.3, 1.3, 0xb8763f, X + 8, 1.3, Z - 6); box(4, 1.2, 0.25, 0xb8763f, X + 8, 2.1, Z - 5.4);
+  for (const s2 of [-1.6, 1.6]) box(0.25, 1.3, 1.2, 0x2f3540, X + 8 + s2, 0.65, Z - 6);
+  addCol(X + 8, Z - 6, 4.2, 1.6, 2.7);
+}
+
+// ---------- the festival square ----------
+const festLights = [];
+{
+  const { x: X, z: Z } = FEST, H = 17;
+  box(2 * H, 0.08, 2 * H, 0xe9dcc0, X, 0.04, Z, scene, false);
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if ((i + j) % 2 === 0) box(4.4, 0.02, 4.4, 0xdcc9a3, X + i * 4.8, 0.09, Z + j * 4.8, scene, false);
+  // stage at the back (north side is -z here: the road is on the +z side)
+  const SZ = Z - 11;
+  box(17, 1.5, 8, 0x8a5a3c, X, 0.75, SZ); addCol(X, SZ, 17, 8, 1.5);
+  box(17.4, 0.2, 8.4, 0x6b4428, X, 1.55, SZ);
+  for (let k = 0; k < 3; k++) { const h = (3 - k) * 0.5; box(4, h, 1, 0x8a5a3c, X, h / 2, SZ + 4.5 + k); }
+  box(17, 8, 0.4, 0x3a2f5b, X, 5.5, SZ - 3.9); addCol(X, SZ - 3.9, 17, 0.6);
+  signBoard('블록 마을 축제', 13, 2.6, X, 7.2, SZ - 3.65, 0, '#ff4f6d', '#ffffff', { border: '#ffe34d', shadow: '#9b1d33', size: 0.62 });
+  for (const s2 of [-1, 1]) {
+    box(0.6, 10, 0.6, 0x2b2f38, X + s2 * 8.6, 5, SZ - 3.9);
+    box(2, 3, 1.6, 0x15171c, X + s2 * 7.2, 3, SZ + 2.6); addCol(X + s2 * 7.2, SZ + 2.6, 2, 1.6, 4.5);
+    for (const y of [2.2, 3.6]) { const sp = cyl(0.55, 0.55, 0.1, 0x444a55, X + s2 * 7.2, y, SZ + 3.42, scene, 16); sp.rotation.x = Math.PI / 2; }
+  }
+  box(17.6, 0.6, 0.6, 0x2b2f38, X, 10, SZ - 3.9);
+  for (let k = 0; k < 5; k++) { const c = [0xff4f6d, 0xffd23f, 0x3f9bff, 0x5ad17a, 0xb07cff][k]; cyl(0.35, 0.5, 0.8, mat(c, { emissive: c }), X - 6 + k * 3, 9.4, SZ - 3.9, scene, 10); }
+  // poles with strings of lights and bunting criss-crossing the square
+  const poles = [[-H + 1, -H + 9], [H - 1, -H + 9], [-H + 1, 0], [H - 1, 0], [-H + 1, H - 1], [H - 1, H - 1]];
+  for (const [px, pz] of poles) { cyl(0.18, 0.22, 8, 0x6b4428, X + px, 4, Z + pz, scene, 8); addCol(X + px, Z + pz, 0.6, 0.6); }
+  const bulbG = new THREE.SphereGeometry(0.22, 8, 6), flagG = new THREE.BufferGeometry();
+  flagG.setAttribute('position', new THREE.Float32BufferAttribute([-0.45, 0, 0, 0.45, 0, 0, 0, -0.9, 0], 3)); flagG.computeVertexNormals();
+  const BUL = [0xffe38a, 0xff9f6b, 0x9fe0ff, 0xffb3d9, 0xc9ffb0], FLG = [0xff4f6d, 0xffd23f, 0x3f9bff, 0x5ad17a, 0xb07cff, 0xff8f3f];
+  const string = (a, b, kind) => {
+    const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.4);
+    for (let k = 1; k < n; k++) {
+      const t = k / n, sag = Math.sin(t * Math.PI) * 1.4;
+      const x = X + a[0] + (b[0] - a[0]) * t, z = Z + a[1] + (b[1] - a[1]) * t, y = 7.6 - sag;
+      if (kind === 'light') festLights.push([x, y - 0.25, z, BUL[k % BUL.length]]);
+      else {
+        const m = new THREE.Mesh(flagG, mat(FLG[k % FLG.length], { side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2; scene.add(m);
+      }
+    }
+  };
+  string(poles[0], poles[3], 'light'); string(poles[1], poles[2], 'light'); string(poles[2], poles[5], 'light'); string(poles[3], poles[4], 'light');
+  string(poles[0], poles[1], 'flag'); string(poles[2], poles[3], 'flag'); string(poles[4], poles[5], 'flag');
+  // all the bulbs in one instanced mesh (one draw call); they twinkle in updateFestival
+  const bulbs = new THREE.InstancedMesh(bulbG, new THREE.MeshBasicMaterial({ color: 0xffffff }), festLights.length);
+  festLights.forEach(([x, y, z, c], i) => { bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)); bulbs.setColorAt(i, new THREE.Color(c)); });
+  bulbs.userData.dyn = true; scene.add(bulbs); festLights.mesh = bulbs;
+  // entrance arch on the road side
+  for (const s2 of [-1, 1]) { box(1.2, 7, 1.2, 0xff4f6d, X + s2 * 5, 3.5, Z + H + 0.5); addCol(X + s2 * 5, Z + H + 0.5, 1.2, 1.2); }
+  box(11.6, 1.6, 0.6, 0xffd23f, X, 7.4, Z + H + 0.5);
+  signBoard('어서 오세요! 마을 축제', 10.6, 1.3, X, 7.4, Z + H + 0.85, 0, '#ffd23f', '#d6304e', { size: 0.66 });
+  // food stalls along both sides
+  const stalls = [['떡볶이', 0xff4f6d], ['어묵', 0x3f9bff], ['솜사탕', 0xff8fd0], ['호떡', 0xff8f3f]];
+  stalls.forEach(([name, col], k) => {
+    const side = k < 2 ? -1 : 1, sz = Z - 1 + (k % 2) * 9, sx = X + side * (H - 3);
+    const ry = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const g = new THREE.Group(); g.position.set(sx, 0, sz); g.rotation.y = ry; scene.add(g);
+    box(5, 1.8, 1.6, 0xf3ead8, 0, 0.9, 0, g); box(5.2, 0.2, 1.8, 0x8a5a3c, 0, 1.9, 0, g);
+    for (const s2 of [-2.4, 2.4]) box(0.25, 4.4, 0.25, 0x8a5a3c, s2, 2.2, -1.2, g), box(0.25, 4.4, 0.25, 0x8a5a3c, s2, 2.2, 0.8, g);
+    for (let j = 0; j < 6; j++) { const a = box(0.9, 0.18, 2.8, j % 2 ? 0xffffff : col, -2.25 + j * 0.9, 4.5, -0.2, g); a.rotation.x = 0.25; }
+    signBoard(name, 3, 0.8, 0, 3.6, 0.85, 0, '#ffffff', '#' + new THREE.Color(col).getHexString(), { border: '#' + new THREE.Color(col).getHexString() }, g);
+    // something on the counter
+    if (name === '솜사탕') for (let j = 0; j < 3; j++) { const b = new THREE.Mesh(leafG, mat(0xffb3e0, { flatShading: true })); b.scale.setScalar(0.4); b.position.set(-1 + j, 2.55, 0.1); g.add(b); }
+    else for (let j = 0; j < 2; j++) cyl(0.6, 0.5, 0.5, name === '어묵' ? 0xcfd6de : 0x2b2f38, -1 + j * 2, 2.25, 0, g, 14);
+    addCol(sx, sz, 1.8, 5.2, 2);
+  });
+  // picnic tables near the entrance
+  for (const tx of [-7, 7]) {
+    box(5, 0.25, 2.2, 0xd9a066, X + tx, 1.6, Z + 10); for (const s2 of [-1, 1]) box(5, 0.2, 0.7, 0xb8763f, X + tx, 0.9, Z + 10 + s2 * 1.6);
+    for (const s2 of [-2, 2]) box(0.25, 1.6, 0.25, 0x8a5a3c, X + tx + s2, 0.8, Z + 10);
+    addCol(X + tx, Z + 10, 5, 3.6, 1.8);
+  }
+  // balloons tied to the stage corners
+  for (const s2 of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const c = FLG[(k + (s2 > 0 ? 3 : 0)) % FLG.length];
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), mat(c)); b.scale.y = 1.2; b.position.set(X + s2 * (9.5 + k * 0.5), 6 + k * 0.7, SZ + 4 - k * 0.6); scene.add(b);
+  }
 }
 
 // ---------- park in the middle ----------
@@ -818,6 +967,25 @@ const NPCS = [
     lines: ['요이 배달 왔어요 줴줴이야', '엄... 엘베 점검 중이라 계단 각 줴줴이야', '예 치킨 식기 전에 도착 성공 줴줴이야', '요이 비 오는 날은 주문이 폭발함 줴줴이야', '엄... 이 동네 길 이제 눈 감고도 앎 줴줴이야', '예 다음 집 바로 옆이라 다행 줴줴이야'], path: [[-105, 90 - 7.6], [105, 90 - 7.6]], fast: true },
   { name: '고양이 집사 언니', o: { bigButt: true, skin: '#f6cfa8', shirt: '#b07cff', pants: '#3a3a5a', hair: '#1e1e22', style: 'tee', glasses: true, mouth: 'open' },
     lines: ['엄... 우리 치즈 간식 먹는 중 줴줴이야', '요이 고양이 사진 볼래? 백 장 있음 줴줴이야', '예 냥펀치 맞았는데 행복함 줴줴이야', '엄... 치즈가 노트북 위에서 잠 줴줴이야', '요이 고양이 털이 옷에 다 붙음 줴줴이야', '예 집에 가서 놀아줘야 함 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
+  // the village chief, pottering about his yard
+  { name: '이장님', o: { bigButt: true, skin: '#e8b48a', shirt: '#6b4f3a', pants: '#3a3f4a', hair: '#cfcfcf', hairStyle: 'short', style: 'suit', tie: '#c0392b', glasses: true, mustache: true, sleeve: 'long', shoes: 0x222222, brow: '#9a9a9a' },
+    lines: ['예 우리 마을 축제 꼭 와 줴줴이야', '엄... 마을 방송 들었지? 축제 시작했어 줴줴이야', '요이 분수대 누가 노랗게 만들었어? 줴줴이야', '예 마을 일은 이장한테 말해 줴줴이야', '엄... 이장 일 하기 쉽지 않다 줴줴이야', '요이 우리 집 마당 구경하고 가 줴줴이야', '예 축제 떡볶이는 내가 쏜다 줴줴이야', '엄... 마을 회의는 매주 목요일이야 줴줴이야', '요이 아아 마을 주민 여러분~ 줴줴이야'],
+    path: [[-60, 48], [-60, 39.5], [-67, 50], [-53, 50]] },
+  // festival crowd: they dance in front of the stage and wander between the stalls
+  { name: '축제 언니', dance: true, o: { skin: '#f6cfa8', shirt: '#ff4f6d', pants: '#ffffff', hair: '#3b2616', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['요이 축제 너무 신나 줴줴이야', '엄... 이 노래 내 최애야 줴줴이야', '예 무대 앞자리 사수 줴줴이야', '요이 오늘 밤새 놀 거야 줴줴이야'], path: [[56, -62], [58, -57]] },
+  { name: '응원봉 학생', dance: true, o: { skin: '#f1c79a', shirt: '#7fc8ff', pants: '#26336b', hair: '#1c1c1c', style: 'hood', sleeve: 'long', mouth: 'open' },
+    lines: ['예 응원봉 챙겨 옴 줴줴이야', '요이 다음 무대 누구야? 줴줴이야', '엄... 춤 같이 출래? 줴줴이야', '예 경품 추첨 언제 해? 줴줴이야'], path: [[63, -62], [61, -56]] },
+  { name: '흥부자 아저씨', dance: true, o: { bigButt: true, bigBelly: true, skin: '#d9a273', shirt: '#ffd23f', pants: '#2b2b2b', hair: '#2a1a10', style: 'shirt', hat: 'cap', hatColor: 0xff4f6d, mouth: 'open', mustache: true },
+    lines: ['엄... 내 춤 실력 봤지? 줴줴이야', '요이 노래 한 곡 더! 줴줴이야', '예 이 맛에 축제 오지 줴줴이야', '엄... 허리가 안 따라온다 줴줴이야'], path: [[59, -60], [66, -59]] },
+  { name: '솜사탕 꼬마', dance: true, o: { skin: '#f6cfa8', shirt: '#b07cff', pants: '#3a7bd5', hair: '#6b3a1e', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['예 솜사탕 하나 더! 줴줴이야', '요이 풍선 갖고 싶어 줴줴이야', '엄... 엄마 어디 갔지? 줴줴이야', '예 무대에서 춤출래 줴줴이야'], path: [[53, -57], [52, -52], [55, -61]] },
+  { name: '먹방 형', o: { bigButt: true, skin: '#f0c8a0', shirt: '#41b883', pants: '#2f3542', hair: '#1e1e22', style: 'tee' },
+    lines: ['엄... 떡볶이 세 번째 먹는 중 줴줴이야', '요이 호떡 꿀 흘림 줴줴이야', '예 어묵 국물 최고 줴줴이야', '엄... 다음은 뭐 먹지 줴줴이야'], path: [[49, -61], [49, -52], [71, -52], [71, -61]] },
+  { name: '떡볶이 사장님', vendor: true, o: { bigButt: true, skin: '#eebd94', shirt: '#ffffff', pants: '#ff4f6d', hair: '#3b2616', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
+    lines: ['요이 떡볶이 방금 나왔어요 줴줴이야', '예 맵기 조절 돼요 줴줴이야', '엄... 순대도 같이 드릴까? 줴줴이야'], path: [[43.6, -61]] },
+  { name: '호떡 사장님', vendor: true, o: { bigButt: true, skin: '#e8b48a', shirt: '#ff8f3f', pants: '#2b2b2b', hair: '#2a1a10', style: 'tee', hat: 'cap', hatColor: 0xffffff, mustache: true },
+    lines: ['엄... 호떡 두 개 사면 하나 더 줴줴이야', '예 꿀 조심해 뜨거워 줴줴이야', '요이 오늘 반죽 백 개 함 줴줴이야'], path: [[76.4, -52]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -1181,6 +1349,30 @@ for (const bed of flowerBeds) {
 }
 for (const m of FLOWER_MESHES) m.instanceMatrix.needsUpdate = true;
 blooms.morphTexture.needsUpdate = true;
+// ---------- festival lights, the chief's flag, and a heads-up when you walk in ----------
+let twinkleT = 0, zoneNow = '';
+const twC = new THREE.Color();
+const BULB_COLS = [0xffe38a, 0xff9f6b, 0x9fe0ff, 0xffb3d9, 0xc9ffb0];
+function updateFestival(dt) {
+  twinkleT -= dt;
+  const bm = festLights.mesh;
+  if (bm && twinkleT <= 0) {
+    twinkleT = 0.12;
+    for (let k = 0; k < 8; k++) {
+      const i = Math.floor(Math.random() * festLights.length);
+      twC.setHex(BULB_COLS[Math.floor(Math.random() * BULB_COLS.length)]).multiplyScalar(Math.random() < 0.25 ? 0.35 : 1);
+      bm.setColorAt(i, twC);
+    }
+    bm.instanceColor.needsUpdate = true;
+  }
+  if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
+  const zone = inBlock(FEST, player.pos.x, player.pos.z, 18) ? 'fest' : inBlock(CHIEF, player.pos.x, player.pos.z, 18) ? 'chief' : '';
+  if (zone !== zoneNow) {
+    zoneNow = zone;
+    if (zone === 'fest') showToast('🎉 블록 마을 축제 중!', 2.6);
+    else if (zone === 'chief') showToast('🏠 이장님 댁', 2.2);
+  }
+}
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
@@ -1952,6 +2144,7 @@ function step(dt) {
   updatePee(dt);
   updateEnemyPee(dt);
   updateFlowers(dt);
+  updateFestival(dt);
   // peeing near a flower bed makes it bloom: just walk up to it while peeing
   if (pee.on) for (const bed of flowerBeds) {
     const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
@@ -2098,13 +2291,17 @@ function step(dt) {
     let spd = 0;
     if (n.talking && dPlayer < (pee.on ? 16 : 9)) {
       n.face = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
-    } else if (n.wait > 0) { n.wait -= dt; }
+    } else if (n.wait > 0) {
+      n.wait -= dt;
+      if (n.d.dance) n.face = Math.atan2(FEST.x - p.x, FEST.z - 11 - p.z);   // face the stage
+      else if (n.d.vendor) n.face = Math.atan2(FEST.x - p.x, 0);            // face the customers
+    }
     else {
       if (!n.patrol) buildPatrol(n);
       const pt = n.patrol[n.pi], tx = pt.x, tz = pt.z;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       spd = n.d.fast ? 11 : 5;
-      if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? rand(1, 3) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
+      if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
       else if (n.home || !losClear(p.x, p.z, tx, tz, n.indoors)) {
         // knocked off their route: find a way back around the houses instead of through them
         if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
@@ -2126,6 +2323,13 @@ function step(dt) {
     c.root.rotation.y += df * Math.min(1, dt * 8);
     p.y = groundAt(p.x, p.z);
     animChar(c, dt, n.speed, false);
+    if (n.d.dance && n.wait > 0 && n.speed < 0.8) {
+      // festival moves: arms up, bouncing, a little hip sway
+      const ph = time * 7 + c.phase;
+      c.arms[0].rotation.set(Math.sin(ph) * 0.3, 0, -2.5 + Math.sin(ph) * 0.45); c.arms[1].rotation.set(-Math.sin(ph) * 0.3, 0, 2.5 + Math.sin(ph + 1.3) * 0.45);
+      c.body.position.y = Math.abs(Math.sin(ph)) * 0.45; c.body.rotation.y = Math.sin(ph * 0.5) * 0.35;
+      c.legs[0].rotation.x = Math.max(0, Math.sin(ph)) * 0.5; c.legs[1].rotation.x = Math.max(0, -Math.sin(ph)) * 0.5;
+    } else if (c.body.rotation.y) c.body.rotation.y = 0;
     n.el.style.display = n.talking ? '' : 'none';
   }
   // villagers don't walk through each other or through cars
