@@ -421,14 +421,8 @@ const flowerBeds = [];
     const bed = { x, z, n: 0, buds: [] };
     flowerBeds.push(bed);
     box(8, 0.6, 8, 0x7a5236, x, 0.3, z, scene, false);
-    // closed green buds with a hint of colour: each one opens into a flower when the bed is watered
-    for (let i = 0; i < 26; i++) {
-      const b = new THREE.Mesh(leafG, mat(0x4f9a3c, { flatShading: true }));
-      b.scale.set(0.22, 0.32, 0.22); b.position.set(x + rand(-3.3, 3.3), 0.82, z + rand(-3.3, 3.3)); b.userData.dyn = true; scene.add(b);
-      const tip = new THREE.Mesh(leafG, mat(pick(flowers), { flatShading: true }));
-      tip.scale.set(0.5, 0.45, 0.5); tip.position.y = 0.55; tip.userData.dyn = true; b.add(tip);
-      bed.buds.push(b);
-    }
+    // small flowers to start with (set up with the bloom system below); watering grows them big
+    for (let i = 0; i < 26; i++) bed.buds.push([x + rand(-3.3, 3.3), z + rand(-3.3, 3.3)]);
     tree(x + (x > 0 ? 6 : -6), z + (z > 0 ? 6 : -6), 1.2);
     addCol(x, z, 8, 8, 0.7);
   }
@@ -1123,10 +1117,10 @@ const flowerList = [];
 let popCool = 0;
 function bloom(bed, x, z) {
   if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
+  // grow the small starting flowers first, so every flower in the bed ends up in full bloom
+  const small = bed.small && bed.small.pop();
+  if (small) { small.hold = false; small.t = 0; if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; } return; }
   bed.n++;
-  // open the closed buds first, so every flower in the bed ends up in bloom
-  const bud = bed.buds.pop();
-  if (bud) { bud.parent.remove(bud); x = bud.position.x; z = bud.position.z; }
   const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
   flowerList.push(f);
   blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]); blooms.instanceColor.needsUpdate = true;
@@ -1138,9 +1132,10 @@ function updateFlowers(dt) {
   popCool -= dt;
   let changed = false;
   for (const f of flowerList) {
-    if (f.t >= 1) continue;
+    if (f.hold || f.t >= 1) continue;
     f.t = Math.min(1, f.t + dt * 1.8); changed = true;
-    const u = f.t, e = u < 1 ? 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) : 1; // springy overshoot
+    // f.from: the scale a small starting flower grows up from
+    const u = f.from ? f.from + (1 - f.from) * f.t : f.t, e = f.t < 1 ? 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) : 1; // springy overshoot
     const grow = Math.min(1, u * 1.6) * e;
     fe.set(0, f.ry, 0); fq.setFromEuler(fe);
     fmat.compose(fv.set(f.x, 0.6, f.z), fq, fsc.set(1, f.h * Math.min(1, u * 2.2), 1)); stems.setMatrixAt(f.i, fmat);
@@ -1153,6 +1148,22 @@ function updateFlowers(dt) {
   if (changed) for (const m of [blooms, stems, centers]) m.instanceMatrix.needsUpdate = true;
 }
 
+// every bed starts with small flowers in place of plain buds
+for (const bed of flowerBeds) {
+  bed.small = [];
+  for (const [x, z] of bed.buds) {
+    if (flowerList.length >= BLOOM_MAX) break;
+    const f = { x, z, h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length, from: 0.65 };
+    flowerList.push(f); bed.n++; bed.small.push(f);
+    blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]);
+  }
+  bed.buds = [];
+}
+blooms.instanceColor.needsUpdate = true;
+for (const m of [blooms, stems, centers]) m.count = flowerList.length;
+// draw the small ones once at their starting size, then hold them there until watered
+updateFlowers(0);
+for (const f of flowerList) f.hold = true;
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
@@ -1693,17 +1704,19 @@ function updatePee(dt) {
     const wx = fx * Math.cos(wob) + fz * Math.sin(wob), wz = fz * Math.cos(wob) - fx * Math.sin(wob);
     // spread this frame's drops evenly over the frame so neighbours never share a spot
     // and blend aim/velocity from last frame to this one, so turning bends the stream instead of tearing it
-    const L0 = pee.last || { wx, wz, px: pv.x, pz: pv.z, pw: power };
+    // aim follows where you look: look up and it shoots up, look down and it goes down
+    const el = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
+    const L0 = pee.last || { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
     for (let k = 0; k < nNew && drops.length < PEE_N; k++) {
       const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-      const pw = L0.pw + (power - L0.pw) * f, sp = 34 * pw;
-      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw, vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
+      const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = 34 * pw * Math.cos(e);
+      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + 34 * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
       drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
         z: player.pos.z + fz * NOZ - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
     pee.emit -= nNew;
-    pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power };
+    pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
   }
   rippleCool -= dt;
   for (let i = drops.length - 1; i >= 0; i--) {
@@ -2276,5 +2289,5 @@ $('start').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
