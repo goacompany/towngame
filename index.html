@@ -68,6 +68,26 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   width:72px;height:72px;border-radius:50%;background:#fff07a;font-size:18px;display:grid;place-items:center}
 #pee.on{background:#ffb703;font-size:16px}
 #pee.super{background:linear-gradient(135deg,#ff6b9a,#ffd23f);box-shadow:0 0 0 4px #fff,0 0 18px 6px rgba(255,120,160,.8);font-size:15px}
+#gear{position:fixed;z-index:26;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:48px;height:48px;display:grid;place-items:center;padding:0}
+body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
+#exit{height:48px;padding:0 14px;font-size:17px;background:#ffdede}
+#set,#ask{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#set.on,#ask.on{display:grid}
+.panel{background:#fff;border:4px solid var(--ink);border-radius:22px;box-shadow:0 6px 0 var(--ink);padding:18px 26px 20px;min-width:min(440px,90vw);max-height:92vh;overflow:auto;text-align:left}
+.panel h2{margin:0 0 12px;text-align:center;font:30px "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+.row{display:flex;align-items:center;gap:14px;margin:10px 0;font-size:19px}
+.row>span{width:96px;flex:none}
+.row input[type=range]{flex:1;accent-color:#f2b705;height:30px}
+.row output{width:46px;text-align:right}
+.seg{display:flex;gap:8px;flex:1}
+.seg .btn{flex:1;height:44px;font-size:17px}
+.seg .btn.sel{background:var(--sun)}
+.acts{display:flex;gap:12px;margin-top:16px}
+.acts .btn{flex:1;height:52px;font:21px "Black Han Sans",Jua,sans-serif}
+#setClose,#askYes{background:var(--sun)}
+#setExit{background:#ffdede}
+body:not(.playing) #setExit{display:none}
+#ask p{margin:4px 0 6px;text-align:center;font-size:21px}
 body.desk #jump,body.desk #joyhint{display:none}
 body:not(.playing) :is(#top,#jump,#pee,#joyhint,#help){display:none}
 body:not(.desk) .deskonly{display:none}
@@ -82,6 +102,7 @@ body.desk .touchonly{display:none}
 <div id="joyhint">여기를 끌어서 이동</div>
 
 <div id="top" class="hud">
+  <button class="btn" id="exit" aria-label="나가기">나가기</button>
   <div class="pill" id="town">골든마을</div>
   <button class="btn" id="view" aria-label="시점 바꾸기">1인칭</button>
   <button class="btn" id="fs" aria-label="전체화면">
@@ -102,6 +123,25 @@ body.desk .touchonly{display:none}
     <button class="btn" id="go">게임 시작</button>
     <div id="loading">마을 짓는 중…</div>
     <small>게임 시작을 누르면 전체 화면으로 시작해요</small>
+  </div>
+</div>
+
+<button class="btn" id="gear" aria-label="설정"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="2.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.4 2.8-.9.4 2.9 2.8.9-.9 2.8 2.4 1.4-2.4 1.6.9 2.8-2.9.4-.9 2.8-2.8-.9L12 21.5l-1.6-2.4-2.8.9-.4-2.9-2.8-.9.9-2.8L2.5 12l2.4-1.6-.9-2.8 2.9-.4.9-2.8 2.8.9z"/></svg></button>
+<div id="set" class="screen">
+  <div class="panel">
+    <h2>설정</h2>
+    <div class="row"><span>음량</span><input type="range" id="sVol" min="0" max="100" step="5"><output id="oVol"></output></div>
+    <div class="row"><span>시점 감도</span><input type="range" id="sSens" min="40" max="200" step="10"><output id="oSens"></output></div>
+    <div class="row"><span>그래픽</span><div class="seg" id="sGfx"><button class="btn" data-v="hi">좋게</button><button class="btn" data-v="lo">빠르게</button></div></div>
+    <div class="row"><span>시점</span><div class="seg" id="sView"><button class="btn" data-v="1">1인칭</button><button class="btn" data-v="3">3인칭</button></div></div>
+    <div class="acts"><button class="btn" id="setExit">나가기</button><button class="btn" id="setClose">닫기</button></div>
+  </div>
+</div>
+<div id="ask" class="screen">
+  <div class="panel">
+    <h2>나가기</h2>
+    <p>메인 메뉴로 나갈까요?</p>
+    <div class="acts"><button class="btn" id="askNo">계속하기</button><button class="btn" id="askYes">나가기</button></div>
   </div>
 </div>
 

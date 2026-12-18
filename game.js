@@ -931,7 +931,10 @@ const P = makeChar({ skin: '#f1c79a', shirt: '#f7c825', pants: '#26336b', hair: 
 scene.add(P.root);
 const player = { pos: new THREE.Vector3(0, 0, 18), vy: 0, ground: true, face: Math.PI, speed: 0 };
 P.root.position.copy(player.pos);
-let yaw = 0, pitch = 0.32, camDist = 16, fp = true;
+let yaw = 0, pitch = 0.32, camDist = 16, fp = true, paused = false;
+const opts = { vol: 80, sens: 1, gfx: 'hi', view: '1' };
+try { Object.assign(opts, JSON.parse(localStorage.getItem('golden-opts') || '{}')); } catch (_) {}
+const saveOpts = () => { try { localStorage.setItem('golden-opts', JSON.stringify(opts)); } catch (_) {} };
 const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 
 // ---------- NPCs ----------
@@ -1093,7 +1096,7 @@ function boom() {
   for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
   const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain();
   src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, ac.currentTime); lp.frequency.exponentialRampToValueAtTime(120, ac.currentTime + 1.2);
-  g.gain.value = 0.5; src.connect(lp).connect(g).connect(ac.destination); src.start();
+  g.gain.value = 0.5; src.connect(lp).connect(g).connect(master); src.start();
   beep(90, 30, 0.8, 'sawtooth', 0.12);
 }
 function explodeCar(c) {
@@ -1460,13 +1463,13 @@ function updateSuperItem(dt) {
   }
 }
 // ---------- audio ----------
-let ac = null;
+let ac = null, master = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
   if (!ac) return;
   const o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, ac.currentTime); o.frequency.exponentialRampToValueAtTime(f1, ac.currentTime + dur);
   g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+  o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + dur);
 }
 
 // ---------- toast ----------
@@ -1618,7 +1621,7 @@ touchLayer.addEventListener('pointermove', e => {
     knob.style.transform = `translate(${dx}px,${dy}px)`;
     input.x = dx / JR; input.y = -dy / JR;
   } else if (e.pointerId === lookId) {
-    const k = e.pointerType === 'mouse' ? 0.005 : 0.0075;
+    const k = (e.pointerType === 'mouse' ? 0.005 : 0.0075) * opts.sens;
     yaw -= (e.clientX - lookLast.x) * k;
     pitch = clamp(pitch + (e.clientY - lookLast.y) * k * 0.7, ...pitchRange());
     lookLast = { x: e.clientX, y: e.clientY };
@@ -1660,7 +1663,7 @@ async function goFull() {
   try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
 }
 const viewBtn = $('view');
-const setView = v => { fp = v; viewBtn.textContent = fp ? '1인칭' : '3인칭'; const [a, b] = pitchRange(); pitch = fp ? 0 : 0.32; pitch = clamp(pitch, a, b); };
+const setView = v => { fp = v; opts.view = fp ? '1' : '3'; saveOpts(); syncSet(); viewBtn.textContent = fp ? '1인칭' : '3인칭'; const [a, b] = pitchRange(); pitch = fp ? 0 : 0.32; pitch = clamp(pitch, a, b); };
 viewBtn.addEventListener('click', () => setView(!fp));
 $('fs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -1926,7 +1929,7 @@ function peeSound(on) {
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.8;
     const g = ac.createGain(); g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.09, ac.currentTime + 0.15);
-    src.connect(f).connect(g).connect(ac.destination); src.start();
+    src.connect(f).connect(g).connect(master); src.start();
     pee.noise = { src, g };
   } else if (!on && pee.noise) {
     const { src, g } = pee.noise; g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); src.stop(ac.currentTime + 0.4); pee.noise = null;
@@ -2576,13 +2579,14 @@ function adaptQuality(now) {
   if (qCool > 0) { qCool -= 1000; return; }
   let nd = dpr;
   if (avg > 21) nd = Math.max(DPR_MIN, dpr - (avg > 30 ? 0.25 : 0.12));
-  else if (avg < 14.5) nd = Math.min(DPR_MAX, dpr + 0.08);
+  else if (avg < 14.5) nd = Math.min(dprCap(), dpr + 0.08);
+  if (nd > dprCap()) nd = dprCap();
   if (Math.abs(nd - dpr) > 0.01) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); qCool = 1000; }
 }
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!started) yaw += dt * 0.12;
-  step(dt);
+  if (!paused) step(dt);
   cullFar();
   renderer.render(scene, camera);
   adaptQuality(now);
@@ -2590,12 +2594,56 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// ---------- settings (top-right gear) and in-game exit ----------
+function dprCap() { return opts.gfx === 'lo' ? Math.min(DPR_MAX, 1) : DPR_MAX; }
+function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; }
+function applyGfx() {
+  sun.castShadow = opts.gfx !== 'lo';
+  const c = dprCap(); if (Math.abs(dpr - c) > 0.01 && (dpr > c || opts.gfx !== 'lo')) { dpr = c; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
+}
+function syncSet() {
+  $('sVol').value = opts.vol; $('oVol').textContent = opts.vol;
+  $('sSens').value = Math.round(opts.sens * 100); $('oSens').textContent = opts.sens.toFixed(1);
+  for (const b of $('sGfx').children) b.classList.toggle('sel', b.dataset.v === opts.gfx);
+  for (const b of $('sView').children) b.classList.toggle('sel', b.dataset.v === opts.view);
+}
+const setPanel = $('set'), askPanel = $('ask');
+const updatePause = () => { paused = started && (setPanel.classList.contains('on') || askPanel.classList.contains('on')); };
+const openSet = on => { setPanel.classList.toggle('on', on); if (on) { syncSet(); stopMove(); } updatePause(); };
+const openAsk = on => { askPanel.classList.toggle('on', on); if (on) stopMove(); updatePause(); };
+function stopMove() { keys.clear(); joyId = lookId = null; joy.style.display = 'none'; input.x = input.y = 0; }
+$('gear').addEventListener('click', () => openSet(!setPanel.classList.contains('on')));
+$('setClose').addEventListener('click', () => openSet(false));
+setPanel.addEventListener('pointerdown', e => { if (e.target === setPanel) openSet(false); });
+$('sVol').addEventListener('input', e => { opts.vol = +e.target.value; applyVol(); syncSet(); saveOpts(); });
+$('sSens').addEventListener('input', e => { opts.sens = e.target.value / 100; syncSet(); saveOpts(); });
+$('sGfx').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v) return; opts.gfx = v; applyGfx(); syncSet(); saveOpts(); });
+$('sView').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) setView(v === '1'); });
+$('exit').addEventListener('click', () => openAsk(true));
+$('setExit').addEventListener('click', () => { openSet(false); openAsk(true); });
+$('askNo').addEventListener('click', () => openAsk(false));
+$('askYes').addEventListener('click', () => {
+  openAsk(false); openSet(false);
+  if (input.pee) togglePee();
+  stopMove();
+  started = false; paused = false;
+  document.body.classList.remove('playing');
+  $('start').style.display = '';
+  $('go').textContent = '이어하기';
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+});
+addEventListener('keydown', e => { if (e.code === 'Escape') { if (askPanel.classList.contains('on')) openAsk(false); else openSet(!setPanel.classList.contains('on')); } });
+applyGfx(); syncSet(); if (opts.view === '3') setView(false);
+
 $('loading').textContent = '준비 완료!';
 // the game starts only from the 게임 시작 button (in full screen)
 $('go').addEventListener('click', async () => {
   if (started) return;
   goFull(); // first, while the tap still counts as a user gesture
-  try { ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); } catch (_) { ac = null; }
+  try {
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
+    await ac.resume();
+  } catch (_) { ac = null; }
   $('start').style.display = 'none';
   document.body.classList.add('playing');
   started = true;
