@@ -1372,127 +1372,92 @@ function updateFestival(dt) {
   }
   if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
 }
-// ---------- the yellow hell gate: fill the fountain and bring every bed into bloom ----------
-const hellGate = { state: 'idle', t: 0, open: false, saidFull: false, saidBloom: false, group: null, pit: null, cracks: null, portal: null, glow: null, embers: null };
+// ---------- SUPER BLADDER: fill the fountain and bloom every bed, and it pops out of the fountain spout ----------
+const superItem = { state: 'idle', t: 0, saidFull: false, saidBloom: false, got: false, g: null, vx: 0, vy: 0, vz: 0, ring: null };
+let superPee = false;
 {
-  const G = new THREE.Group(); G.position.y = -16; G.visible = false; scene.add(G); hellGate.group = G;
-  const rock = mat(0x2b211c), rock2 = mat(0x3a2b22), lava = mat(0xffc21a, { emissive: 0xffa000 }), bone = mat(0xf3e6c4);
-  // platform with a glowing rune ring
-  cyl(6.6, 7.2, 0.9, rock2, 0, 0.45, 0, G, 10);
-  const rune = new THREE.Mesh(new THREE.TorusGeometry(5.9, 0.16, 6, 48), lava); rune.rotation.x = Math.PI / 2; rune.position.y = 0.92; G.add(rune);
-  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; const m = box(0.9, 0.06, 0.25, lava, Math.cos(a) * 5.2, 0.93, Math.sin(a) * 5.2, G, false); m.rotation.y = -a; }
-  // pillars with glowing cracks and horned caps
-  for (const sx of [-1, 1]) {
-    box(2, 8.2, 2, rock, sx * 4.8, 5, 0, G);
-    box(2.6, 1, 2.6, rock2, sx * 4.8, 1.4, 0, G); box(2.5, 0.8, 2.5, rock2, sx * 4.8, 9, 0, G);
-    for (const [y, h, x] of [[3.2, 1.6, -0.3], [5.3, 1.2, 0.35], [7, 1.4, -0.1]]) for (const fz of [1.02, -1.02]) box(0.16, h, 0.06, lava, sx * 4.8 + x, y, fz, G, false);
-    const horn = cyl(0.05, 0.6, 3.2, bone, sx * 6.2, 13.1, 0, G, 8); horn.rotation.z = sx * 0.55;
-  }
-  // arch with spikes and a keystone face
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.8, 1, 10, 28, Math.PI), rock); arch.position.y = 9; arch.castShadow = true; G.add(arch);
-  for (let k = 1; k < 9; k++) {
-    const a = k / 9 * Math.PI, sp = cyl(0.02, 0.38, 1.9, k % 2 ? bone : rock2, Math.cos(a) * 6.4, 9 + Math.sin(a) * 6.4, 0, G, 6);
-    sp.rotation.z = a - Math.PI / 2;
-  }
-  box(2, 2.2, 2.3, rock2, 0, 13.8, 0, G);
-  for (const fz of [1.17, -1.17]) { for (const ex of [-0.45, 0.45]) box(0.45, 0.32, 0.06, lava, ex, 14.2, fz, G, false); box(0.9, 0.18, 0.06, lava, 0, 13.3, fz, G, false); }
-  // the portal surface: a swirling yellow shader filling the arch
-  const sh = new THREE.Shape(); sh.moveTo(-3.85, 0.9); sh.lineTo(3.85, 0.9); sh.lineTo(3.85, 9); sh.absarc(0, 9, 3.85, 0, Math.PI, false); sh.lineTo(-3.85, 0.9);
-  const portal = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false,
-    uniforms: { uT: { value: 0 }, uA: { value: 0 } },
-    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform float uT, uA; varying vec2 vP;
-      void main(){
-        vec2 p = (vP - vec2(0., 6.4)) / vec2(3.85, 5.6);
-        float r = length(p), a = atan(p.y, p.x);
-        float sw = sin(a * 5. + r * 14. - uT * 3.2) * 0.5 + 0.5;
-        float sw2 = sin(a * 3. - r * 9. + uT * 2.1) * 0.5 + 0.5;
-        vec3 deep = vec3(0.55, 0.28, 0.0), gold = vec3(1.0, 0.78, 0.08), hot = vec3(1.0, 0.98, 0.65);
-        vec3 col = mix(deep, gold, sw * 0.8 + sw2 * 0.3);
-        col = mix(col, hot, smoothstep(0.45, 0.0, r) * (0.7 + 0.3 * sin(uT * 4.)));
-        col += vec3(0.25, 0.15, 0.) * smoothstep(0.75, 1.05, r);
-        gl_FragColor = vec4(col, uA * (0.93 - 0.1 * sw2));
-      }`,
-  }));
-  portal.renderOrder = 2; G.add(portal); hellGate.portal = portal;
-  // soft glow behind it
-  const glowTex = canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,220,60,0.9)'); g.addColorStop(0.4, 'rgba(255,170,0,0.35)'); g.addColorStop(1, 'rgba(255,140,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 }));
-  glow.scale.set(22, 22, 1); glow.position.y = 7; G.add(glow); hellGate.glow = glow;
-  // embers drifting up
-  const EM = 70, embers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), EM);
-  embers.userData.parts = Array.from({ length: EM }, () => ({ x: rand(-6, 6), y: rand(0, 14), z: rand(-3, 3), v: rand(1.5, 4), s: rand(0.5, 1.4) }));
-  for (let i = 0; i < EM; i++) embers.setColorAt(i, new THREE.Color(pick([0xffd23f, 0xffa000, 0xfff08a])));
-  embers.frustumCulled = false; embers.visible = false; scene.add(embers); hellGate.embers = embers;
-  G.traverse(o => { o.userData.dyn = true; });
-  // the hole the fountain sinks into, and glowing cracks around it
-  const pit = new THREE.Mesh(new THREE.CircleGeometry(5.6, 40), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 10, 64, 64, 64); g.addColorStop(0, '#120800'); g.addColorStop(0.8, '#2a1400'); g.addColorStop(0.93, '#ffb000'); g.addColorStop(1, 'rgba(255,200,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }), transparent: true, depthWrite: false, opacity: 0 }));
-  pit.rotation.x = -Math.PI / 2; pit.position.y = 0.16; pit.renderOrder = 1; pit.visible = false; scene.add(pit); hellGate.pit = pit;
-  const crackTex = canvasTex(512, 512, (x) => {
-    x.strokeStyle = 'rgba(255,200,30,0.95)'; x.lineCap = 'round'; x.shadowColor = 'rgba(255,170,0,1)'; x.shadowBlur = 10;
-    for (let k = 0; k < 14; k++) {
-      let a = k / 14 * Math.PI * 2 + Math.random() * 0.3, r = 70, px = 256 + Math.cos(a) * r, py = 256 + Math.sin(a) * r;
-      x.lineWidth = rand(3, 6); x.beginPath(); x.moveTo(px, py);
-      while (r < 245) { r += rand(14, 30); a += rand(-0.25, 0.25); px = 256 + Math.cos(a) * r; py = 256 + Math.sin(a) * r; x.lineTo(px, py); x.lineWidth *= 0.92; }
-      x.stroke();
-    }
-  });
-  const cracks = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, opacity: 0, fog: false }));
-  cracks.rotation.x = -Math.PI / 2; cracks.position.y = 0.17; cracks.renderOrder = 1; cracks.visible = false; scene.add(cracks); hellGate.cracks = cracks;
+  const g = new THREE.Group(); g.visible = false; scene.add(g); superItem.g = g;
+  // a cartoon bladder: translucent pink sac, yellow fill inside, little tubes, a sticker face, a SUPER badge
+  const sac = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhongMaterial({ color: 0xff9fbf, emissive: 0x3a0a18, transparent: true, opacity: 0.55, shininess: 120, specular: 0xffffff, depthWrite: false }));
+  sac.scale.set(1.05, 0.92, 0.95); g.add(sac);
+  const fill = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 12), new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x6a4a00, shininess: 80 }));
+  fill.scale.set(1.05, 0.85, 0.95); fill.position.y = -0.08; g.add(fill);
+  const tubeM = mat(0xff8fb1);
+  for (const sx of [-1, 1]) { const t = cyl(0.1, 0.13, 0.9, tubeM, sx * 0.55, 0.95, 0, g, 8); t.rotation.z = -sx * 0.6; }
+  cyl(0.14, 0.2, 0.5, tubeM, 0, -1.0, 0, g, 8);
+  // face sticker on the front
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(128, 128, (x) => {
+    x.fillStyle = '#1d1d1d'; x.beginPath(); x.arc(42, 52, 11, 0, 7); x.fill(); x.beginPath(); x.arc(86, 52, 11, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(46, 48, 4, 0, 7); x.fill(); x.beginPath(); x.arc(90, 48, 4, 0, 7); x.fill();
+    x.strokeStyle = '#1d1d1d'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.arc(64, 72, 20, 0.2, Math.PI - 0.2); x.stroke();
+    x.fillStyle = 'rgba(255,90,130,.7)'; x.beginPath(); x.ellipse(26, 76, 11, 7, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(102, 76, 11, 7, 0, 0, 7); x.fill();
+  }) }));
+  face.position.set(0, 0, 0.96); g.add(face);
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, map: canvasTex(256, 96, (x, w, h) => {
+    x.fillStyle = '#ff3b5c'; x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 30); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke();
+    x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('슈퍼 방광', w / 2, h / 2 + 3);
+  }) }));
+  badge.scale.set(2.6, 0.98, 1); badge.position.y = 1.9; badge.renderOrder = 5; g.add(badge);
+  // sparkly ring around it while it waits to be picked up
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.07, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffe34d })); ring.rotation.x = Math.PI / 2; g.add(ring); superItem.ring = ring;
+  g.traverse(o => { o.userData.dyn = true; });
 }
-const GATE_SAY = ['예 저게 뭐야!!! 줴줴이야', '엄... 분수대가 사라졌어!!! 줴줴이야', '요이 노란 문이 열렸어!!! 줴줴이야', '예 이거 지옥문이야? 줴줴이야', '엄... 이장님 불러와!!! 줴줴이야'];
-const SKY_TOP = new THREE.Color(0x4f9fe8), SKY_BOT = new THREE.Color(0xd6ecfb), FOG_C = new THREE.Color(FOG);
-const HELL_TOP = new THREE.Color(0x8a5a00), HELL_BOT = new THREE.Color(0xffd860);
-const gm = new THREE.Matrix4(), easeIO = x => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
-function updateHellGate(dt) {
-  const H = hellGate;
-  if (H.state === 'idle') {
+const SPOUT_TOP = new THREE.Vector3(0, 6.3, 0);
+function updateSuperItem(dt) {
+  const I = superItem;
+  if (I.state === 'idle') {
     const full = fountain.stain >= 1, bloomed = flowerBeds.every(b => b.small && b.small.length === 0);
-    if (full && !H.saidFull) { H.saidFull = true; sayMe(bloomed ? '엄... 분수대가 꽉 찼어 줴줴이야' : '엄... 분수대 꽉 찼다 이제 꽃도 피워볼까 줴줴이야', 3); }
-    if (bloomed && !H.saidBloom) { H.saidBloom = true; sayMe(full ? '요이 꽃이 전부 폈어 줴줴이야' : '요이 꽃이 전부 폈다 이제 분수대도 채워볼까 줴줴이야', 3); }
-    if (full && bloomed) { H.state = 'wait'; H.t = 0; }
+    if (full && !I.saidFull) { I.saidFull = true; sayMe(bloomed ? '엄... 분수대가 꽉 찼어 줴줴이야' : '엄... 분수대 꽉 찼다 이제 꽃도 피워볼까 줴줴이야', 3); }
+    if (bloomed && !I.saidBloom) { I.saidBloom = true; sayMe(full ? '요이 꽃이 전부 폈어 줴줴이야' : '요이 꽃이 전부 폈다 이제 분수대도 채워볼까 줴줴이야', 3); }
+    if (full && bloomed) { I.state = 'rumble'; I.t = 0; sayMe('예 분수대 꼭지에서 뭐가 나오려고 해 줴줴이야', 3); }
     return;
   }
-  H.t += dt;
-  if (H.state === 'wait') { if (H.t > 1.6) { H.state = 'sink'; H.t = 0; sayMe('예 땅이 흔들려!!! 줴줴이야', 3); for (const c of fountain.cols) c.h = 0; fountain.gone = true; H.pit.visible = H.cracks.visible = true; } return; }
-  if (H.state === 'sink') {
-    const k = Math.min(1, H.t / 4.5);
-    fountain.group.position.y = -easeIO(k) * 8; shake = Math.max(shake, 0.1);
-    H.pit.material.opacity = Math.min(1, k * 3); H.cracks.material.opacity = k * 0.8;
-    if ((H.t * 2.2 | 0) !== (H.prevBeat | 0)) { H.prevBeat = H.t * 2.2; beep(55, 35, 0.45, 'sawtooth', 0.06); }
-    if (k >= 1) { fountain.group.visible = false; H.state = 'rise'; H.t = 0; H.group.visible = true; H.embers.visible = true; boom(); }
-    return;
-  }
-  if (H.state === 'rise') {
-    const k = Math.min(1, H.t / 4.2);
-    H.group.position.y = -16 * (1 - easeIO(k)); shake = Math.max(shake, 0.18 * (1 - k) + 0.05);
-    H.portal.material.uniforms.uA.value = k; H.glow.material.opacity = k * 0.8;
-    if ((H.t * 2.5 | 0) !== (H.prevBeat | 0)) { H.prevBeat = H.t * 2.5; beep(70, 40, 0.4, 'sawtooth', 0.07); }
+  I.t += dt;
+  const g = I.g;
+  if (I.state === 'rumble') {
+    // the spout bulges and wobbles, then spits the item out
+    const k = Math.min(1, I.t / 2);
+    fountain.spout.scale.set(1 + Math.sin(I.t * 30) * 0.15 * k + k * 0.6, 1 + k * 0.3, 1 + Math.cos(I.t * 27) * 0.15 * k + k * 0.6);
+    if ((I.t * 6 | 0) !== I.beat) { I.beat = I.t * 6 | 0; beep(200 + I.beat * 40, 260 + I.beat * 40, 0.06, 'square', 0.04); }
     if (k >= 1) {
-      H.state = 'open'; H.open = true; H.pit.visible = false;
-      // solid pillars and a step-up platform; the open middle is walkable
-      for (const sx of [-1, 1]) addCol(sx * 4.8, 0, 2.6, 2.6, 30);
-      addCol(0, 0, 13, 13, 0.9);
-      grid.clear(); gridBuilt = false;
-      beep(140, 900, 1.2, 'sawtooth', 0.08); sayMe('요이 노란 지옥문이 열렸다!!! 줴줴이야', 3.5);
-      for (const n of npcs) { const p = n.c.root.position; if (Math.hypot(p.x, p.z) < 45 && !n.down && !n.fly) { n.el.lastChild.textContent = pick(GATE_SAY); n.talking = true; n.talkT = 4; n.el.style.display = ''; } }
+      I.state = 'fly'; I.t = 0; fountain.spout.scale.set(1, 1, 1);
+      g.visible = true; g.position.copy(SPOUT_TOP); g.scale.setScalar(0.3);
+      // launch toward the player's side of the fountain
+      const a = Math.atan2(player.pos.x, player.pos.z), sp = 4.2;
+      I.vx = Math.sin(a) * sp; I.vz = Math.cos(a) * sp; I.vy = 13;
+      beep(300, 1200, 0.25, 'sine', 0.1); for (let k2 = 0; k2 < 6; k2++) splashAt(0, 6.2, 0, 2, 1.4);
     }
+    return;
   }
-  // living gate: swirl, pulse, embers, and the sky turning gold
-  const u = H.portal.material.uniforms; u.uT.value = time;
-  H.glow.material.opacity = (H.open ? 0.75 : H.glow.material.opacity) + (H.open ? Math.sin(time * 3) * 0.12 : 0);
-  H.cracks.material.opacity = H.open ? 0.65 + Math.sin(time * 2.4) * 0.2 : H.cracks.material.opacity;
-  const E = H.embers, P = E.userData.parts, gy = H.group.position.y;
-  for (let i = 0; i < P.length; i++) {
-    const q = P[i]; q.y += q.v * dt; q.x += Math.sin(time * 1.3 + i) * dt * 0.6;
-    if (q.y > 16) { q.y = 0; q.x = rand(-6, 6); q.z = rand(-3, 3); }
-    const sc = q.s * (1 - q.y / 18);
-    gm.makeScale(sc, sc, sc).setPosition(q.x, q.y + gy, q.z); E.setMatrixAt(i, gm);
+  if (I.state === 'fly') {
+    I.vy -= 22 * dt; g.position.x += I.vx * dt; g.position.y += I.vy * dt; g.position.z += I.vz * dt;
+    g.scale.setScalar(Math.min(1, 0.3 + I.t * 1.4)); g.rotation.y += dt * 8;
+    const r = Math.hypot(g.position.x, g.position.z), floor = (r < 5.4 ? 1.6 : 0.2) + 1.1;
+    if (g.position.y < floor && I.vy < 0) {
+      if (r < 5.6) { g.position.y = floor; I.vy = 8; } // bounce off the basin rim and keep going outward
+      else if (Math.abs(I.vy) > 4) { g.position.y = floor; I.vy *= -0.45; I.vx *= 0.6; I.vz *= 0.6; beep(500, 300, 0.08, 'sine', 0.05); }
+      else { I.state = 'wait'; I.t = 0; I.baseY = floor + 0.4; sayMe('요이 슈퍼 방광이다!!! 먹어야지 줴줴이야', 3); }
+    }
+    return;
   }
-  E.instanceMatrix.needsUpdate = true;
-  const sk = Math.min(1, (H.state === 'open' ? 1 : H.t / 4.2)) * 0.55, su = scene.userData.sky.material.uniforms;
-  su.top.value.copy(SKY_TOP).lerp(HELL_TOP, sk); su.bot.value.copy(SKY_BOT).lerp(HELL_BOT, sk); scene.fog.color.copy(FOG_C).lerp(HELL_BOT, sk * 0.8);
+  if (I.state === 'wait') {
+    g.position.y = I.baseY + Math.sin(time * 2.4) * 0.3; g.rotation.y += dt * 1.6;
+    I.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.12); I.ring.rotation.z += dt * 2;
+    const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
+    if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
+      I.state = 'got'; I.t = 0; superPee = true;
+      [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
+      sayMe('요이 슈퍼 방광 획득!!! 이제 끝없이 나온다 줴줴이야', 3.5);
+      peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '슈퍼싸기';
+    }
+    return;
+  }
+  if (I.state === 'got') {
+    // shrink into the player
+    const k = Math.min(1, I.t / 0.5);
+    g.position.lerp(tmpV.set(player.pos.x, player.pos.y + 3, player.pos.z), k); g.scale.setScalar(1 - k); g.rotation.y += dt * 15;
+    if (k >= 1) { g.visible = false; I.state = 'done'; }
+  }
 }
 // ---------- audio ----------
 let ac = null;
@@ -1680,7 +1645,7 @@ touchLayer.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY *
 }
 const peeBtn = $('pee');
 // tap to start, tap again to stop: the stream never cuts out on its own
-const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : '싸기'; };
+const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : superPee ? '슈퍼싸기' : '싸기'; };
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
 addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) togglePee(); });
 const jumpBtn = $('jump');
@@ -2026,7 +1991,7 @@ function updatePee(dt) {
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (pee.on) {
-    pee.t += dt; pee.emit += dt * 320;
+    pee.t += dt; pee.emit += dt * (superPee ? 420 : 320);
     const nNew = Math.floor(pee.emit);
     // ramps up, pulses a little, and the aim wobbles slightly like a real stream
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
@@ -2040,8 +2005,8 @@ function updatePee(dt) {
     for (let k = 0; k < nNew && drops.length < PEE_N; k++) {
       const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-      const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = 34 * pw * Math.cos(e);
-      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + 34 * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
+      const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = (superPee ? 52 : 34) * pw * Math.cos(e);
+      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + (superPee ? 52 : 34) * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
       drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
         z: player.pos.z + fz * NOZ - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
@@ -2084,7 +2049,6 @@ function updatePee(dt) {
     }
     // into the fountain: the water slowly turns yellow
     const fr = Math.hypot(d.x, d.z);
-    if (hellGate.open && Math.abs(d.z) < 0.9 && Math.abs(d.x) < 3.9 && d.y > 0.9 && d.y < 11.5) { if (Math.random() < 0.25) splashAt(d.x, d.y, d.z, 1, 0.6); drops.splice(i, 1); continue; } // swallowed by the gate
     if (((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) && !fountain.gone) {
       fountain.stain = Math.min(1, fountain.stain + 0.0007);
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
@@ -2169,7 +2133,7 @@ function updatePee(dt) {
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
   if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: player.pos.y + 2.05, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
-  fillTube(PLAYER_TUBE, [drops], 1);
+  fillTube(PLAYER_TUBE, [drops], superPee ? 1.7 : 1);
   if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
   // splashes
   let n = 0;
@@ -2267,7 +2231,7 @@ function step(dt) {
   updateEnemyPee(dt);
   updateFlowers(dt);
   updateFestival(dt);
-  updateHellGate(dt);
+  updateSuperItem(dt);
   // peeing near a flower bed makes it bloom: just walk up to it while peeing
   if (pee.on) for (const bed of flowerBeds) {
     const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
@@ -2639,5 +2603,5 @@ $('start').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, fountain, flowerBeds, hellGate, bloom, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
