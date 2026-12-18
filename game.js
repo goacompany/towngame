@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import FLOWER from './flowermodel.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -1098,72 +1099,86 @@ function updateEnemyPee(dt) {
 const wetEl = document.getElementById('wet');
 
 // ---------- flowers that bloom where you water them ----------
-const BLOOM_MAX = 100 * 4;
-function mergeGeos(parts) {
-  let n = 0; const ready = parts.map(([g, m]) => { const q = g.toNonIndexed(); q.applyMatrix4(m); n += q.attributes.position.count; return q; });
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
-  for (const q of ready) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); o += q.attributes.position.count; }
-  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return out;
+const BLOOM_MAX = 60 * 4;
+// model built in Blender (tools/flower_bl.py): petals with a bud -> open morph, calyx, disc, stem with leaves
+function flowerGeo(d, morph) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3));
+  g.setIndex(d.idx);
+  if (morph) { g.morphAttributes.position = [new THREE.Float32BufferAttribute(d.posOpen, 3)]; g.morphAttributes.normal = [new THREE.Float32BufferAttribute(d.norOpen, 3)]; }
+  return g;
 }
-const M4 = (x, y, z, sx, sy, sz, rz = 0, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, rz)), new THREE.Vector3(sx, sy, sz));
-const petalGeo = mergeGeos(Array.from({ length: 6 }, (_, k) => { const a = k / 6 * Math.PI * 2; return [new THREE.SphereGeometry(1, 10, 6), M4(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32, 0.26, 0.09, 0.26, 0, -a)]; }));
-const stemGeo = mergeGeos([[new THREE.CylinderGeometry(0.05, 0.06, 1, 6), M4(0, 0.5, 0, 1, 1, 1)], [new THREE.SphereGeometry(1, 8, 5), M4(0.16, 0.45, 0, 0.2, 0.05, 0.1, 0.5)], [new THREE.SphereGeometry(1, 8, 5), M4(-0.16, 0.3, 0, 0.2, 0.05, 0.1, -0.5)]]);
-const blooms = new THREE.InstancedMesh(petalGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), BLOOM_MAX);
-const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshLambertMaterial({ color: 0x3f9b3a }), BLOOM_MAX);
-const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 6), new THREE.MeshLambertMaterial({ color: 0xffc21a }), BLOOM_MAX);
-for (const m of [blooms, stems, centers]) { m.count = 0; m.userData.dyn = true; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const blooms = new THREE.InstancedMesh(flowerGeo(FLOWER.head, true), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), BLOOM_MAX);
+const calyx = new THREE.InstancedMesh(flowerGeo(FLOWER.base), vcMat, BLOOM_MAX);
+const centers = new THREE.InstancedMesh(flowerGeo(FLOWER.disc), vcMat, BLOOM_MAX);
+const stems = new THREE.InstancedMesh(flowerGeo(FLOWER.stem), vcMat, BLOOM_MAX);
+const FLOWER_MESHES = [blooms, calyx, centers, stems];
+for (const m of FLOWER_MESHES) { m.count = 0; m.userData.dyn = true; m.castShadow = m === blooms; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+// per-instance open amount: size the morph texture for every slot up front
+const morphProxy = { morphTargetInfluences: [0] };
+blooms.count = BLOOM_MAX; for (let i = 0; i < BLOOM_MAX; i++) blooms.setMorphAt(i, morphProxy); blooms.count = 0;
 const BLOOM_COLORS = [0xff6b8b, 0xffd23f, 0xffffff, 0xb07cff, 0xff8f3f, 0xff4f6d, 0x7fc8ff, 0xffa6d9].map(c => new THREE.Color(c));
 const flowerList = [];
 let popCool = 0;
-function bloom(bed, x, z) {
-  if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
-  // grow the small starting flowers first, so every flower in the bed ends up in full bloom
-  const small = bed.small && bed.small.pop();
-  if (small) { small.hold = false; small.t = 0; if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; } return; }
-  bed.n++;
-  const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
+function newFlower(x, z, bud) {
+  const f = { x, z, h: rand(0.55, 1.1), size: rand(0.85, 1.2), ry: rand(0, 6.3), tilt: rand(-0.12, 0.12),
+    t: bud ? 1 : 0, o: 0, hold: !!bud, done: false, i: flowerList.length };
   flowerList.push(f);
   blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]); blooms.instanceColor.needsUpdate = true;
-  for (const m of [blooms, stems, centers]) m.count = flowerList.length;
+  for (const m of FLOWER_MESHES) m.count = flowerList.length;
+  return f;
+}
+function bloom(bed, x, z) {
+  // open the waiting buds first, so every flower in the bed ends up in bloom
+  const bud = bed.small && bed.small.pop();
+  if (bud) { bud.hold = false; if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; } return; }
+  if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
+  bed.n++;
+  newFlower(clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), false);
   if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; }
 }
 const fq = new THREE.Quaternion(), fe = new THREE.Euler(), fv = new THREE.Vector3(), fsc = new THREE.Vector3(), fmat = new THREE.Matrix4();
+const easeBack = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2; }; // overshoots a little, then settles
+function drawFlower(f) {
+  const t = f.t, grow = Math.min(1, t * 1.5);
+  const stemH = f.h * grow;
+  const m = f.o <= 0 ? 0 : f.o >= 1 ? 1 : easeBack(f.o);
+  const s = f.size * clamp((t - 0.1) / 0.6, 0, 1) * (0.85 + 0.15 * Math.min(1, f.o * 1.5));
+  fe.set(f.tilt, f.ry, 0); fq.setFromEuler(fe);
+  fmat.compose(fv.set(f.x, 0.6, f.z), fq, fsc.set(1, stemH, 1)); stems.setMatrixAt(f.i, fmat);
+  fv.set(0, stemH * 0.98, 0).applyQuaternion(fq).add(fsc.set(f.x, 0.6, f.z)); // head sits on the (tilted) stem tip
+  fmat.compose(fv, fq, fsc.set(s, s, s)); blooms.setMatrixAt(f.i, fmat); calyx.setMatrixAt(f.i, fmat);
+  const ds = s * clamp(m, 0, 1.1);
+  fmat.compose(fv, fq, fsc.set(ds, ds, ds)); centers.setMatrixAt(f.i, fmat);
+  morphProxy.morphTargetInfluences[0] = m; blooms.setMorphAt(f.i, morphProxy);
+}
 function updateFlowers(dt) {
   popCool -= dt;
   let changed = false;
   for (const f of flowerList) {
-    if (f.hold || f.t >= 1) continue;
-    f.t = Math.min(1, f.t + dt * 1.8); changed = true;
-    // f.from: the scale a small starting flower grows up from
-    const u = f.from ? f.from + (1 - f.from) * f.t : f.t, e = f.t < 1 ? 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) : 1; // springy overshoot
-    const grow = Math.min(1, u * 1.6) * e;
-    fe.set(0, f.ry, 0); fq.setFromEuler(fe);
-    fmat.compose(fv.set(f.x, 0.6, f.z), fq, fsc.set(1, f.h * Math.min(1, u * 2.2), 1)); stems.setMatrixAt(f.i, fmat);
-    const top = 0.6 + f.h * Math.min(1, u * 2.2);
-    const s = f.size * Math.max(0, (u - 0.25) / 0.75) * e;
-    fmat.compose(fv.set(f.x, top, f.z), fq, fsc.set(s, s, s)); blooms.setMatrixAt(f.i, fmat);
-    fmat.compose(fv.set(f.x, top + 0.04 * s, f.z), fq, fsc.set(s, s * 0.7, s)); centers.setMatrixAt(f.i, fmat);
-    void grow;
+    if (f.done || (f.hold && f.t >= 1)) continue;
+    if (f.t < 1) f.t = Math.min(1, f.t + dt * 2.4);           // sprout: stem grows, bud swells
+    if (!f.hold && f.t > 0.6) f.o = Math.min(1, f.o + dt * 1.5); // then the petals unfold
+    if (f.t >= 1 && f.o >= 1) f.done = true;
+    drawFlower(f); changed = true;
   }
-  if (changed) for (const m of [blooms, stems, centers]) m.instanceMatrix.needsUpdate = true;
+  if (changed) { for (const m of FLOWER_MESHES) m.instanceMatrix.needsUpdate = true; blooms.morphTexture.needsUpdate = true; }
 }
 
-// every bed starts with small flowers in place of plain buds
+// every bed starts with closed buds; watering opens them
 for (const bed of flowerBeds) {
   bed.small = [];
   for (const [x, z] of bed.buds) {
     if (flowerList.length >= BLOOM_MAX) break;
-    const f = { x, z, h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length, from: 0.65 };
-    flowerList.push(f); bed.n++; bed.small.push(f);
-    blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]);
+    const f = newFlower(x, z, true); bed.n++; bed.small.push(f); drawFlower(f);
   }
   bed.buds = [];
 }
-blooms.instanceColor.needsUpdate = true;
-for (const m of [blooms, stems, centers]) m.count = flowerList.length;
-// draw the small ones once at their starting size, then hold them there until watered
-updateFlowers(0);
-for (const f of flowerList) f.hold = true;
+for (const m of FLOWER_MESHES) m.instanceMatrix.needsUpdate = true;
+blooms.morphTexture.needsUpdate = true;
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
