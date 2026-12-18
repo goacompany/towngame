@@ -832,7 +832,7 @@ const npcs = NPCS.map((d, i) => {
 });
 const meBubble = document.createElement('div'); meBubble.className = 'bub'; meBubble.innerHTML = '<b>나</b><span></span>'; meBubble.style.display = 'none'; bubbleBox.appendChild(meBubble);
 let meBubbleT = 0, seaSayT = -99;
-const SEA_LINES = ['예 아직 부족하다 줴줴이야', '엄... 바다 채우기엔 아직 부족해 줴줴이야', '요이 아직 부족하다 더 싸야 돼 줴줴이야', '예 바다가 너무 넓어 아직 부족해 줴줴이야', '엄... 아직 한참 부족하다 줴줴이야'];
+const SEA_LINES = ['예 아직 부족하다 더 강한 힘이 필요해 줴줴이야', '엄... 바다를 이기려면 더 강한 힘이 필요해 줴줴이야', '요이 아직 힘이 부족하다 줴줴이야', '예 이 정도 힘으론 바다한테 안 돼 줴줴이야', '엄... 더 강해져야 돼 아직 부족해 줴줴이야'];
 function sayMe(t, secs = 2.5) { meBubble.lastChild.textContent = t; meBubbleT = secs; }
 
 // ---------- cars ----------
