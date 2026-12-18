@@ -418,11 +418,16 @@ const flowerBeds = [];
     addCol(x, z, ry % Math.PI ? 1.6 : 4.2, ry % Math.PI ? 4.2 : 1.6, 2.7);
   }
   for (const [x, z] of [[14, 14], [-14, 14], [14, -14], [-14, -14]]) {
-    flowerBeds.push({ x, z, n: 0 });
+    const bed = { x, z, n: 0, buds: [] };
+    flowerBeds.push(bed);
     box(8, 0.6, 8, 0x7a5236, x, 0.3, z, scene, false);
+    // closed green buds with a hint of colour: each one opens into a flower when the bed is watered
     for (let i = 0; i < 26; i++) {
-      const f = new THREE.Mesh(leafG, mat(pick(flowers), { flatShading: true }));
-      f.scale.setScalar(rand(0.35, 0.55)); f.position.set(x + rand(-3.4, 3.4), 0.85, z + rand(-3.4, 3.4)); scene.add(f);
+      const b = new THREE.Mesh(leafG, mat(0x4f9a3c, { flatShading: true }));
+      b.scale.set(0.22, 0.32, 0.22); b.position.set(x + rand(-3.3, 3.3), 0.82, z + rand(-3.3, 3.3)); b.userData.dyn = true; scene.add(b);
+      const tip = new THREE.Mesh(leafG, mat(pick(flowers), { flatShading: true }));
+      tip.scale.set(0.5, 0.45, 0.5); tip.position.y = 0.55; tip.userData.dyn = true; b.add(tip);
+      bed.buds.push(b);
     }
     tree(x + (x > 0 ? 6 : -6), z + (z > 0 ? 6 : -6), 1.2);
     addCol(x, z, 8, 8, 0.7);
@@ -1119,6 +1124,9 @@ let popCool = 0;
 function bloom(bed, x, z) {
   if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
   bed.n++;
+  // open the closed buds first, so every flower in the bed ends up in bloom
+  const bud = bed.buds.pop();
+  if (bud) { bud.parent.remove(bud); x = bud.position.x; z = bud.position.z; }
   const f = { x: clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), z: clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), h: rand(0.7, 1.4), size: rand(0.8, 1.25), ry: rand(0, 6.3), t: 0, i: flowerList.length };
   flowerList.push(f);
   blooms.setColorAt(f.i, BLOOM_COLORS[Math.floor(Math.random() * BLOOM_COLORS.length)]); blooms.instanceColor.needsUpdate = true;
@@ -1912,6 +1920,9 @@ function step(dt) {
   if (pee.on) for (const bed of flowerBeds) {
     const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
     if (dx * dx + dz * dz > 11 * 11) continue;
+    // only when facing the bed (within ~60° of the bed's centre, or standing over it)
+    const tx = bed.x - player.pos.x, tz = bed.z - player.pos.z, tl = Math.hypot(tx, tz);
+    if (tl > 3 && (tx * Math.sin(player.face) + tz * Math.cos(player.face)) / tl < 0.5) continue;
     bed.nearT = (bed.nearT || 0) - dt;
     if (bed.nearT <= 0) { bed.nearT = 0.07; bloom(bed, bed.x + rand(-3.4, 3.4), bed.z + rand(-3.4, 3.4)); }
   }
