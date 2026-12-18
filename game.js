@@ -546,21 +546,24 @@ const festLights = [];
 
 // ---------- park in the middle ----------
 const fountainWater = [];
-const fountain = { stain: 0, water: null, spout: null };
+const fountain = { stain: 0, water: null, spout: null, group: null, cols: [], gone: false };
 const flowerBeds = [];
 {
   const stone = mat(0xd6d0c4), path = mat(0xe8dcc0);
   box(48, 0.1, 5, path, 0, 0.1, 0, scene, false);
   box(5, 0.1, 48, path, 0, 0.1, 0, scene, false);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.12, 40), path); ring.position.y = 0.11; ring.receiveShadow = true; scene.add(ring);
-  cyl(5, 5.3, 1.4, stone, 0, 0.7, 0, scene, 32);
-  const water = cyl(4.4, 4.4, 1.45, new THREE.MeshLambertMaterial({ color: 0x5ab4f0, emissive: 0x0d3550 }), 0, 0.75, 0, scene, 32); water.castShadow = false; water.userData.dyn = true; fountain.water = water;
-  cyl(0.8, 1.1, 3.6, stone, 0, 2, 0, scene, 16);
-  cyl(2.2, 1.4, 0.6, stone, 0, 3.8, 0, scene, 24);
-  const spout = cyl(0.25, 0.6, 2.2, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, scene, 12); fountain.spout = spout;
-  spout.castShadow = false; spout.userData.dyn = true; fountainWater.push(spout);
-  addCol(0, 0, 10, 10, 1.5);
-  addCol(0, 0, 2.4, 2.4, 6.4); // centre pillar and bowl: solid, too tall to climb
+  // the fountain lives in its own group (kept out of the static merge) so it can sink into the ground later
+  const fg = new THREE.Group(); scene.add(fg); fountain.group = fg;
+  cyl(5, 5.3, 1.4, stone, 0, 0.7, 0, fg, 32);
+  const water = cyl(4.4, 4.4, 1.45, new THREE.MeshLambertMaterial({ color: 0x5ab4f0, emissive: 0x0d3550 }), 0, 0.75, 0, fg, 32); water.castShadow = false; fountain.water = water;
+  cyl(0.8, 1.1, 3.6, stone, 0, 2, 0, fg, 16);
+  cyl(2.2, 1.4, 0.6, stone, 0, 3.8, 0, fg, 24);
+  const spout = cyl(0.25, 0.6, 2.2, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, fg, 12); fountain.spout = spout;
+  spout.castShadow = false; fountainWater.push(spout);
+  fg.traverse(o => { o.userData.dyn = true; });
+  addCol(0, 0, 10, 10, 1.5); fountain.cols = [colliders[colliders.length - 1]];
+  addCol(0, 0, 2.4, 2.4, 6.4); fountain.cols.push(colliders[colliders.length - 1]); // centre pillar and bowl: solid, too tall to climb
   // benches & flower beds
   const flowers = [0xff6b8b, 0xffd23f, 0xffffff, 0xb07cff, 0xff8f3f];
   for (const [x, z, ry] of [[12, 4.5, 0], [-12, 4.5, 0], [12, -4.5, Math.PI], [-12, -4.5, Math.PI], [4.5, 13, Math.PI / 2], [-4.5, -13, -Math.PI / 2]]) {
@@ -1369,6 +1372,128 @@ function updateFestival(dt) {
   }
   if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
 }
+// ---------- the yellow hell gate: fill the fountain and bring every bed into bloom ----------
+const hellGate = { state: 'idle', t: 0, open: false, saidFull: false, saidBloom: false, group: null, pit: null, cracks: null, portal: null, glow: null, embers: null };
+{
+  const G = new THREE.Group(); G.position.y = -16; G.visible = false; scene.add(G); hellGate.group = G;
+  const rock = mat(0x2b211c), rock2 = mat(0x3a2b22), lava = mat(0xffc21a, { emissive: 0xffa000 }), bone = mat(0xf3e6c4);
+  // platform with a glowing rune ring
+  cyl(6.6, 7.2, 0.9, rock2, 0, 0.45, 0, G, 10);
+  const rune = new THREE.Mesh(new THREE.TorusGeometry(5.9, 0.16, 6, 48), lava); rune.rotation.x = Math.PI / 2; rune.position.y = 0.92; G.add(rune);
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; const m = box(0.9, 0.06, 0.25, lava, Math.cos(a) * 5.2, 0.93, Math.sin(a) * 5.2, G, false); m.rotation.y = -a; }
+  // pillars with glowing cracks and horned caps
+  for (const sx of [-1, 1]) {
+    box(2, 8.2, 2, rock, sx * 4.8, 5, 0, G);
+    box(2.6, 1, 2.6, rock2, sx * 4.8, 1.4, 0, G); box(2.5, 0.8, 2.5, rock2, sx * 4.8, 9, 0, G);
+    for (const [y, h, x] of [[3.2, 1.6, -0.3], [5.3, 1.2, 0.35], [7, 1.4, -0.1]]) for (const fz of [1.02, -1.02]) box(0.16, h, 0.06, lava, sx * 4.8 + x, y, fz, G, false);
+    const horn = cyl(0.05, 0.6, 3.2, bone, sx * 6.2, 13.1, 0, G, 8); horn.rotation.z = sx * 0.55;
+  }
+  // arch with spikes and a keystone face
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.8, 1, 10, 28, Math.PI), rock); arch.position.y = 9; arch.castShadow = true; G.add(arch);
+  for (let k = 1; k < 9; k++) {
+    const a = k / 9 * Math.PI, sp = cyl(0.02, 0.38, 1.9, k % 2 ? bone : rock2, Math.cos(a) * 6.4, 9 + Math.sin(a) * 6.4, 0, G, 6);
+    sp.rotation.z = a - Math.PI / 2;
+  }
+  box(2, 2.2, 2.3, rock2, 0, 13.8, 0, G);
+  for (const fz of [1.17, -1.17]) { for (const ex of [-0.45, 0.45]) box(0.45, 0.32, 0.06, lava, ex, 14.2, fz, G, false); box(0.9, 0.18, 0.06, lava, 0, 13.3, fz, G, false); }
+  // the portal surface: a swirling yellow shader filling the arch
+  const sh = new THREE.Shape(); sh.moveTo(-3.85, 0.9); sh.lineTo(3.85, 0.9); sh.lineTo(3.85, 9); sh.absarc(0, 9, 3.85, 0, Math.PI, false); sh.lineTo(-3.85, 0.9);
+  const portal = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false,
+    uniforms: { uT: { value: 0 }, uA: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: `uniform float uT, uA; varying vec2 vP;
+      void main(){
+        vec2 p = (vP - vec2(0., 6.4)) / vec2(3.85, 5.6);
+        float r = length(p), a = atan(p.y, p.x);
+        float sw = sin(a * 5. + r * 14. - uT * 3.2) * 0.5 + 0.5;
+        float sw2 = sin(a * 3. - r * 9. + uT * 2.1) * 0.5 + 0.5;
+        vec3 deep = vec3(0.55, 0.28, 0.0), gold = vec3(1.0, 0.78, 0.08), hot = vec3(1.0, 0.98, 0.65);
+        vec3 col = mix(deep, gold, sw * 0.8 + sw2 * 0.3);
+        col = mix(col, hot, smoothstep(0.45, 0.0, r) * (0.7 + 0.3 * sin(uT * 4.)));
+        col += vec3(0.25, 0.15, 0.) * smoothstep(0.75, 1.05, r);
+        gl_FragColor = vec4(col, uA * (0.93 - 0.1 * sw2));
+      }`,
+  }));
+  portal.renderOrder = 2; G.add(portal); hellGate.portal = portal;
+  // soft glow behind it
+  const glowTex = canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,220,60,0.9)'); g.addColorStop(0.4, 'rgba(255,170,0,0.35)'); g.addColorStop(1, 'rgba(255,140,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 }));
+  glow.scale.set(22, 22, 1); glow.position.y = 7; G.add(glow); hellGate.glow = glow;
+  // embers drifting up
+  const EM = 70, embers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), EM);
+  embers.userData.parts = Array.from({ length: EM }, () => ({ x: rand(-6, 6), y: rand(0, 14), z: rand(-3, 3), v: rand(1.5, 4), s: rand(0.5, 1.4) }));
+  for (let i = 0; i < EM; i++) embers.setColorAt(i, new THREE.Color(pick([0xffd23f, 0xffa000, 0xfff08a])));
+  embers.frustumCulled = false; embers.visible = false; scene.add(embers); hellGate.embers = embers;
+  G.traverse(o => { o.userData.dyn = true; });
+  // the hole the fountain sinks into, and glowing cracks around it
+  const pit = new THREE.Mesh(new THREE.CircleGeometry(5.6, 40), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 10, 64, 64, 64); g.addColorStop(0, '#120800'); g.addColorStop(0.8, '#2a1400'); g.addColorStop(0.93, '#ffb000'); g.addColorStop(1, 'rgba(255,200,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }), transparent: true, depthWrite: false, opacity: 0 }));
+  pit.rotation.x = -Math.PI / 2; pit.position.y = 0.16; pit.renderOrder = 1; pit.visible = false; scene.add(pit); hellGate.pit = pit;
+  const crackTex = canvasTex(512, 512, (x) => {
+    x.strokeStyle = 'rgba(255,200,30,0.95)'; x.lineCap = 'round'; x.shadowColor = 'rgba(255,170,0,1)'; x.shadowBlur = 10;
+    for (let k = 0; k < 14; k++) {
+      let a = k / 14 * Math.PI * 2 + Math.random() * 0.3, r = 70, px = 256 + Math.cos(a) * r, py = 256 + Math.sin(a) * r;
+      x.lineWidth = rand(3, 6); x.beginPath(); x.moveTo(px, py);
+      while (r < 245) { r += rand(14, 30); a += rand(-0.25, 0.25); px = 256 + Math.cos(a) * r; py = 256 + Math.sin(a) * r; x.lineTo(px, py); x.lineWidth *= 0.92; }
+      x.stroke();
+    }
+  });
+  const cracks = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, opacity: 0, fog: false }));
+  cracks.rotation.x = -Math.PI / 2; cracks.position.y = 0.17; cracks.renderOrder = 1; cracks.visible = false; scene.add(cracks); hellGate.cracks = cracks;
+}
+const GATE_SAY = ['예 저게 뭐야!!! 줴줴이야', '엄... 분수대가 사라졌어!!! 줴줴이야', '요이 노란 문이 열렸어!!! 줴줴이야', '예 이거 지옥문이야? 줴줴이야', '엄... 이장님 불러와!!! 줴줴이야'];
+const SKY_TOP = new THREE.Color(0x4f9fe8), SKY_BOT = new THREE.Color(0xd6ecfb), FOG_C = new THREE.Color(FOG);
+const HELL_TOP = new THREE.Color(0x8a5a00), HELL_BOT = new THREE.Color(0xffd860);
+const gm = new THREE.Matrix4(), easeIO = x => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+function updateHellGate(dt) {
+  const H = hellGate;
+  if (H.state === 'idle') {
+    const full = fountain.stain >= 1, bloomed = flowerBeds.every(b => b.small && b.small.length === 0);
+    if (full && !H.saidFull) { H.saidFull = true; sayMe(bloomed ? '엄... 분수대가 꽉 찼어 줴줴이야' : '엄... 분수대 꽉 찼다 이제 꽃도 피워볼까 줴줴이야', 3); }
+    if (bloomed && !H.saidBloom) { H.saidBloom = true; sayMe(full ? '요이 꽃이 전부 폈어 줴줴이야' : '요이 꽃이 전부 폈다 이제 분수대도 채워볼까 줴줴이야', 3); }
+    if (full && bloomed) { H.state = 'wait'; H.t = 0; }
+    return;
+  }
+  H.t += dt;
+  if (H.state === 'wait') { if (H.t > 1.6) { H.state = 'sink'; H.t = 0; sayMe('예 땅이 흔들려!!! 줴줴이야', 3); for (const c of fountain.cols) c.h = 0; fountain.gone = true; H.pit.visible = H.cracks.visible = true; } return; }
+  if (H.state === 'sink') {
+    const k = Math.min(1, H.t / 4.5);
+    fountain.group.position.y = -easeIO(k) * 8; shake = Math.max(shake, 0.1);
+    H.pit.material.opacity = Math.min(1, k * 3); H.cracks.material.opacity = k * 0.8;
+    if ((H.t * 2.2 | 0) !== (H.prevBeat | 0)) { H.prevBeat = H.t * 2.2; beep(55, 35, 0.45, 'sawtooth', 0.06); }
+    if (k >= 1) { fountain.group.visible = false; H.state = 'rise'; H.t = 0; H.group.visible = true; H.embers.visible = true; boom(); }
+    return;
+  }
+  if (H.state === 'rise') {
+    const k = Math.min(1, H.t / 4.2);
+    H.group.position.y = -16 * (1 - easeIO(k)); shake = Math.max(shake, 0.18 * (1 - k) + 0.05);
+    H.portal.material.uniforms.uA.value = k; H.glow.material.opacity = k * 0.8;
+    if ((H.t * 2.5 | 0) !== (H.prevBeat | 0)) { H.prevBeat = H.t * 2.5; beep(70, 40, 0.4, 'sawtooth', 0.07); }
+    if (k >= 1) {
+      H.state = 'open'; H.open = true; H.pit.visible = false;
+      // solid pillars and a step-up platform; the open middle is walkable
+      for (const sx of [-1, 1]) addCol(sx * 4.8, 0, 2.6, 2.6, 30);
+      addCol(0, 0, 13, 13, 0.9);
+      grid.clear(); gridBuilt = false;
+      beep(140, 900, 1.2, 'sawtooth', 0.08); sayMe('요이 노란 지옥문이 열렸다!!! 줴줴이야', 3.5);
+      for (const n of npcs) { const p = n.c.root.position; if (Math.hypot(p.x, p.z) < 45 && !n.down && !n.fly) { n.el.lastChild.textContent = pick(GATE_SAY); n.talking = true; n.talkT = 4; n.el.style.display = ''; } }
+    }
+  }
+  // living gate: swirl, pulse, embers, and the sky turning gold
+  const u = H.portal.material.uniforms; u.uT.value = time;
+  H.glow.material.opacity = (H.open ? 0.75 : H.glow.material.opacity) + (H.open ? Math.sin(time * 3) * 0.12 : 0);
+  H.cracks.material.opacity = H.open ? 0.65 + Math.sin(time * 2.4) * 0.2 : H.cracks.material.opacity;
+  const E = H.embers, P = E.userData.parts, gy = H.group.position.y;
+  for (let i = 0; i < P.length; i++) {
+    const q = P[i]; q.y += q.v * dt; q.x += Math.sin(time * 1.3 + i) * dt * 0.6;
+    if (q.y > 16) { q.y = 0; q.x = rand(-6, 6); q.z = rand(-3, 3); }
+    const sc = q.s * (1 - q.y / 18);
+    gm.makeScale(sc, sc, sc).setPosition(q.x, q.y + gy, q.z); E.setMatrixAt(i, gm);
+  }
+  E.instanceMatrix.needsUpdate = true;
+  const sk = Math.min(1, (H.state === 'open' ? 1 : H.t / 4.2)) * 0.55, su = scene.userData.sky.material.uniforms;
+  su.top.value.copy(SKY_TOP).lerp(HELL_TOP, sk); su.bot.value.copy(SKY_BOT).lerp(HELL_BOT, sk); scene.fog.color.copy(FOG_C).lerp(HELL_BOT, sk * 0.8);
+}
 // ---------- audio ----------
 let ac = null;
 function beep(f0, f1, dur, type = 'square', vol = 0.08) {
@@ -1959,7 +2084,8 @@ function updatePee(dt) {
     }
     // into the fountain: the water slowly turns yellow
     const fr = Math.hypot(d.x, d.z);
-    if ((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) {
+    if (hellGate.open && Math.abs(d.z) < 0.9 && Math.abs(d.x) < 3.9 && d.y > 0.9 && d.y < 11.5) { if (Math.random() < 0.25) splashAt(d.x, d.y, d.z, 1, 0.6); drops.splice(i, 1); continue; } // swallowed by the gate
+    if (((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) && !fountain.gone) {
       fountain.stain = Math.min(1, fountain.stain + 0.0007);
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
       if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
@@ -2141,6 +2267,7 @@ function step(dt) {
   updateEnemyPee(dt);
   updateFlowers(dt);
   updateFestival(dt);
+  updateHellGate(dt);
   // peeing near a flower bed makes it bloom: just walk up to it while peeing
   if (pee.on) for (const bed of flowerBeds) {
     const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
@@ -2512,5 +2639,5 @@ $('start').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, fountain, flowerBeds, hellGate, bloom, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
