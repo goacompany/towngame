@@ -977,7 +977,8 @@ const NPCS = [
     lines: ['엄... 우리 치즈 간식 먹는 중 줴줴이야', '요이 고양이 사진 볼래? 백 장 있음 줴줴이야', '예 냥펀치 맞았는데 행복함 줴줴이야', '엄... 치즈가 노트북 위에서 잠 줴줴이야', '요이 고양이 털이 옷에 다 붙음 줴줴이야', '예 집에 가서 놀아줘야 함 줴줴이야'], path: [[30 - 7.6, 30 + 7.6], [30 - 7.6, 105]] },
   // the village chief, strolling around inside his own walled yard
   { name: '이장님', o: { bigButt: true, skin: '#e8b48a', shirt: '#6b4f3a', pants: '#3a3f4a', hair: '#cfcfcf', hairStyle: 'short', style: 'suit', tie: '#c0392b', glasses: true, mustache: true, sleeve: 'long', shoes: 0x222222, brow: '#9a9a9a' },
-    lines: ['예 우리 마을 축제 꼭 와 줴줴이야', '엄... 마을 방송 들었지? 축제 시작했어 줴줴이야', '요이 분수대 누가 노랗게 만들었어? 줴줴이야', '예 마을 일은 이장한테 말해 줴줴이야', '엄... 이장 일 하기 쉽지 않다 줴줴이야', '요이 우리 집 마당 구경하고 가 줴줴이야', '예 축제 떡볶이는 내가 쏜다 줴줴이야', '엄... 마을 회의는 매주 목요일이야 줴줴이야', '요이 아아 마을 주민 여러분~ 줴줴이야'],
+    peeFan: true,
+    lines: ['예 우리 마을 축제 꼭 와 줴줴이야', '엄... 마을 방송 들었지? 축제 시작했어 줴줴이야', '요이 분수대 노랗게 된 거 너무 예쁘다 줴줴이야', '엄... 이장은 오줌을 제일 좋아해 줴줴이야', '예 오줌 싸러 왔어? 언제든 환영이야 줴줴이야', '요이 우리 마을 자랑은 노란 분수대야 줴줴이야', '예 마을 일은 이장한테 말해 줴줴이야', '엄... 이장 일 하기 쉽지 않다 줴줴이야', '요이 우리 집 마당 구경하고 가 줴줴이야', '예 축제 떡볶이는 내가 쏜다 줴줴이야', '엄... 마을 회의는 매주 목요일이야 줴줴이야', '요이 아아 마을 주민 여러분~ 줴줴이야'],
     path: [[-60, 48], [-68, 51], [-69, 57.5], [-63, 58], [-55, 57.5], [-51.5, 49]], yard: true },
   // festival crowd: they dance in front of the stage and wander between the stalls
   { name: '축제 언니', dance: true, o: { skin: '#f6cfa8', shirt: '#ff4f6d', pants: '#ffffff', hair: '#3b2616', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
@@ -1573,6 +1574,11 @@ const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
 const HIT = ['아야!!! 차에 치였어!!! 줴줴이야', '요이 나 날아간다아아!!! 줴줴이야', '엄... 운전 똑바로 해!!! 줴줴이야', '예 사람을 왜 쳐!!! 줴줴이야', '아이고 내 허리!!! 줴줴이야', '요이 번호판 외웠어!!! 줴줴이야'];
 const DOWN = ['엄... 나 잠깐 누워있을게 줴줴이야', '요이 바닥 생각보다 차갑네 줴줴이야', '예 오늘은 여기까지인가 봐 줴줴이야', '요이 하늘 예쁘다(누움) 줴줴이야', '엄... 일어날 힘이 없어 줴줴이야', '예 이거 꿈이지? 줴줴이야'];
 const FREAK = ['으악!!! 뭐야 이거!!! 줴줴이야', '요이 따뜻해!!! 왜 따뜻해!!! 줴줴이야', '엄... 이거 새 옷인데!!! 줴줴이야', '예 살려줘어어!!! 줴줴이야', '요이 저리 가!!! 진심이야!!! 줴줴이야', '엄마아아!!! 줴줴이야', '엄... 냄새!!! 냄새!!! 줴줴이야', '예 왜 나한테 그래!!! 줴줴이야'];
+// the village chief loves pee: he comes running to watch, and getting hit just makes his day
+const FAN_SEE = ['요이 오줌이다!!! 나도 보러 갈래 줴줴이야', '엄... 이 소리는 오줌 소리 줴줴이야', '예 이장 출동! 오줌 구경 간다 줴줴이야', '요이 거기 기다려 나 금방 가 줴줴이야', '엄... 오줌 냄새 맡고 왔어 줴줴이야', '예 오줌 싸는 거 보면 기분 좋아져 줴줴이야'];
+const FAN_WATCH = ['엄... 오줌 줄기 예술이다 줴줴이야', '요이 저 포물선 봐 감동이야 줴줴이야', '예 우리 마을 최고의 구경거리 줴줴이야', '엄... 나한테도 좀 쏴주면 안 돼? 줴줴이야', '요이 박수! 박수! 줴줴이야', '예 이장이 인정한다 줴줴이야'];
+const FAN_JOY = ['요이 시원하다!!! 더 줘 줴줴이야', '엄... 이 따끈함 최고야 줴줴이야', '예 오늘 이장 소원 이뤘다 줴줴이야', '요이 나한테 쏴! 나한테! 줴줴이야', '엄... 행복해서 눈물 나 줴줴이야', '예 마을 이장 오줌 샤워 중 줴줴이야', '요이 이게 바로 이장의 행복이지 줴줴이야'];
+const FAN_BYE = ['엄... 벌써 끝났어? 아쉽다 줴줴이야', '요이 다음에 또 싸러 와 줴줴이야', '예 오늘 오줌 최고였어 줴줴이야'];
 const REACT = ['엄... 거기서 그러면 안 되지 줴줴이야', '요이 냄새 여기까지 옴 줴줴이야', '예 화장실 저쪽에 있어 줴줴이야', '엄... 바닥 누가 닦아 줴줴이야', '요이 나 쪽으로 오지 마라 진짜 줴줴이야', '예 동네 사람들 다 보고 있어 줴줴이야'];
 const FOUNT_LINES = ['엄... 분수 물이 왜 노래? 줴줴이야', '요이 분수에 누가 뭘 탔어? 줴줴이야', '예 저 분수 이제 못 쓰겠다 줴줴이야', '엄... 동전 던지려다 말았어 줴줴이야', '요이 분수에서 냄새 나 줴줴이야'];
 // small talk anyone in town might say
@@ -1885,6 +1891,54 @@ function fleeStep(n, p, sp, dt, zig) {
   return { rx, rz, rl };
 }
 // step toward a direction but slide along walls instead of going through them
+function updateFan(n, p, dPlayer, dt) {
+  const c = n.c;
+  n.joyLineT = (n.joyLineT || 0) - dt;
+  if (n.joy > 0) {
+    // getting hosed: arms up, jumping for joy, facing the stream
+    n.joy -= dt; n.fanT = (n.fanT || 0) + dt;
+    const t = n.fanT;
+    n.face = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
+    let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+    c.root.rotation.y += df * Math.min(1, dt * 8);
+    c.body.position.set(0, Math.abs(Math.sin(t * 9)) * 0.9, 0); c.body.rotation.set(-0.15, 0, Math.sin(t * 6) * 0.12);
+    c.arms[0].rotation.set(Math.sin(t * 12) * 0.3, 0, -2.7 + Math.sin(t * 12) * 0.3); c.arms[1].rotation.set(-Math.sin(t * 12) * 0.3, 0, 2.7 + Math.cos(t * 12) * 0.3);
+    c.legs[0].rotation.x = Math.sin(t * 9) * 0.5; c.legs[1].rotation.x = -Math.sin(t * 9) * 0.5;
+    c.head.rotation.set(-0.35, 0, Math.sin(t * 7) * 0.2); c.head.material[4] = c.faceOpen;
+    if (c.butt) { const j = Math.sin(t * 18) * 0.06; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.3); }
+    p.y = groundAt(p.x, p.z);
+    n.speed = 0; n.talking = true; n.talkT = 2.5; n.el.style.display = '';
+    if (n.joy <= 0) { c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); for (const l of c.legs) l.rotation.set(0, 0, 0); }
+    return true;
+  }
+  if (pee.on && dPlayer < 45) {
+    // hears the stream and comes running to watch
+    if (!n.fanOn) { n.fanOn = true; n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(FAN_SEE, n.el.lastChild.textContent); beep(520, 1040, 0.12, 'triangle', 0.05); n.fanPathT = 0; }
+    n.fanPathT -= dt;
+    let spd = 0;
+    if (dPlayer > 4.5) {
+      spd = 9.5; if (dPlayer > 8) n.fanNear = false;
+      if (n.fanPathT <= 0) { n.fanPathT = 0.8; n.route = findPath(p.x, p.z, player.pos.x, player.pos.z, n.indoors); n.ri = 0; }
+      const st = followPath(n, p, spd, dt);
+      if (st && st[2]) { const [ax, az] = avoidDir(n, p, st[0], st[1]); stepNPC(n, p, ax, az, st[2]); n.face = Math.atan2(ax, az); }
+      else { const dx = player.pos.x - p.x, dz = player.pos.z - p.z, s = Math.min(dPlayer - 4.5, spd * dt); stepNPC(n, p, dx / dPlayer, dz / dPlayer, s); n.face = Math.atan2(dx, dz); }
+    } else {
+      n.face = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
+      if (n.joyLineT <= 0) { n.joyLineT = n.fanNear ? 3.5 : 1.2; n.fanNear = true; n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(FAN_WATCH, n.el.lastChild.textContent); }
+    }
+    n.talking = true; n.talkT = Math.max(n.talkT, 1);
+    n.speed += (spd - n.speed) * Math.min(1, dt * 8);
+    let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+    c.root.rotation.y += df * Math.min(1, dt * 10);
+    p.y = groundAt(p.x, p.z);
+    animChar(c, dt, n.speed, false);
+    if (spd === 0) { const t = time * 6; c.arms[0].rotation.set(0, 0, -0.5 + Math.sin(t) * 0.4); c.arms[1].rotation.set(0, 0, 0.5 - Math.sin(t) * 0.4); } // clapping-ish
+    n.home = true; n.homeT = 0; // afterwards: walk back home around the walls
+    return true;
+  }
+  if (n.fanOn) { n.fanOn = false; n.route = null; n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(FAN_BYE, n.el.lastChild.textContent); }
+  return false;
+}
 function stepNPC(n, p, dx, dz, s) {
   const ox = p.x, oz = p.z;
   p.x += dx * s; p.z += dz * s;
@@ -2087,6 +2141,14 @@ function updatePee(dt) {
       hit.push = hit.push || { x: 0, z: 0 };
       hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
+      if (hit.d.peeFan) {
+        const fresh = !(hit.joy > 0);
+        hit.joy = 1.4; hit.joyN = (hit.joyN || 0) + 1;
+        if (fresh || !(hit.joyLineT > 0)) { hit.joyLineT = 2.2; hit.talking = true; hit.talkT = 3; hit.el.lastChild.textContent = pickFrom(FAN_JOY, hit.el.lastChild.textContent); beep(600, 1200, 0.15, 'sine', 0.05); }
+        hit.push.x *= 0.85; hit.push.z *= 0.85; // he plants his feet and soaks it up
+        if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
+        drops.splice(i, 1); continue;
+      }
       if (hit.avenge && !hit.avenge.over) {
         // fighting back: every drop that lands knocks their pee gauge down
         const A = hit.avenge; A.ammo -= GAUGE_PER_DROP; A.flinch = 0.15;
@@ -2356,6 +2418,7 @@ function step(dt) {
       continue;
     }
     if (n.avenge && !n.avenge.over) { updateAvenger(n, dt); continue; }
+    if (n.d.peeFan && updateFan(n, p, dPlayer, dt)) continue;
     if (n.flee > 0) {
       n.flee -= dt;
       const { rx, rz } = fleeStep(n, p, 14, dt, 0);
