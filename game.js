@@ -1718,13 +1718,17 @@ function updatePee(dt) {
     }
     if (boomed) { drops.splice(i, 1); continue; }
     // into a flower bed: flowers pop up where it lands
-    if (d.y < 3.6) {
-      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4.6 && Math.abs(d.z - b.z) < 4.6);
+    if (d.y < 6) {
+      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 7 && Math.abs(d.z - b.z) < 7);
       if (bed) {
-        // any stream over a bed waters it: a steady bloom rate while it's hit, plus random extras
-        const now = performance.now();
-        if (now - (bed.lastBloom || 0) > (d.y < 1 ? 70 : 140) || Math.random() < (d.y < 1 ? 0.12 : 0.004)) { bed.lastBloom = now; bloom(bed, d.x, d.z); }
-        if (d.y < 0.8) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
+        // generous zone: anywhere near or above a bed waters it, and flowers spread over the whole bed
+        const now = performance.now(), low = d.y < 1.5;
+        if (now - (bed.lastBloom || 0) > (low ? 35 : 60)) {
+          bed.lastBloom = now;
+          bloom(bed, d.x + rand(-1.5, 1.5), d.z + rand(-1.5, 1.5));
+          bloom(bed, bed.x + rand(-3.6, 3.6), bed.z + rand(-3.6, 3.6));
+        }
+        if (d.y < 0.8 && Math.abs(d.x - bed.x) < 4 && Math.abs(d.z - bed.z) < 4) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
       }
     }
     // into the fountain: the water slowly turns yellow
