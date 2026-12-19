@@ -262,8 +262,8 @@ function makeHouse(cx, cz, rotY, opt = {}) {
     }
     box(0.9, 0.9, 0.9, 0xb5651d, s1 * (ix - 0.6), 0.45, iz - 0.6, g);
     const pl = new THREE.Mesh(leafG, mat(0x4aa23f, { flatShading: true })); pl.scale.setScalar(0.9); pl.position.set(s1 * (ix - 0.6), 1.6, iz - 0.6); g.add(pl);
-    box(0.1, 1.6, 2.2, 0xffffff, s1 * (ix - 0.05), hgt * 0.55, 0.5, g, false);
-    box(0.12, 1.3, 1.9, pick(SOFAS), s1 * (ix - 0.06), hgt * 0.55, 0.5, g, false);
+    box(0.1, 1.6, 2.2, 0xffffff, s1 * (ix - 0.1), hgt * 0.55, 0.5, g, false);
+    box(0.1, 1.3, 1.9, pick(SOFAS), s1 * (ix - 0.14), hgt * 0.55, 0.5, g, false);
     box(1.6, 0.25, 1.6, mat(0xfff6c8, { emissive: 0xfff0a0 }), 0, hgt - 0.4, 0, g, false);
   }
 
@@ -277,7 +277,7 @@ function makeHouse(cx, cz, rotY, opt = {}) {
 function addWindow(g, x, y, z, wide, back) {
   const s = back ? -1 : 1, ww = wide ? 3.2 : 2.2;
   box(ww + 0.5, 2.9, 0.3, windowFrame, x, y, z + s * 0.12, g, false);
-  const gl = box(ww, 2.4, 0.1, glass, x, y, z + s * 0.3, g, false); gl.castShadow = false;
+  const gl = box(ww, 2.36, 0.1, glass, x, y, z + s * 0.3, g, false); gl.castShadow = false;
   box(0.18, 2.4, 0.12, windowFrame, x, y, z + s * 0.36, g, false);
   box(ww + 0.9, 0.3, 0.7, windowFrame, x, y - 1.55, z + s * 0.35, g, false);
 }
@@ -664,7 +664,7 @@ function palm(x, z, s = 1, parent = scene) {
       const seg = new THREE.Mesh(new THREE.ConeGeometry(3, 1.2, 8, 1, true, q * Math.PI / 4, Math.PI / 4), mat(q % 2 ? c1 : c2, { side: THREE.DoubleSide }));
       seg.position.y = 4.6; seg.castShadow = true; g.add(seg);
     }
-    box(2, 0.06, 3.6, pick([0xff8fb1, 0x7fc8ff, 0xffe066, 0xb07cff]), 1.8, 0.04, 0, g, false);
+    box(2, 0.06, 3.6, pick([0xff8fb1, 0x7fc8ff, 0xffe066, 0xb07cff]), 1.8, 0.04 + k * 0.007, 0, g, false); // each towel a hair higher: overlapping ones don't flicker
     g.position.set(x, 0, z); g.rotation.y = rand(0, 6.3); scene.add(g);
     addCol(x, z, 0.5, 0.5);
   }
@@ -1019,7 +1019,7 @@ function makeCar(color) {
   box(3.6, 1.4, 7, color, 0, 1.2, 0, k);
   box(3.2, 1.4, 3.6, color, 0, 2.6, -0.5, k);
   box(3.25, 1.0, 3.3, 0x2a4766, 0, 2.6, -0.5, k, false);
-  box(3.0, 1.0, 0.2, 0x9fd3f2, 0, 2.6, 1.33, k, false);
+  box(3.0, 0.96, 0.2, 0x9fd3f2, 0, 2.6, 1.33, k, false);
   for (const s of [-1, 1]) {
     box(0.7, 0.4, 0.1, 0xfff6c8, s * 1.2, 1.4, 3.52, k, false);
     box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, k, false);
@@ -2496,7 +2496,10 @@ function step(dt) {
   for (const c of cars) {
     if (c.dead > 0) {
       c.dead -= dt;
-      if (c.dead <= 0) { c.g.visible = true; c.v = 0; c.s += c.p.total / 2; const sp = samplePath(c.p, c.s); c.g.position.set(sp.x, 0, sp.z); c.g.rotation.y = Math.atan2(sp.dx, sp.dz); c.g.scale.setScalar(0.01); }
+      if (c.dead <= 0) { c.s += c.p.total / 2; const sp = samplePath(c.p, c.s);
+        // don't respawn inside another car (they'd flicker through each other): try again a moment later
+        if (cars.some(o => o !== c && !(o.dead > 0) && Math.hypot(o.g.position.x - sp.x, o.g.position.z - sp.z) < 12)) { c.dead = 0.5; continue; }
+        c.g.visible = true; c.v = 0; c.g.position.set(sp.x, 0, sp.z); c.g.rotation.y = Math.atan2(sp.dx, sp.dz); c.g.scale.setScalar(0.01); }
       continue;
     }
     if (c.g.scale.x < 1) c.g.scale.setScalar(Math.min(1, c.g.scale.x + dt * 3));
@@ -2602,12 +2605,39 @@ function step(dt) {
     el.style.visibility = '';
     el.style.transform = `translate(${clamp((tmpV.x * 0.5 + 0.5) * W, 160, W - 160)}px,${clamp((-tmpV.y * 0.5 + 0.5) * H, 120, H - 40)}px) translate(-50%,-100%)`;
   };
-  for (const n of npcs) if (n.talking) { const p = n.c.root.position; place(n.el, p.x, 6.4, p.z); }
+  // villagers' bubbles: nearest first; a bubble that would cover one already shown is lifted above it,
+  // or left out if there's no room, so the text never piles up on top of each other
+  const cand = [];
+  for (const n of npcs) {
+    if (!n.talking) continue;
+    const p = n.c.root.position;
+    tmpV.set(p.x, 6.4, p.z).project(camera);
+    if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.3) { n.el.style.visibility = 'hidden'; continue; }
+    cand.push({ el: n.el, x: clamp((tmpV.x * 0.5 + 0.5) * W, 110, W - 110), y: clamp((-tmpV.y * 0.5 + 0.5) * H, 90, H - 40), d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
+  }
+  cand.sort((a, b) => a.d - b.d);
+  const taken = [];
   meBubbleT -= dt;
   meBubble.style.display = meBubbleT > 0 ? '' : 'none';
   if (meBubbleT > 0) {
-    if (fpNow) { meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 128}px) translate(-50%,-100%)`; }
-    else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
+    if (fpNow) {
+      meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 128}px) translate(-50%,-100%)`;
+      const w = meBubble.offsetWidth, h = meBubble.offsetHeight; taken.push([W / 2 - w / 2, H - 128 - h, W / 2 + w / 2, H - 128]);
+    } else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
+  }
+  for (const c of cand) { c.w = c.el.offsetWidth || 200; c.h = c.el.offsetHeight || 40; }
+  let shown = 0;
+  for (const c of cand) {
+    let y = c.y, ok = false;
+    for (let tries = 0; tries < 4 && !ok; tries++) {
+      const r = [c.x - c.w / 2, y - c.h, c.x + c.w / 2, y];
+      const hit = taken.find(t => r[0] < t[2] - 4 && r[2] > t[0] + 4 && r[1] < t[3] - 2 && r[3] > t[1] + 2);
+      if (!hit) { ok = r[1] > 4; if (ok) taken.push(r); } else y = hit[1] - 2;
+    }
+    if (!ok || shown >= 6) { c.el.style.visibility = 'hidden'; continue; }
+    shown++;
+    c.el.style.visibility = '';
+    c.el.style.transform = `translate(${c.x}px,${y}px) translate(-50%,-100%)`;
   }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
 }
@@ -2641,10 +2671,16 @@ function adaptQuality(now) {
   if (nd > dprCap()) nd = dprCap();
   if (Math.abs(nd - dpr) > 0.01) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); qCool = 1000; }
 }
+// on the main menu nothing plays in the background: the town is drawn a couple of times, then frozen
+let menuFrames = 0;
+addEventListener('resize', () => { menuFrames = 0; });
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!started) yaw += dt * 0.12;
-  if (!paused) step(dt);
+  if (!started) {
+    if (menuFrames >= 2) { requestAnimationFrame(frame); return; }
+    menuFrames++;
+    step(menuFrames === 1 ? 0.016 : 0);
+  } else if (!paused) step(dt);
   cullFar();
   renderer.render(scene, camera);
   adaptQuality(now);
@@ -2681,14 +2717,17 @@ $('exit').addEventListener('click', () => openAsk(true));
 $('setExit').addEventListener('click', () => { openSet(false); openAsk(true); });
 $('askNo').addEventListener('click', () => openAsk(false));
 $('askYes').addEventListener('click', () => {
+  // leaving resets everything: back to a fresh town on the main menu
   openAsk(false); openSet(false);
   if (input.pee) togglePee();
-  stopMove();
-  started = false; paused = false;
-  document.body.classList.remove('playing');
-  $('start').style.display = '';
-  $('go').textContent = '이어하기';
-  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  try { ac?.close(); } catch (_) {}
+  const reload = () => location.reload();
+  if (document.fullscreenElement) document.exitFullscreen().then(reload, reload); else reload();
+});
+// switching away from the game (another app, another tab) pauses the sound with it
+document.addEventListener('visibilitychange', () => {
+  if (!ac) return;
+  if (document.hidden) ac.suspend?.().catch(() => {}); else if (started) ac.resume?.().catch(() => {});
 });
 addEventListener('keydown', e => { if (e.code === 'Escape') { if (askPanel.classList.contains('on')) openAsk(false); else openSet(!setPanel.classList.contains('on')); } });
 applyGfx(); syncSet(); if (opts.view === '3') setView(false);
