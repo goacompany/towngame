@@ -623,7 +623,7 @@ const flowerBeds = [];
 
 // ---------- the water park (골든 워터파크) ----------
 // a big wave pool, a kiddie pool, a slide tower with a yellow wave slide and a blue spiral slide
-const waterPark = { stain: 0, shown: -1, waters: [], rideA: null, rideB: null, stairs: { x: 138.5, z: 47.5 } };
+const waterPark = { stain: 0, shown: -1, waters: [], rideA: null, rideB: null, stairs: { x: 138.5, z: 47.5 }, walk: [], starts: [] };
 function halfPipe(path, r, segs, inner, rim) {
   // a U-shaped chute following the rider's path (the path is the bottom of the chute)
   const up = new THREE.Vector3(0, 1, 0), pos = [], col = [], idx = [], RAD = 12, cA = new THREE.Color(inner), cB = new THREE.Color(rim);
@@ -749,13 +749,26 @@ function halfPipe(path, r, segs, inner, rim) {
     const st = box(0.25, 0.7, sl, towerM, SX + s2, PY / 2, (SZ0 + SZ1) / 2); st.rotation.x = ang;
     const rail = box(0.12, 0.12, sl, postM, SX + s2, PY / 2 + 1.3, (SZ0 + SZ1) / 2, scene, false); rail.rotation.x = ang;
   }
-  box(4, 0.6, 3.4, towerM, SX - 0.5, PY - 0.3, 27.3); box(4.2, 0.6, 3, towerM, 135.5, PY - 0.3, 25.5);
+  box(7.1, 0.6, 5.5, towerM, 136.95, PY - 0.3, 26.25); // one wide landing from the stairs to the platform
   for (const pz of [SZ0 + 4, SZ0 + 10]) { const y = PY * (1 - (pz - SZ0) / (SZ1 - SZ0)); for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, y, postM, SX + s2, y / 2, pz, scene, 6); }
   for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, PY, postM, SX + s2, PY / 2, 26.5, scene, 6);
-  addCol(SX, (SZ0 + SZ1) / 2 - 1, 3.4, SZ1 - SZ0, 14);
+  // walkable: the stairs (a ramp under the steps), the two landings and the platform; side rails keep you on them
+  waterPark.walk.push({ x0: SX - 1.5, x1: SX + 1.5, z0: SZ0, z1: SZ1, h: (x, z) => Math.min(PY, (SZ1 - z) / (SZ1 - SZ0) * PY + 0.5) });
+  for (const [x0, x1, z0, z1] of [[TX0, TX1, TZ0, TZ1], [133.4, 140.5, 23.5, SZ0 + 0.01]]) waterPark.walk.push({ x0, x1, z0, z1, h: () => PY });
+  const railCol = (cx, cz, w, d, y0, h) => { addCol(cx, cz, w, d, h); colliders[colliders.length - 1].y0 = y0; };
+  for (const s2 of [-2, 2]) railCol(SX + s2, (SZ0 + SZ1) / 2 + 0.5, 0.2, SZ1 - SZ0 + 1, 0, PY + 1.3);
+  railCol(SX, SZ0 - 0.1, 3.2, 0.2, 0, PY - 2.5);                   // no sneaking in under the stairs
+  railCol((TX0 + TX1) / 2, TZ1 - 0.1, TX1 - TX0, 0.2, PY - 0.5, PY + 1.2);
+  for (const x of [TX0 + 0.1, TX1 - 0.1]) railCol(x, TZ0 + 1.5, 0.2, 3, PY - 0.5, PY + 1.2);
+  // more railings around the landings and the platform edges (gaps left at the two slide mouths)
+  for (const [x0, z0, x1, z1] of [[140.4, 23.5, 140.4, 29], [133.4, 23.5, 140.5, 23.5], [134, 28.9, 136.9, 28.9],
+    [TX0, TZ0, 128.4, TZ0], [131.6, TZ0, TX1, TZ0], [TX1, 23, TX1, 23.5]]) {
+    const w = Math.max(0.2, x1 - x0), d = Math.max(0.2, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    box(w, 1.1, d, postM, cx, PY + 0.55, cz, scene, false); railCol(cx, cz, w, d, PY - 0.5, PY + 1.2);
+  }
   // "ride here" mat at the bottom of the stairs
   box(3.2, 0.04, 2.6, 0xffd23f, SX, 0.08, SZ1 + 1.8, scene, false);
-  signBoard('슬라이드 타는 곳 ↑', 4.6, 1, SX + 1.9, 2.2, SZ1 + 1.6, Math.PI / 2, '#ffffff', '#e0453a', { border: '#e0453a', size: 0.55 });
+  signBoard('계단 올라가서 슬라이드 ↑', 4.6, 1, SX + 1.9, 2.2, SZ1 + 1.6, Math.PI / 2, '#ffffff', '#e0453a', { border: '#e0453a', size: 0.55 });
   cyl(0.1, 0.1, 2.2, postM, SX + 1.95, 1.1, SZ1 + 1.6, scene, 6);
 
   // the slides. Each is the path the rider's bottom follows.
@@ -781,8 +794,8 @@ function halfPipe(path, r, segs, inner, rim) {
   cyl(0.5, 0.6, PY - 1, postM, 117, (PY - 1) / 2, 24, scene, 10); addCol(117, 24, 1.2, 1.2, 14);
   // the way up: from the mat to the top of the stairs, then across the platform to the chosen slide
   const climb = end => new THREE.CatmullRomCurve3([V(SX, 0.06, SZ1 + 2), V(SX, 0.3, SZ1 - 0.3), V(SX, PY, SZ0 + 0.6), V(SX - 1.2, PY, 27), V(133, PY, 25.5), end], false, 'centripetal');
-  waterPark.rideA = { name: '노란 파도 슬라이드', climb: climb(V(130, PY, 22.2)), slide: yellow };
-  waterPark.rideB = { name: '파란 회오리 슬라이드', climb: climb(V(127.6, PY, 25)), slide: blue };
+  waterPark.rideA = { name: '노란 파도 슬라이드', climb: climb(V(130, PY, 22.2)), slide: yellow, at: V(130, PY, 21.6) };
+  waterPark.rideB = { name: '파란 회오리 슬라이드', climb: climb(V(127.6, PY, 25)), slide: blue, at: V(127.2, PY, 25) };
   for (const r of [waterPark.rideA, waterPark.rideB]) { r.climbL = r.climb.getLength(); r.slideL = r.slide.getLength(); }
 
   // sun loungers and umbrellas on the south deck, a snack bar, lifeguard chair, palms
@@ -1938,6 +1951,7 @@ const PR = 1.1;
 function resolve(p) {
   for (const c of colliders) {
     if (p.y >= c.h - 0.05) continue; // standing on top of it
+    if (c.y0 && p.y + 1.8 < c.y0) continue; // walking underneath it
     if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
       const dl = p.x - (c.x0 - PR), dr = c.x1 + PR - p.x, dn = p.z - (c.z0 - PR), df = c.z1 + PR - p.z;
       const m = Math.min(dl, dr, dn, df);
@@ -1966,7 +1980,7 @@ const cellOf = (x, z) => { const i = Math.floor(x + NOFF), j = Math.floor(z + NO
         if (x > c.x0 - pad && x < c.x1 + pad && z > c.z0 - pad && z < c.z1 + pad) arr[j * NW + i] = 1;
       }
   };
-  for (const c of colliders) mark(solid, c, NR);
+  for (const c of colliders) if (!(c.y0 > 2)) mark(solid, c, NR);
   for (const f of footprints) mark(inHouseCell, f, NR);
   for (let j = 0; j < NW; j++) for (let i = 0; i < NW; i++) {
     const x = i - NOFF + 0.5, z = j - NOFF + 0.5;
@@ -2213,9 +2227,9 @@ function poolGossip() {
   if (!near.length) return;
   const n = pick(near); n.talking = true; n.talkT = 3.5; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(POOL_GOSSIP, n.el.lastChild.textContent);
 }
-function startRide() {
-  const r = ride.next++ % 2 ? waterPark.rideB : waterPark.rideA;
-  Object.assign(ride, { on: true, r, phase: 0, s: 0, v: 6 });
+function startRide(r) {
+  Object.assign(ride, { on: true, r, phase: 1, s: 0, v: 6 });
+  beep(500, 900, 0.2, 'sine', 0.06);
   if (input.pee) togglePee();
   player.vy = 0; player.kx = player.kz = 0;
   sayMe(`요이 ${r.name} 간다!!! 줴줴이야`, 2.5);
@@ -2232,7 +2246,7 @@ function rideStep(st, dt) {
   const u = Math.min(1, st.s / r.slideL);
   r.slide.getPointAt(u, rideP); r.slide.getTangentAt(u, rideT);
   st.v = clamp(st.v + (Math.max(0, -rideT.y) * 40 - 3) * dt, 8, 30);
-  st.s += st.v * dt;
+  st.s += st.v * 1.5 * dt; // 1.5x faster down the chute
   return st.s >= r.slideL;
 }
 function updateRide(dt) {
@@ -2247,7 +2261,7 @@ function updateRide(dt) {
   if (done) {
     ride.on = false; ride.cool = 2; ride.landed = true;
     player.vy = 4; player.ground = false; player.pos.y += 0.5;
-    player.kx = rideT.x * ride.v * 0.45; player.kz = rideT.z * ride.v * 0.45;
+    player.kx = rideT.x * ride.v * 0.6; player.kz = rideT.z * ride.v * 0.6;
     setTimeout(() => sayMe(pickFrom(SLIDE_LINES, ''), 2.5), 400);
   }
 }
@@ -2318,6 +2332,10 @@ function playerGround(x, z, y) {
   for (const c of colliders) {
     if (c.h > CLIMB_H || c.h <= g || y < c.h - 0.4) continue;
     if (x > c.x0 - 0.45 && x < c.x1 + 0.45 && z > c.z0 - 0.45 && z < c.z1 + 0.45) g = c.h;
+  }
+  for (const w of waterPark.walk) {
+    if (x < w.x0 - 0.3 || x > w.x1 + 0.3 || z < w.z0 - 0.3 || z > w.z1 + 0.3) continue;
+    const h = w.h(x, z); if (h > g && y >= h - 0.8) g = h;
   }
   return g;
 }
@@ -2625,7 +2643,9 @@ function step(dt) {
   const target = mag * (run ? 18.5 : 11) * (wading ? 0.5 : 1);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
   ride.cool -= dt;
-  if (!ride.on && ride.cool <= 0 && player.ground && Math.hypot(player.pos.x - waterPark.stairs.x, player.pos.z - waterPark.stairs.z) < 1.9) startRide();
+  if (!ride.on && ride.cool <= 0 && player.ground && player.pos.y > 11) {
+    for (const r of [waterPark.rideA, waterPark.rideB]) if (Math.hypot(player.pos.x - r.at.x, player.pos.z - r.at.z) < 1.5) { startRide(r); break; }
+  }
   if (ride.on) { updateRide(dt); input.jump = false; mag = 0; }
   if (mag > 0.05) {
     const want = Math.atan2(mx, mz);
