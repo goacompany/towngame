@@ -86,41 +86,59 @@ function roundRect(h, r) {
   s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return s;
 }
 // a flat-topped slab whose sides slope outwards and down (the bevel makes the slope)
-function slab(h, r, depth, slopeH, slopeW) {
-  const g = new THREE.ExtrudeGeometry(roundRect(h, r), { depth, bevelEnabled: true, bevelThickness: slopeH, bevelSize: slopeW, bevelSegments: 2, curveSegments: 6 });
+function slab(h, r, depth, slopeH, slopeW, holeMargin = -1) {
+  const shape = roundRect(h, r);
+  // pool holes (in shape space y is -z, so flip)
+  if (holeMargin >= 0) for (const q of POOLS) {
+    const m = holeMargin, hp = new THREE.Path();
+    hp.moveTo(q.x0 - m, -(q.z0 - m)); hp.lineTo(q.x0 - m, -(q.z1 + m)); hp.lineTo(q.x1 + m, -(q.z1 + m)); hp.lineTo(q.x1 + m, -(q.z0 - m)); hp.closePath();
+    shape.holes.push(hp);
+  }
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: slopeH, bevelSize: slopeW, bevelSegments: 2, curveSegments: 6 });
   g.rotateX(-Math.PI / 2); g.translate(0, slopeH, 0); return g;
 }
 // distance outside the island's sandy edge (negative inside)
 const shoreDist = (x, z, h = BEACH, r = 44) => { const qx = Math.abs(x) - h + r, qz = Math.abs(z) - h + r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; };
 
 // ---------- town layout ----------
-const ROADS = [-90, -30, 30, 90];  // road centers on both axes
+const ROADS = [-150, -90, -30, 30, 90, 150];  // road centers on both axes
 const RW = 12;            // road width
-const EXT = 120;          // town half size
-const BOUND = 116;        // villagers stay in town
-const PBOUND = 147;       // the player can walk out onto the beach
-const ISL = 134, BEACH = 150; // grass and sand half sizes
+const EXT = 180;          // town half size
+const BOUND = 176;        // villagers stay in town
+const PBOUND = 207;       // the player can walk out onto the beach
+const ISL = 194, BEACH = 210; // grass and sand half sizes
 // two town blocks kept free of ordinary houses: the village chief's place and the festival square
 const CHIEF = { x: -60, z: 60 }, FEST = { x: 60, z: -60 };
 const inBlock = (b, x, z, m = 24) => Math.abs(x - b.x) < m && Math.abs(z - b.z) < m;
-const special = (x, z, m) => inBlock(CHIEF, x, z, m) || inBlock(FEST, x, z, m);
+// the water park fills three blocks on the east side (the two cross streets stop at its fence)
+const WP = { x0: 99.2, x1: 140.8, z0: -80.8, z1: 80.8, cut: [96, 144], gate: 30 };
+const inWP = (x, z, pad = 0) => x > WP.x0 - pad && x < WP.x1 + pad && z > WP.z0 - pad && z < WP.z1 + pad;
+const special = (x, z, m = 24) => inBlock(CHIEF, x, z, m) || inBlock(FEST, x, z, m) || inWP(x, z, m - 20);
+// pools: sunk into the ground (the island has holes cut for them)
+const POOLS = [
+  { x0: 104, x1: 136, z0: -42, z1: 4, floor: -3.2, water: -0.35, kind: 'main' },
+  { x0: 104, x1: 124, z0: 44, z1: 62, floor: -1.3, water: -0.3, kind: 'kids' },
+];
+const poolAt = (x, z) => POOLS.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || null;
+// roads that stop at the park: the cross streets z = ±30 between x 96 and 144
+const roadCut = (axis, r) => axis === 'z' && Math.abs(r) === 30 ? [WP.cut] : [];
 
 // ground
 {
   // grass plateau with a soft edge, sitting on a sandy beach that slopes into the sea
   // (a slab's top is at depth + 2 * slope height)
-  const grass = new THREE.Mesh(slab(ISL, 26, 1, 0.15, 0.8), mat(0x9ad46e)); grass.position.y = -(1 + 0.3); grass.receiveShadow = true; scene.add(grass);
-  const sand = new THREE.Mesh(slab(BEACH, 44, 2, 2.2, 11), mat(0xf1dca6)); sand.position.y = -0.06 - (2 + 4.4); sand.receiveShadow = true; scene.add(sand);
+  const grass = new THREE.Mesh(slab(ISL, 26, 1, 0.15, 0.8, 1.4), mat(0x9ad46e)); grass.position.y = -(1 + 0.3); grass.receiveShadow = true; scene.add(grass);
+  const sand = new THREE.Mesh(slab(BEACH, 44, 2, 2.2, 11, 13), mat(0xf1dca6)); sand.position.y = -0.06 - (2 + 4.4); sand.receiveShadow = true; scene.add(sand);
   const park = box(48, 0.06, 48, 0x86cc5c, 0, 0.03, 0, scene, false);
   park.castShadow = false;
 }
 
 const asphalt = mat(0x50555e), walk = mat(0xd8d2c8), curb = mat(0xb9b3a8);
 const isRoadAt = t => ROADS.some(r => Math.abs(t - r) < RW / 2);
-const groundAt = (x, z) => shoreDist(x, z) > 2.5 ? -0.6 : ROADS.some(r => (Math.abs(Math.abs(x - r) - 7.6) < 1.6 && !isRoadAt(z)) || (Math.abs(Math.abs(z - r) - 7.6) < 1.6 && !isRoadAt(x))) ? 0.3 : 0;
+const groundAt = (x, z) => shoreDist(x, z) > 2.5 ? -0.6 : poolAt(x, z) ? poolAt(x, z).floor : inWP(x, z) ? 0.06 : ROADS.some(r => (Math.abs(Math.abs(x - r) - 7.6) < 1.6 && !isRoadAt(z)) || (Math.abs(Math.abs(z - r) - 7.6) < 1.6 && !isRoadAt(x))) ? 0.3 : 0;
 // segments along a road that are not inside a crossing road
-function freeSegments(from, to, gap) {
-  const cuts = ROADS.map(r => [r - gap, r + gap]).sort((a, b) => a[0] - b[0]);
+function freeSegments(from, to, gap, extra = []) {
+  const cuts = ROADS.map(r => [r - gap, r + gap]).concat(extra).sort((a, b) => a[0] - b[0]);
   const segs = []; let s = from;
   for (const [a, b] of cuts) { if (a > s) segs.push([s, a]); s = Math.max(s, b); }
   if (s < to) segs.push([s, to]);
@@ -130,10 +148,12 @@ for (const r of ROADS) {
   for (const axis of ['x', 'z']) {
     // asphalt
     const len = EXT * 2 + 20;
+    const cut = roadCut(axis, r);
     if (axis === 'x') box(RW, 0.1, len, asphalt, r, 0.05, 0, scene, false);
-    else box(len, 0.1, RW, asphalt, 0, 0.051, r, scene, false);
+    else if (!cut.length) box(len, 0.1, RW, asphalt, 0, 0.051, r, scene, false);
+    else for (const [a, b] of [[-len / 2, cut[0][0]], [cut[0][1], len / 2]]) box(b - a, 0.1, RW, asphalt, (a + b) / 2, 0.051, r, scene, false);
     // sidewalks + dashed center line
-    for (const [a, b] of freeSegments(-EXT - 10, EXT + 10, RW / 2)) {
+    for (const [a, b] of freeSegments(-EXT - 10, EXT + 10, RW / 2, cut.map(([a, b]) => [a - RW / 2 - 3.2, b + RW / 2 + 3.2]))) {
       const L = b - a, m = (a + b) / 2;
       for (const side of [-1, 1]) {
         const o = r + side * (RW / 2 + 1.6);
@@ -148,6 +168,7 @@ for (const r of ROADS) {
     // crosswalks next to each crossing
     for (const c of ROADS) for (const s of [-1, 1]) {
       const at = c + s * (RW / 2 + 2);
+      if (roadCut(axis, r).some(([a, b]) => at > a && at < b)) continue;
       for (let k = -5; k <= 5; k += 2) {
         if (axis === 'x') box(1, 0.02, 3, 0xf4f4f4, r + k, 0.115, at, scene, false);
         else box(3, 0.02, 1, 0xf4f4f4, at, 0.115, r + k, scene, false);
@@ -347,18 +368,17 @@ function utilityLine(points) {
     for (let k = 0; k < 12; k++) wirePts.push(at(k / 12), at((k + 1) / 12));
   }
 }
-for (const r of ROADS) {
-  for (const [a, b] of freeSegments(-EXT + 2, EXT - 2, RW / 2 + 3.5)) {
-    const pts = [], ptsZ = [];
-    for (let t = a + 2; t <= b - 1; t += 16) {
-      pts.push([r - Math.sign(r) * (RW / 2 + 2.8), t, 0]);
-      ptsZ.push([t, r - Math.sign(r) * (RW / 2 + 2.8), Math.PI / 2]);
-    }
-    utilityLine(pts); utilityLine(ptsZ);
+for (const r of ROADS) for (const axis of ['x', 'z']) {
+  // poles and lamps along each road (none along the cross streets inside the water park)
+  const extra = roadCut(axis, r).map(([a, b]) => [a - 4, b + 4]);
+  for (const [a, b] of freeSegments(-EXT + 2, EXT - 2, RW / 2 + 3.5, extra)) {
+    const pts = [];
+    for (let t = a + 2; t <= b - 1; t += 16) pts.push(axis === 'x' ? [r - Math.sign(r) * (RW / 2 + 2.8), t, 0] : [t, r - Math.sign(r) * (RW / 2 + 2.8), Math.PI / 2]);
+    utilityLine(pts);
     for (let t = a + 9; t <= b - 2; t += 16) {
       const o = r + Math.sign(r) * (RW / 2 + 2.8);
-      lamp(o, t, Math.sign(r) > 0 ? -Math.PI / 2 : Math.PI / 2);
-      lamp(t, o, Math.sign(r) > 0 ? Math.PI : 0);
+      if (axis === 'x') lamp(o, t, Math.sign(r) > 0 ? -Math.PI / 2 : Math.PI / 2);
+      else lamp(t, o, Math.sign(r) > 0 ? Math.PI : 0);
     }
   }
 }
@@ -392,7 +412,7 @@ for (const r of ROADS) {
     }
   }
 }
-for (let i = 0; i < 140; i++) {
+for (let i = 0; i < 210; i++) {
   const e = rand(EXT - 14, EXT - 4) * (Math.random() < 0.5 ? -1 : 1), t = rand(-EXT + 4, EXT - 4);
   if (Math.random() < 0.5) tree(e, t, rand(0.9, 1.4)); else tree(t, e, rand(0.9, 1.4));
 }
@@ -601,6 +621,207 @@ const flowerBeds = [];
   addCol(20, -20, 3.4, 3.4);
 }
 
+// ---------- the water park (골든 워터파크) ----------
+// a big wave pool, a kiddie pool, a slide tower with a yellow wave slide and a blue spiral slide
+const waterPark = { stain: 0, shown: -1, waters: [], rideA: null, rideB: null, stairs: { x: 138.5, z: 47.5 } };
+function halfPipe(path, r, segs, inner, rim) {
+  // a U-shaped chute following the rider's path (the path is the bottom of the chute)
+  const up = new THREE.Vector3(0, 1, 0), pos = [], col = [], idx = [], RAD = 12, cA = new THREE.Color(inner), cB = new THREE.Color(rim);
+  const t = new THREE.Vector3(), side = new THREE.Vector3(), down = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs; path.getTangentAt(u, t); path.getPointAt(u, c);
+    side.crossVectors(t, up).normalize(); down.crossVectors(side, t).normalize().negate();
+    c.addScaledVector(down, -r * 0.92);   // centre of the chute's circle, above the rider's path
+    for (let j = 0; j <= RAD; j++) {
+      const th = -0.35 + (Math.PI + 0.7) * j / RAD;
+      pos.push(c.x + (Math.cos(th) * side.x + Math.sin(th) * down.x) * r, c.y + (Math.cos(th) * side.y + Math.sin(th) * down.y) * r, c.z + (Math.cos(th) * side.z + Math.sin(th) * down.z) * r);
+      const k = j < 2 || j > RAD - 2 ? cB : cA; col.push(k.r, k.g, k.b);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < RAD; j++) {
+    const a = i * (RAD + 1) + j, b = a + RAD + 1;
+    idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  m.castShadow = true; m.receiveShadow = true; m.userData.dyn = true; scene.add(m);
+  return m;
+}
+{
+  const { x0: X0, x1: X1, z0: Z0, z1: Z1 } = WP;
+  // deck tiles everywhere except the pools (and the coping round them)
+  const sub = (rects, h) => {
+    const out = [];
+    for (const r of rects) {
+      if (h.x0 >= r.x1 || h.x1 <= r.x0 || h.z0 >= r.z1 || h.z1 <= r.z0) { out.push(r); continue; }
+      if (h.x0 > r.x0) out.push({ x0: r.x0, x1: h.x0, z0: r.z0, z1: r.z1 });
+      if (h.x1 < r.x1) out.push({ x0: h.x1, x1: r.x1, z0: r.z0, z1: r.z1 });
+      const xa = Math.max(r.x0, h.x0), xb = Math.min(r.x1, h.x1);
+      if (h.z0 > r.z0) out.push({ x0: xa, x1: xb, z0: r.z0, z1: h.z0 });
+      if (h.z1 < r.z1) out.push({ x0: xa, x1: xb, z0: h.z1, z1: r.z1 });
+    }
+    return out;
+  };
+  let deck = [{ x0: X0, x1: X1, z0: Z0, z1: Z1 }];
+  for (const q of POOLS) deck = sub(deck, { x0: q.x0 - 1.4, x1: q.x1 + 1.4, z0: q.z0 - 1.4, z1: q.z1 + 1.4 });
+  const deckM = mat(0xf3e9d6), deckM2 = mat(0xe8dcc4);
+  for (const r of deck) box(r.x1 - r.x0, 0.12, r.z1 - r.z0, deckM, (r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2, scene, false);
+  // a darker path from the gate to the pools
+  box(30, 0.02, 6, deckM2, X0 + 15, 0.07, WP.gate, scene, false);
+  // the pools: tiled walls and floor, white coping, see-through water
+  const wallM = mat(0x86d8f2), floorM = mat(0x5cc0ea), copeM = mat(0xffffff), laneM = mat(0x2f86c9);
+  const rippleTex = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(170,230,255,1)'; x.lineWidth = 5;
+    for (let k = 0; k < 14; k++) { x.beginPath(); const y0 = rand(0, h); x.moveTo(-10, y0); for (let q = 0; q <= 8; q++) x.lineTo(q * w / 8, y0 + Math.sin(q * 1.7 + k) * 14); x.stroke(); }
+  });
+  rippleTex.wrapS = rippleTex.wrapT = THREE.RepeatWrapping;
+  for (const q of POOLS) {
+    const w = q.x1 - q.x0, d = q.z1 - q.z0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, wh = -0.18 - q.floor;
+    box(w + 1.2, 0.4, d + 1.2, floorM, cx, q.floor - 0.2, cz, scene, false);
+    box(0.6, wh, d + 1.2, wallM, q.x0 - 0.3, q.floor + wh / 2, cz, scene, false); box(0.6, wh, d + 1.2, wallM, q.x1 + 0.3, q.floor + wh / 2, cz, scene, false);
+    box(w, wh, 0.6, wallM, cx, q.floor + wh / 2, q.z0 - 0.3, scene, false); box(w, wh, 0.6, wallM, cx, q.floor + wh / 2, q.z1 + 0.3, scene, false);
+    box(w + 2.8, 0.3, 1.4, copeM, cx, -0.03, q.z0 - 0.7, scene, false); box(w + 2.8, 0.3, 1.4, copeM, cx, -0.03, q.z1 + 0.7, scene, false);
+    box(1.4, 0.3, d, copeM, q.x0 - 0.7, -0.03, cz, scene, false); box(1.4, 0.3, d, copeM, q.x1 + 0.7, -0.03, cz, scene, false);
+    if (q.kind === 'main') for (let k = 1; k < 5; k++) box(0.5, 0.04, d - 4, laneM, q.x0 + w * k / 5, q.floor + 0.02, cz, scene, false);
+    const tex = rippleTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / 12, d / 12);
+    const wm = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshPhongMaterial({ map: tex, color: 0x3cc4f2, transparent: true, opacity: 0.72, shininess: 120, specular: 0xffffff, depthWrite: false }));
+    wm.rotation.x = -Math.PI / 2; wm.position.set(cx, q.water, cz); wm.userData.dyn = true; wm.renderOrder = 1; scene.add(wm);
+    waterPark.waters.push(wm);
+    // ladders out of the big pool
+    if (q.kind === 'main') for (const lz of [q.z0 + 6, q.z1 - 10]) for (const s2 of [-0.5, 0.5]) {
+      const lx = q.x0 + 0.25;
+      cyl(0.09, 0.09, 3.6, 0xdddddd, lx + 0.2, q.floor + 2.6, lz + s2, scene, 6);
+    }
+  }
+  // kiddie pool: a big mushroom that rains water
+  { const q = POOLS[1], cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
+    cyl(0.6, 0.8, 4.4, 0xfff3d6, cx, q.floor + 2.2, cz, scene, 12);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(3.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xff5a7a)); cap.scale.y = 0.55; cap.position.set(cx, q.floor + 4.3, cz); cap.castShadow = true; scene.add(cap);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const dot = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), mat(0xffffff)); dot.position.set(cx + Math.cos(a) * 2.2, q.floor + 5.2, cz + Math.sin(a) * 2.2); scene.add(dot); }
+    addCol(cx, cz, 1.4, 1.4); }
+
+  // fence all round, with the gate where the cross street ends
+  const fenceM = mat(0xffffff), fenceC = mat(0x3fb6e8);
+  const fence = (ax, az, bx, bz) => {
+    const L = Math.hypot(bx - ax, bz - az), along = Math.abs(bx - ax) > Math.abs(bz - az);
+    for (let t = 0; t <= L; t += 3) { const k = t / L; box(0.3, 1.6, 0.3, fenceM, ax + (bx - ax) * k, 0.8, az + (bz - az) * k); }
+    for (const y of [0.7, 1.4]) box(along ? L : 0.14, 0.18, along ? 0.14 : L, fenceC, (ax + bx) / 2, y, (az + bz) / 2, scene, false);
+    addCol((ax + bx) / 2, (az + bz) / 2, along ? L : 0.4, along ? 0.4 : L, 12);
+  };
+  const fx0 = X0 + 0.3, fx1 = X1 - 0.3, fz0 = Z0 + 0.3, fz1 = Z1 - 0.3;
+  fence(fx0, fz0, fx1, fz0); fence(fx0, fz1, fx1, fz1); fence(fx1, fz0, fx1, fz1);
+  fence(fx0, fz0, fx0, WP.gate - 5.5); fence(fx0, WP.gate + 5.5, fx0, fz1);
+  // the gate: two striped towers and the park's name
+  for (const s2 of [-1, 1]) {
+    box(1.6, 9, 1.6, 0x3fb6e8, fx0, 4.5, WP.gate + s2 * 6.3); addCol(fx0, WP.gate + s2 * 6.3, 1.6, 1.6, 12);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.2, 14, 10), mat(0xffd23f)); ball.position.set(fx0, 10.2, WP.gate + s2 * 6.3); ball.castShadow = true; scene.add(ball);
+  }
+  box(1, 1.8, 14.2, 0xffffff, fx0, 8.2, WP.gate);
+  signBoard('골든 워터파크', 13.4, 1.6, fx0 - 0.55, 8.2, WP.gate, -Math.PI / 2, '#3fb6e8', '#ffffff', { border: '#ffd23f', shadow: '#1d6fa8', size: 0.66 });
+  signBoard('골든 워터파크', 13.4, 1.6, fx0 + 0.55, 8.2, WP.gate, Math.PI / 2, '#3fb6e8', '#ffffff', { border: '#ffd23f', shadow: '#1d6fa8', size: 0.66 });
+
+  // slide tower: platform at 12 with a striped roof, stairs on the east side
+  const PY = 12, TX0 = 126, TX1 = 134, TZ0 = 20, TZ1 = 28;
+  const towerM = mat(0xff8f3f), postM = mat(0xffffff);
+  for (const [px, pz] of [[TX0 + 0.5, TZ0 + 0.5], [TX1 - 0.5, TZ0 + 0.5], [TX0 + 0.5, TZ1 - 0.5], [TX1 - 0.5, TZ1 - 0.5]]) {
+    cyl(0.45, 0.5, PY, postM, px, PY / 2, pz, scene, 10); addCol(px, pz, 1, 1, 14);
+    cyl(0.15, 0.15, 4.2, postM, px, PY + 2.2, pz, scene, 6);
+  }
+  box(TX1 - TX0, 0.6, TZ1 - TZ0, towerM, (TX0 + TX1) / 2, PY - 0.3, (TZ0 + TZ1) / 2);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 2.6, 4), mat(0x3fb6e8)); roof.rotation.y = Math.PI / 4; roof.position.set((TX0 + TX1) / 2, PY + 5.5, (TZ0 + TZ1) / 2); roof.castShadow = true; scene.add(roof);
+  // railings (gaps where the slides start and the stairs arrive)
+  box(TX1 - TX0, 1.1, 0.2, postM, (TX0 + TX1) / 2, PY + 0.55, TZ1 - 0.1, scene, false);
+  box(0.2, 1.1, 3, postM, TX1 - 0.1, PY + 0.55, TZ0 + 1.5, scene, false);
+  box(0.2, 1.1, 3, postM, TX0 + 0.1, PY + 0.55, TZ0 + 1.5, scene, false);
+  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 2.4, TZ1 + 0.05, 0, '#ffd23f', '#e0453a', { size: 0.62 });
+  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 2.4, TZ1 - 0.05, Math.PI, '#ffd23f', '#e0453a', { size: 0.62 });
+  // stairs (x 137..140, from z 45 down at the bottom to z 29 at the top) and the landing
+  const SX = 138.5, SZ0 = 29, SZ1 = 45, NST = 24;
+  for (let k = 0; k < NST; k++) {
+    const y = (k + 1) * PY / NST, z = SZ1 - (k + 0.5) * (SZ1 - SZ0) / NST;
+    box(3, 0.22, (SZ1 - SZ0) / NST + 0.05, 0xd9d0c0, SX, y - 0.11, z, scene, false);
+  }
+  const sl = Math.hypot(SZ1 - SZ0, PY), ang = Math.atan2(PY, SZ1 - SZ0);
+  for (const s2 of [-1.6, 1.6]) {
+    const st = box(0.25, 0.7, sl, towerM, SX + s2, PY / 2, (SZ0 + SZ1) / 2); st.rotation.x = ang;
+    const rail = box(0.12, 0.12, sl, postM, SX + s2, PY / 2 + 1.3, (SZ0 + SZ1) / 2, scene, false); rail.rotation.x = ang;
+  }
+  box(4, 0.6, 3.4, towerM, SX - 0.5, PY - 0.3, 27.3); box(4.2, 0.6, 3, towerM, 135.5, PY - 0.3, 25.5);
+  for (const pz of [SZ0 + 4, SZ0 + 10]) { const y = PY * (1 - (pz - SZ0) / (SZ1 - SZ0)); for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, y, postM, SX + s2, y / 2, pz, scene, 6); }
+  for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, PY, postM, SX + s2, PY / 2, 26.5, scene, 6);
+  addCol(SX, (SZ0 + SZ1) / 2 - 1, 3.4, SZ1 - SZ0, 14);
+  // "ride here" mat at the bottom of the stairs
+  box(3.2, 0.04, 2.6, 0xffd23f, SX, 0.08, SZ1 + 1.8, scene, false);
+  signBoard('슬라이드 타는 곳 ↑', 4.6, 1, SX + 1.9, 2.2, SZ1 + 1.6, Math.PI / 2, '#ffffff', '#e0453a', { border: '#e0453a', size: 0.55 });
+  cyl(0.1, 0.1, 2.2, postM, SX + 1.95, 1.1, SZ1 + 1.6, scene, 6);
+
+  // the slides. Each is the path the rider's bottom follows.
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const yellow = new THREE.CatmullRomCurve3([V(130, PY, 21.5), V(130, PY - 0.5, 18), V(128.5, 9.6, 13), V(131.5, 7.3, 8.5), V(129, 4.9, 4.8), V(130.5, 2.1, 1), V(130, 0.1, -3), V(130, -0.3, -6)], false, 'centripetal');
+  const sp = [V(127, PY, 25), V(122, PY - 0.4, 30.3)];
+  for (let k = 0; k <= 26; k++) { const a = Math.PI / 2 + k / 26 * Math.PI * 2.5, y = PY - 0.8 - k / 26 * 8.2; sp.push(V(117 + Math.cos(a) * 7, y, 24 + Math.sin(a) * 7)); }
+  sp.push(V(110.2, 2.4, 16), V(110.6, 0.9, 8), V(111, -0.1, 0), V(111, -0.3, -4));
+  const blue = new THREE.CatmullRomCurve3(sp, false, 'centripetal');
+  halfPipe(yellow, 1.5, 120, 0xffd23f, 0xffffff);
+  halfPipe(blue, 1.6, 260, 0x2f80ed, 0xffffff);
+  // supports under the chutes (not where another part of the slide is underneath)
+  for (const [curve, n] of [[yellow, 9], [blue, 22]]) {
+    const pts = curve.getSpacedPoints(200);
+    for (let i = 3; i < n; i++) {
+      const p = curve.getPointAt(i / n);
+      if (p.y < 1.5 || poolAt(p.x, p.z)) continue;
+      if (pts.some(q => q.y < p.y - 2 && Math.hypot(q.x - p.x, q.z - p.z) < 2.6)) continue;
+      cyl(0.22, 0.26, p.y - 0.2, postM, p.x, (p.y - 0.2) / 2, p.z, scene, 8); addCol(p.x, p.z, 0.6, 0.6, 2);
+    }
+  }
+  // the spiral's centre pole
+  cyl(0.5, 0.6, PY - 1, postM, 117, (PY - 1) / 2, 24, scene, 10); addCol(117, 24, 1.2, 1.2, 14);
+  // the way up: from the mat to the top of the stairs, then across the platform to the chosen slide
+  const climb = end => new THREE.CatmullRomCurve3([V(SX, 0.06, SZ1 + 2), V(SX, 0.3, SZ1 - 0.3), V(SX, PY, SZ0 + 0.6), V(SX - 1.2, PY, 27), V(133, PY, 25.5), end], false, 'centripetal');
+  waterPark.rideA = { name: '노란 파도 슬라이드', climb: climb(V(130, PY, 22.2)), slide: yellow };
+  waterPark.rideB = { name: '파란 회오리 슬라이드', climb: climb(V(127.6, PY, 25)), slide: blue };
+  for (const r of [waterPark.rideA, waterPark.rideB]) { r.climbL = r.climb.getLength(); r.slideL = r.slide.getLength(); }
+
+  // sun loungers and umbrellas on the south deck, a snack bar, lifeguard chair, palms
+  const stripes = [[0xff5a5a, 0xffffff], [0x3f9bff, 0xffffff], [0xffd23f, 0xff8f3f], [0x5ad17a, 0xffffff]];
+  const umbrella = (x, z, k) => {
+    const g = new THREE.Group(), [c1, c2] = stripes[k % stripes.length];
+    cyl(0.12, 0.12, 4.6, 0xeeeeee, 0, 2.3, 0, g, 6);
+    for (let q = 0; q < 8; q++) { const seg = new THREE.Mesh(new THREE.ConeGeometry(3, 1.2, 8, 1, true, q * Math.PI / 4, Math.PI / 4), mat(q % 2 ? c1 : c2, { side: THREE.DoubleSide })); seg.position.y = 4.6; seg.castShadow = true; g.add(seg); }
+    g.position.set(x, 0, z); scene.add(g); addCol(x, z, 0.5, 0.5);
+  };
+  const lounger = (x, z, c) => {
+    box(1.6, 0.5, 4, 0xffffff, x, 0.35, z); box(1.4, 0.12, 2.6, c, x, 0.66, z + 0.5, scene, false);
+    const back = box(1.6, 0.25, 1.6, 0xffffff, x, 1.05, z - 1.7); back.rotation.x = -0.6;
+    addCol(x, z, 1.6, 4, 1);
+  };
+  const LC = [0xff8fb1, 0x7fc8ff, 0xffe066, 0x7fd18b];
+  for (let i = 0; i < 6; i++) for (const zz of [-56, -68]) { const x = 104 + i * 5.4; lounger(x, zz, LC[(i + (zz < -60)) % 4]); if (i % 2 === 0) umbrella(x + 2.7, zz + 0.5, i + (zz < -60)); }
+  // snack bar
+  { const x = 134, z = -66;
+    box(8, 3, 4, 0xfff3d6, x, 1.5, z); addCol(x, z, 8, 4, 3.2);
+    box(8.6, 0.3, 5, 0xff5a7a, x, 5.6, z + 0.4);
+    for (const s2 of [-3.8, 3.8]) cyl(0.15, 0.15, 2.6, 0xffffff, x + s2, 4.3, z + 2.6, scene, 6);
+    signBoard('매점', 3, 1, x, 4.2, z - 2.05, Math.PI, '#ff5a7a', '#ffffff', { size: 0.62 });
+    for (let k = 0; k < 3; k++) { const ice = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 8), mat(0xe0a040)); ice.rotation.x = Math.PI; ice.position.set(x - 1.5 + k * 1.5, 3.4, z - 1.6); scene.add(ice);
+      const sc = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), mat([0xff8fb1, 0xffffff, 0x8b5e3c][k])); sc.position.set(x - 1.5 + k * 1.5, 3.85, z - 1.6); scene.add(sc); } }
+  // lifeguard chair by the big pool
+  { const x = 139, z = -18;
+    for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) box(0.2, 4, 0.2, 0xffffff, x + a, 2, z + b, scene, false);
+    box(1.8, 0.3, 1.8, 0xff3b30, x, 4.1, z); box(1.8, 1.4, 0.25, 0xff3b30, x + 0.8, 4.9, z); addCol(x, z, 1.8, 1.8, 4.3);
+    signBoard('안전요원', 2.4, 0.7, x - 0.92, 3, z, -Math.PI / 2, '#ff3b30', '#ffffff', { size: 0.6 }); }
+  // palms in the corners and along the fence
+  for (const [x, z] of [[102, -78], [138, -78], [102, 78], [138, 78], [102, 12], [138, 12], [102, 40], [138, 66], [120, 74]]) { palm(x, z, rand(0.8, 1.05)); addCol(x, z, 0.9, 0.9); }
+  // beach balls and rings lying about
+  for (let k = 0; k < 6; k++) {
+    const bb = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), mat([0xff5a5a, 0xffd23f, 0x3f9bff][k % 3])); bb.position.set(rand(103, 137), 0.66, rand(-46, -80) * (k % 2 ? 1 : 1)); bb.position.z = rand(-79, -46); bb.castShadow = true; scene.add(bb);
+  }
+  for (let k = 0; k < 4; k++) { const ring = new THREE.Mesh(ringG, mat([0xff5a7a, 0xffd23f, 0x5ad17a, 0x3f9bff][k])); ring.scale.setScalar(1.1); ring.rotation.x = Math.PI / 2; ring.position.set(108 + k * 7, -0.3, -12 - k * 6); ring.userData.dyn = true; scene.add(ring); waterPark.rings = (waterPark.rings || []).concat(ring); }
+}
+
 // ---------- the sea around the island ----------
 const sea = { mat: null, foam: null, boat: null };
 {
@@ -610,6 +831,7 @@ const sea = { mat: null, foam: null, boat: null };
   const shallow = new THREE.Color(0x46d6cf), mid = new THREE.Color(0x2a9be0), deep = new THREE.Color(0x1d6fc4);
   for (let i = 0; i < pos.count; i++) {
     const d = shoreDist(pos.getX(i), pos.getZ(i));
+    if (d < -30) pos.setY(i, -40);   // under the island: out of the way of the pools
     if (d < 60) c.copy(shallow).lerp(mid, clamp(d / 60, 0, 1)); else c.copy(mid).lerp(deep, clamp((d - 60) / 220, 0, 1));
     col.set([c.r, c.g, c.b], i * 3);
   }
@@ -647,16 +869,16 @@ function palm(x, z, s = 1, parent = scene) {
 }
 {
   // palms all round the beach
-  for (let k = 0; k < 44; k++) {
-    const side = k % 4, t = rand(-118, 118), o = rand(137, 145) * (side < 2 ? 1 : -1);
+  for (let k = 0; k < 64; k++) {
+    const side = k % 4, t = rand(-EXT + 2, EXT - 2), o = rand(ISL + 3, ISL + 11) * (side < 2 ? 1 : -1);
     const [x, z] = side % 2 ? [o, t] : [t, o];
     if (shoreDist(x, z) > -4) continue;
     palm(x, z, rand(0.9, 1.3)); addCol(x, z, 0.9, 0.9);
   }
   // beach umbrellas with towels
   const stripes = [[0xff5a5a, 0xffffff], [0x3f9bff, 0xffffff], [0xffd23f, 0xff8f3f], [0x5ad17a, 0xffffff]];
-  for (let k = 0; k < 14; k++) {
-    const side = k % 4, t = rand(-100, 100), o = rand(139, 144) * (side < 2 ? 1 : -1);
+  for (let k = 0; k < 20; k++) {
+    const side = k % 4, t = rand(-EXT + 20, EXT - 20), o = rand(ISL + 5, ISL + 10) * (side < 2 ? 1 : -1);
     const [x, z] = side % 2 ? [o, t] : [t, o];
     const g = new THREE.Group(), [c1, c2] = stripes[k % stripes.length];
     cyl(0.12, 0.12, 4.6, 0xeeeeee, 0, 2.3, 0, g, 6);
@@ -678,7 +900,7 @@ function palm(x, z, s = 1, parent = scene) {
   boat.position.set(46.5, -0.4, BEACH + 22); boat.traverse(o => o.userData.dyn = true); scene.add(boat); sea.boat = boat;
   // far-off islands on the horizon
   for (let k = 0; k < 7; k++) {
-    const a = k / 7 * Math.PI * 2 + rand(-0.2, 0.2), d = rand(340, 520), x = Math.cos(a) * d, z = Math.sin(a) * d, r = rand(28, 55);
+    const a = k / 7 * Math.PI * 2 + rand(-0.2, 0.2), d = rand(440, 620), x = Math.cos(a) * d, z = Math.sin(a) * d, r = rand(28, 55);
     const isl = new THREE.Group();
     cyl(r, r + 6, 2, 0xf1dca6, 0, -0.4, 0, isl, 24);
     const hill = new THREE.Mesh(new THREE.SphereGeometry(r * 0.8, 18, 10), mat(pick([0x5fb54a, 0x4fa34a, 0x6cc15a]), { flatShading: true }));
@@ -700,36 +922,49 @@ const clouds = [];
       const s = new THREE.Mesh(sg, cm); const r = rand(5, 9);
       s.scale.set(r, r * 0.7, r); s.position.set(k * 7 - n * 3.5, rand(-1, 2), rand(-3, 3)); g.add(s);
     }
-    g.position.set(rand(-260, 260), rand(70, 110), rand(-260, 260));
+    g.position.set(rand(-320, 320), rand(70, 110), rand(-320, 320));
     g.traverse(o => o.userData.dyn = true);
     scene.add(g); clouds.push(g);
   }
 }
 
-// ---------- merge static scenery into a few meshes (far fewer draw calls on phones) ----------
+// ---------- merge static scenery (far fewer draw calls on phones) ----------
+// Everything plain-coloured is merged per 60x60 patch of town into a few vertex-coloured meshes,
+// so patches out of view (or out of the shadow camera) are skipped entirely.
 {
   scene.updateMatrixWorld(true);
-  const buckets = new Map(), victims = [];
+  const buckets = new Map(), victims = [], sph = new THREE.Sphere(), col = new THREE.Color();
   scene.traverse(o => {
-    if (!o.isMesh || o.userData.dyn || Array.isArray(o.material)) return;
-    if (!o.material.isMeshLambertMaterial || o.material.map) return;
-    const key = o.material.uuid + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '');
-    if (!buckets.has(key)) buckets.set(key, { m: o.material, cast: o.castShadow, recv: o.receiveShadow, parts: [] });
+    if (!o.isMesh || o.userData.dyn || Array.isArray(o.material) || o.isInstancedMesh) return;
+    const m = o.material;
+    if (!m.isMeshLambertMaterial || m.map || m.vertexColors || m.transparent) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    sph.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+    const cell = sph.radius > 80 ? 'big' : Math.floor((sph.center.x + 60) / 120) + ',' + Math.floor((sph.center.z + 60) / 120);
+    const key = [cell, m.emissive.getHexString(), m.side, m.flatShading ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0].join('|');
+    if (!buckets.has(key)) buckets.set(key, { m, cast: o.castShadow, recv: o.receiveShadow, parts: [] });
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    buckets.get(key).parts.push(g);
+    buckets.get(key).parts.push([g, m.color]);
     victims.push(o);
   });
   for (const { m, cast, recv, parts } of buckets.values()) {
-    let n = 0; for (const g of parts) n += g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    let n = 0; for (const [g] of parts) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cs = new Float32Array(n * 3);
     let k = 0;
-    for (const g of parts) { pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3); k += g.attributes.position.count; g.dispose(); }
+    for (const [g, c] of parts) {
+      const cnt = g.attributes.position.count;
+      pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3);
+      for (let i = 0; i < cnt; i++) { cs[(k + i) * 3] = c.r; cs[(k + i) * 3 + 1] = c.g; cs[(k + i) * 3 + 2] = c.b; }
+      k += cnt; g.dispose();
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cs, 3));
     geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
+    const mm = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: m.emissive, side: m.side, flatShading: m.flatShading });
+    const mesh = new THREE.Mesh(geo, mm); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
     scene.add(mesh);
   }
   for (const o of victims) o.parent.remove(o);   // removed meshes keep their matrixWorld, so camera raycasts still work
@@ -995,6 +1230,19 @@ const NPCS = [
     lines: ['요이 떡볶이 방금 나왔어요 줴줴이야', '예 맵기 조절 돼요 줴줴이야', '엄... 순대도 같이 드릴까? 줴줴이야'], path: [[43.6, -61]] },
   { name: '호떡 사장님', vendor: true, o: { bigButt: true, skin: '#e8b48a', shirt: '#ff8f3f', pants: '#2b2b2b', hair: '#2a1a10', style: 'tee', hat: 'cap', hatColor: 0xffffff, mustache: true },
     lines: ['엄... 호떡 두 개 사면 하나 더 줴줴이야', '예 꿀 조심해 뜨거워 줴줴이야', '요이 오늘 반죽 백 개 함 줴줴이야'], path: [[76.4, -52]] },
+  // water park: swimmers, a slide addict, the lifeguard, sunbathers
+  { name: '슬라이드 언니', slider: true, o: { skin: '#f6cfa8', shirt: '#ff5a7a', pants: '#ff5a7a', hair: '#3b2616', hairStyle: 'bun', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['요이 슬라이드 백 번째 탐 줴줴이야', '엄... 회오리가 더 무서워 줴줴이야', '예 같이 탈래? 줴줴이야'], path: [[138.5, 50]] },
+  { name: '수영 꼬마', swim: true, o: { skin: '#f6cfa8', shirt: '#3f9bff', pants: '#3f9bff', hair: '#222222', style: 'tee', mouth: 'open' },
+    lines: ['예 나 잠수 10초 함 줴줴이야', '요이 물이 너무 좋아 줴줴이야', '엄... 손가락 쭈글쭈글해짐 줴줴이야', '예 튜브 빌려줄래? 줴줴이야'], path: [[110, -8], [126, -30], [112, -36], [124, -12]] },
+  { name: '배영 아저씨', swim: true, o: { bigButt: true, bigBelly: true, skin: '#e8b48a', shirt: '#e8b48a', pants: '#2f80ed', hair: '#2a1a10', style: 'tee', mustache: true },
+    lines: ['엄... 물에 뜨는 거 하나는 자신 있어 줴줴이야', '요이 배가 튜브야 줴줴이야', '예 수영장은 역시 여름이지 줴줴이야'], path: [[108, -22], [132, -22]] },
+  { name: '물놀이 꼬마', swim: true, o: { skin: '#f1c79a', shirt: '#ffd23f', pants: '#ff8f3f', hair: '#6b3a1e', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['예 버섯에서 비 온다 줴줴이야', '요이 엄마 나 봐봐!!! 줴줴이야', '엄... 큰 수영장은 무서워 줴줴이야'], path: [[108, 48], [120, 58], [109, 59]] },
+  { name: '안전요원 형', o: { bigButt: true, skin: '#c98b5e', shirt: '#ff3b30', pants: '#ffd23f', hair: '#111111', style: 'tee', hat: 'cap', hatColor: 0xff3b30 },
+    lines: ['예 뛰지 마세요!!! 줴줴이야', '요이 수영장에서 쉬 금지 줴줴이야', '엄... 호루라기 불 거야 줴줴이야', '예 슬라이드는 한 명씩 줴줴이야'], path: [[138.6, -40], [138.6, -4]] },
+  { name: '선베드 이모', o: { bigButt: true, skin: '#eebd94', shirt: '#b07cff', pants: '#b07cff', hair: '#5a3a22', hairStyle: 'bun', style: 'tee', glasses: true },
+    lines: ['엄... 선크림 다시 발라야지 줴줴이야', '요이 여기 그늘 명당이야 줴줴이야', '예 매점 빙수 맛있어 줴줴이야'], path: [[108, -62], [128, -62]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -1069,10 +1317,10 @@ function samplePath(p, s) {
   const a = p.pts[i - 1], b = p.pts[i % p.pts.length], t = (s - p.lens[i - 1]) / (p.lens[i] - p.lens[i - 1]);
   return { x: a.x + (b.x - a.x) * t, z: a.y + (b.y - a.y) * t, dx: b.x - a.x, dz: b.y - a.y };
 }
-const loops = [loopPath(27, 5, false), loopPath(33, 9, true), loopPath(87, 7, false), loopPath(93, 10, true)];
+const loops = [loopPath(27, 5, false), loopPath(33, 9, true), loopPath(87, 7, false), loopPath(93, 10, true), loopPath(147, 8, false), loopPath(153, 11, true)];
 const CAR_COLORS = [0xe53935, 0x2f80ed, 0xffffff, 0x58c9a0, 0xffc93c, 0xff8fb1, 0x8e5aa8, 0x2b2f38, 0xff8f3f, 0x9fd3f2, 0xd9d9d9, 0x4f8a6e];
 const cars = [];
-loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CAR_COLORS[li * 3 + k]), color: CAR_COLORS[li * 3 + k], p, li, s: p.total * k / 3 + li * 20, v: 20, max: rand(24, 30), dead: 0, hx: 0, hy: 0, hz: 0 }); });
+loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CAR_COLORS[(li * 3 + k) % CAR_COLORS.length]), color: CAR_COLORS[(li * 3 + k) % CAR_COLORS.length], p, li, s: p.total * k / 3 + li * 20, v: 20, max: rand(24, 30), dead: 0, hx: 0, hy: 0, hz: 0 }); });
 
 
 // ---------- flying villagers, explosions ----------
@@ -1707,7 +1955,7 @@ function resolve(p) {
 // ---------- NPC navigation: occupancy grid + A* ----------
 // Villagers are wider than the player (big butts), and they never wander into houses
 // unless they were already inside one.
-const NR = 1.35, NW = 240, NOFF = 120;
+const NR = 1.35, NW = 360, NOFF = 180;
 const solid = new Uint8Array(NW * NW), inHouseCell = new Uint8Array(NW * NW);
 const cellOf = (x, z) => { const i = Math.floor(x + NOFF), j = Math.floor(z + NOFF); return (i < 0 || j < 0 || i >= NW || j >= NW) ? -1 : j * NW + i; };
 (() => {
@@ -1955,6 +2203,114 @@ function stepNPC(n, p, dx, dz, s) {
   return Math.hypot(p.x - ox, p.z - oz);
 }
 
+// ---------- water park: riding the slides, splashes, the pool turning yellow ----------
+const ride = { on: false, r: null, phase: 0, s: 0, v: 0, cool: 0, next: 0, landed: false };
+const rideP = new THREE.Vector3(), rideT = new THREE.Vector3();
+const SLIDE_LINES = ['요이 개꿀잼!!! 한 번 더 줴줴이야', '엄... 코에 물 들어갔어 줴줴이야', '예 심장 떨어질 뻔했어 줴줴이야', '요이 이거 완전 롤러코스터야 줴줴이야', '엄... 수영복 내려갈 뻔 줴줴이야'];
+const POOL_GOSSIP = ['엄... 수영장 물이 왜 노래? 줴줴이야', '요이 물이 갑자기 따뜻해졌어 줴줴이야', '예 누가 수영장에서 쌌어!!! 줴줴이야', '엄... 이 물 마시면 안 되겠다 줴줴이야', '요이 안전요원 형 어디 갔어!!! 줴줴이야'];
+function poolGossip() {
+  const near = npcs.filter(n => inWP(n.c.root.position.x, n.c.root.position.z) && !n.d.peeFan && !(n.freak > 0) && !(n.down > 0) && !n.fly);
+  if (!near.length) return;
+  const n = pick(near); n.talking = true; n.talkT = 3.5; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(POOL_GOSSIP, n.el.lastChild.textContent);
+}
+function startRide() {
+  const r = ride.next++ % 2 ? waterPark.rideB : waterPark.rideA;
+  Object.assign(ride, { on: true, r, phase: 0, s: 0, v: 6 });
+  if (input.pee) togglePee();
+  player.vy = 0; player.kx = player.kz = 0;
+  sayMe(`요이 ${r.name} 간다!!! 줴줴이야`, 2.5);
+}
+// move a rider (the player or a villager) along a ride; returns true when they've splashed down
+function rideStep(st, dt) {
+  const r = st.r;
+  if (st.phase === 0) {
+    st.s += 7.5 * dt; const u = Math.min(1, st.s / r.climbL);
+    r.climb.getPointAt(u, rideP); r.climb.getTangentAt(u, rideT);
+    if (u >= 1) { st.phase = 1; st.s = 0; st.v = 6; }
+    return false;
+  }
+  const u = Math.min(1, st.s / r.slideL);
+  r.slide.getPointAt(u, rideP); r.slide.getTangentAt(u, rideT);
+  st.v = clamp(st.v + (Math.max(0, -rideT.y) * 40 - 3) * dt, 8, 30);
+  st.s += st.v * dt;
+  return st.s >= r.slideL;
+}
+function updateRide(dt) {
+  const was = ride.phase, done = rideStep(ride, dt);
+  if (was === 0 && ride.phase === 1) beep(500, 900, 0.2, 'sine', 0.06);
+  player.pos.copy(rideP); player.vy = 0; player.ground = true; player.speed = 0;
+  // look where you're going
+  const want = Math.atan2(-rideT.x, -rideT.z);
+  let d = want - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, dt * (ride.phase ? 8 : 4));
+  player.face = Math.atan2(rideT.x, rideT.z);
+  if (fp) pitch = clamp(0.08 + Math.max(0, -rideT.y) * 0.6, -1.2, 1.2);
+  if (done) {
+    ride.on = false; ride.cool = 2; ride.landed = true;
+    player.vy = 4; player.ground = false; player.pos.y += 0.5;
+    player.kx = rideT.x * ride.v * 0.45; player.kz = rideT.z * ride.v * 0.45;
+    setTimeout(() => sayMe(pickFrom(SLIDE_LINES, ''), 2.5), 400);
+  }
+}
+// white-blue water splash (separate from the pee splashes)
+const wsG = new THREE.SphereGeometry(1, 6, 4), wsM = new THREE.MeshBasicMaterial({ color: 0xd8f6ff, transparent: true, opacity: 0.9 });
+const wsplash = [];
+function waterSplash(x, y, z, power = 1) {
+  for (let k = 0; k < Math.round(10 + power * 10); k++) {
+    const m = new THREE.Mesh(wsG, wsM); m.userData.dyn = true; m.scale.setScalar(rand(0.15, 0.35) * (0.7 + power * 0.3));
+    const a = rand(0, Math.PI * 2), o = rand(1, 5) * power;
+    m.position.set(x, y + 0.1, z); scene.add(m);
+    wsplash.push({ m, vx: Math.cos(a) * o, vy: rand(4, 9) * power, vz: Math.sin(a) * o, y0: y });
+  }
+  for (let k = 0; k < 3; k++) { const r = ripples[rippleI++ % ripples.length]; r.t = -k * 0.15; r.m.position.set(x + rand(-1, 1), y + 0.04, z + rand(-1, 1)); r.m.visible = true; }
+  beep(300, 80, 0.35, 'triangle', 0.06 * Math.min(1.5, power));
+}
+const WATER_C = new THREE.Color(0x3cc4f2), PEE_WATER = new THREE.Color(0xf0cf3a);
+function updateWaterPark(dt) {
+  for (let i = wsplash.length - 1; i >= 0; i--) {
+    const w = wsplash[i]; w.vy -= 30 * dt; w.m.position.x += w.vx * dt; w.m.position.y += w.vy * dt; w.m.position.z += w.vz * dt;
+    if (w.m.position.y < w.y0 && w.vy < 0) { scene.remove(w.m); wsplash.splice(i, 1); }
+  }
+  // the water sways a little; pee tints it
+  for (const [k, wm] of waterPark.waters.entries()) { wm.material.map.offset.set(Math.sin(time * 0.3 + k) * 0.05, time * 0.02); }
+  if (waterPark.stain !== waterPark.shown) {
+    waterPark.shown = waterPark.stain;
+    for (const wm of waterPark.waters) wm.material.color.copy(WATER_C).lerp(PEE_WATER, Math.min(1, waterPark.stain * 1.3));
+  }
+  for (const [k, r] of (waterPark.rings || []).entries()) { r.position.y = POOLS[0].water + 0.05 + Math.sin(time * 1.6 + k) * 0.06; r.position.x += Math.sin(time * 0.3 + k * 2) * dt * 0.4; r.rotation.z += dt * 0.1; }
+}
+// a villager who just keeps going down the slides: walk to the stairs, climb, slide, splash, repeat
+function updateSlider(n, p, dt) {
+  const c = n.c, st = n.sl ??= { phase: -1, s: 0, v: 0, r: null, k: 0, pathT: 0 };
+  if (st.phase >= 0) {
+    const was = st.phase, done = rideStep(st, dt);
+    p.copy(rideP);
+    c.root.rotation.y = Math.atan2(rideT.x, rideT.z);
+    if (st.phase === 1) { c.legs[0].rotation.set(-1.45, 0, 0.1); c.legs[1].rotation.set(-1.45, 0, -0.1); c.arms[0].rotation.set(0, 0, -2.6); c.arms[1].rotation.set(0, 0, 2.6); c.body.position.set(0, 0, 0); }
+    else animChar(c, dt, 6, false);
+    if (was === 0 && st.phase === 1) { n.talking = true; n.talkT = 2.5; n.el.style.display = ''; n.el.lastChild.textContent = pick(['요이 간다아아아!!! 줴줴이야', '엄... 이번엔 더 빨리 줴줴이야', '예 꺄아아아!!! 줴줴이야']); }
+    if (done) {
+      st.phase = -1; st.pathT = 0; n.route = null;
+      waterSplash(p.x, POOLS[0].water, p.z, 1.4);
+      for (const l of c.legs) l.rotation.set(0, 0, 0);
+      p.y = groundAt(p.x, p.z);
+    }
+    return true;
+  }
+  // walk (wade) back to the stairs
+  const S = waterPark.stairs, dx = S.x - p.x, dz = S.z - p.z, d = Math.hypot(dx, dz);
+  if (d < 1.2) { st.phase = 0; st.s = 0; st.r = st.k++ % 2 ? waterPark.rideB : waterPark.rideA; return true; }
+  const spd = poolAt(p.x, p.z) ? 3 : 6;
+  st.pathT -= dt;
+  if (st.pathT <= 0) { st.pathT = 1.5; n.route = findPath(p.x, p.z, S.x, S.z, false); n.ri = 0; }
+  const step = followPath(n, p, spd, dt);
+  if (step && step[2]) { stepNPC(n, p, step[0], step[1], step[2]); n.face = Math.atan2(step[0], step[1]); }
+  else { const s = Math.min(d, spd * dt); p.x += dx / d * s; p.z += dz / d * s; n.face = Math.atan2(dx, dz); }
+  let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); c.root.rotation.y += df * Math.min(1, dt * 8);
+  p.y = groundAt(p.x, p.z);
+  animChar(c, dt, spd, false);
+  return true;
+}
+
 // what the player is standing on: the street, or the top of something low enough to jump onto
 const CLIMB_H = 3.3;
 function playerGround(x, z, y) {
@@ -2146,6 +2502,7 @@ function updatePee(dt) {
       hit.push = hit.push || { x: 0, z: 0 };
       hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
+      if (hit.sl && hit.sl.phase >= 0) { drops.splice(i, 1); continue; } // mid-ride: can't be knocked off
       if (hit.d.peeFan) {
         const fresh = !(hit.joy > 0);
         hit.joy = 1.4; hit.joyN = (hit.joyN || 0) + 1;
@@ -2169,6 +2526,14 @@ function updatePee(dt) {
       }
       if (!(hit.down > 0)) { hit.freak = Math.max(hit.freak || 0, 2.6); hit.hitAcc = (hit.hitAcc || 0) + 1 / 320; }
       if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
+      drops.splice(i, 1); continue;
+    }
+    const pq = poolAt(d.x, d.z);
+    if (pq && d.y <= pq.water) {
+      waterPark.stain = Math.min(1, waterPark.stain + 0.00035);
+      if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
+      if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
+      if (waterPark.stain > 0.08 && time - (waterPark.sayT || -99) > 9) { waterPark.sayT = time; poolGossip(); }
       drops.splice(i, 1); continue;
     }
     const gy = groundAt(d.x, d.z) + 0.02;
@@ -2256,8 +2621,12 @@ function step(dt) {
   if (mag > 0.92 && isTouch) run = true;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const target = mag * (run ? 18.5 : 11);
+  const wading = !!poolAt(player.pos.x, player.pos.z) && player.pos.y < -0.2;
+  const target = mag * (run ? 18.5 : 11) * (wading ? 0.5 : 1);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
+  ride.cool -= dt;
+  if (!ride.on && ride.cool <= 0 && player.ground && Math.hypot(player.pos.x - waterPark.stairs.x, player.pos.z - waterPark.stairs.z) < 1.9) startRide();
+  if (ride.on) { updateRide(dt); input.jump = false; mag = 0; }
   if (mag > 0.05) {
     const want = Math.atan2(mx, mz);
     let d = want - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -2266,9 +2635,10 @@ function step(dt) {
     player.pos.x += mx / L * player.speed * dt;
     player.pos.z += mz / L * player.speed * dt;
   }
-  if (input.jump && player.ground) { player.vy = 18.5; player.ground = false; beep(330, 660, 0.18, 'sine', 0.06); }
+  if (input.jump && player.ground) { player.vy = wading ? 12 : 18.5; player.ground = false; beep(330, 660, 0.18, 'sine', 0.06); }
   input.jump = false;
   const prevY = player.pos.y;
+  if (!ride.on) {
   player.vy -= 45 * dt; player.pos.y += player.vy * dt;
   const gy = playerGround(player.pos.x, player.pos.z, Math.max(prevY, player.pos.y));
   if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
@@ -2288,9 +2658,14 @@ function step(dt) {
   }
   for (const n of npcs) {
     const q = n.c.root.position, dx = player.pos.x - q.x, dz = player.pos.z - q.z, d = Math.hypot(dx, dz);
-    if (d < 2 && d > 0.01) { player.pos.x += dx / d * (2 - d); player.pos.z += dz / d * (2 - d); }
+    if (d < 2 && d > 0.01 && Math.abs(q.y - player.pos.y) < 3) { player.pos.x += dx / d * (2 - d); player.pos.z += dz / d * (2 - d); }
   }
-  const hitEdge = resolve(player.pos);
+  }
+  const hitEdge = ride.on ? false : resolve(player.pos);
+  // jumping into a pool: splash!
+  { const pq = poolAt(player.pos.x, player.pos.z);
+    if (pq && prevY > pq.water && player.pos.y <= pq.water) { waterSplash(player.pos.x, pq.water, player.pos.z, Math.min(2.2, 0.6 + Math.abs(player.vy) * 0.06 + (ride.landed ? 1 : 0))); ride.landed = false; if (!waterPark.swam) { waterPark.swam = true; sayMe('요이 물 시원하다!!! 줴줴이야', 2.4); } }
+  }
   edgeCool -= dt;
   const room = houseRooms.find(r => player.pos.x > r.x0 && player.pos.x < r.x1 && player.pos.z > r.z0 && player.pos.z < r.z1) || null;
   if (room && room !== inHouse) sayMe(ENTER_LINES[enterN++ % ENTER_LINES.length]);
@@ -2303,6 +2678,8 @@ function step(dt) {
   updateFestival(dt);
   updateSuperItem(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
+  if (ride.on && ride.phase === 1) { P.legs[0].rotation.set(-1.45, 0, 0.1); P.legs[1].rotation.set(-1.45, 0, -0.1); P.arms[0].rotation.set(0, 0, -2.6); P.arms[1].rotation.set(0, 0, 2.6); }
+  updateWaterPark(dt);
 
   // --- NPCs ---
   for (const n of npcs) {
@@ -2414,6 +2791,7 @@ function step(dt) {
     }
     if (n.avenge && !n.avenge.over) { updateAvenger(n, dt); continue; }
     if (n.d.peeFan && updateFan(n, p, dPlayer, dt)) continue;
+    if (n.d.slider && updateSlider(n, p, dt)) continue;
     if (n.flee > 0) {
       n.flee -= dt;
       const { rx, rz } = fleeStep(n, p, 14, dt, 0);
@@ -2448,7 +2826,7 @@ function step(dt) {
       if (!n.patrol) buildPatrol(n);
       const pt = n.patrol[n.pi], tx = pt.x, tz = pt.z;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      spd = n.d.fast ? 11 : n.d.yard ? 3.6 : 5;
+      spd = n.d.fast ? 11 : n.d.yard ? 3.6 : n.d.swim ? 2.6 : 5;
       if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
       else if (n.home || !losClear(p.x, p.z, tx, tz, n.indoors)) {
         // knocked off their route: find a way back around the houses instead of through them
@@ -2750,5 +3128,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
