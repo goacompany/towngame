@@ -606,7 +606,7 @@ const flowerBeds = [];
   const g = new THREE.Group();
   box(3.2, 1.8, 1.8, 0xfff3f8, 0, 1.5, 0, g);
   box(3.3, 0.25, 1.9, 0xff8fbf, 0, 2.5, 0, g);
-  box(3.2, 0.4, 1.82, 0x7fd1e8, 0, 0.9, 0, g);
+  box(3.24, 0.4, 1.84, 0x7fd1e8, 0, 0.9, 0, g);
   for (const s2 of [-1, 1]) { const w = cyl(0.45, 0.45, 0.25, 0x333333, s2 * 1.1, 0.45, 1, g, 14); w.rotation.x = Math.PI / 2; }
   for (const [c, x] of [[0xffe08a, -0.8], [0xff9ec4, 0], [0x9be38f, 0.8]]) {
     cyl(0.18, 0.05, 0.5, 0xd9a25e, x, 2.85, 0, g, 8);
@@ -719,7 +719,7 @@ function halfPipe(path, r, segs, inner, rim) {
     box(1.6, 9, 1.6, 0x3fb6e8, fx0, 4.5, WP.gate + s2 * 6.3); addCol(fx0, WP.gate + s2 * 6.3, 1.6, 1.6, 12);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1.2, 14, 10), mat(0xffd23f)); ball.position.set(fx0, 10.2, WP.gate + s2 * 6.3); ball.castShadow = true; scene.add(ball);
   }
-  box(1, 1.8, 14.2, 0xffffff, fx0, 8.2, WP.gate);
+  box(1, 1.8, 14.4, 0xffffff, fx0, 8.2, WP.gate);
   signBoard('골든 워터파크', 13.4, 1.6, fx0 - 0.55, 8.2, WP.gate, -Math.PI / 2, '#3fb6e8', '#ffffff', { border: '#ffd23f', shadow: '#1d6fa8', size: 0.66 });
   signBoard('골든 워터파크', 13.4, 1.6, fx0 + 0.55, 8.2, WP.gate, Math.PI / 2, '#3fb6e8', '#ffffff', { border: '#ffd23f', shadow: '#1d6fa8', size: 0.66 });
 
@@ -728,10 +728,11 @@ function halfPipe(path, r, segs, inner, rim) {
   const towerM = mat(0xff8f3f), postM = mat(0xffffff);
   for (const [px, pz] of [[TX0 + 0.5, TZ0 + 0.5], [TX1 - 0.5, TZ0 + 0.5], [TX0 + 0.5, TZ1 - 0.5], [TX1 - 0.5, TZ1 - 0.5]]) {
     cyl(0.45, 0.5, PY, postM, px, PY / 2, pz, scene, 10); addCol(px, pz, 1, 1, 14);
-    cyl(0.15, 0.15, 4.2, postM, px, PY + 2.2, pz, scene, 6);
+    cyl(0.18, 0.18, 7.3, postM, px, PY + 3.65, pz, scene, 6);
   }
   box(TX1 - TX0, 0.6, TZ1 - TZ0, towerM, (TX0 + TX1) / 2, PY - 0.3, (TZ0 + TZ1) / 2);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 2.6, 4), mat(0x3fb6e8)); roof.rotation.y = Math.PI / 4; roof.position.set((TX0 + TX1) / 2, PY + 5.5, (TZ0 + TZ1) / 2); roof.castShadow = true; scene.add(roof);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 2.6, 4), mat(0x3fb6e8)); roof.rotation.y = Math.PI / 4; roof.position.set((TX0 + TX1) / 2, PY + 8.75, (TZ0 + TZ1) / 2); roof.castShadow = true; scene.add(roof);
+  box(9.2, 0.3, 9.2, 0x2f9fd6, (TX0 + TX1) / 2, PY + 7.35, (TZ0 + TZ1) / 2, scene, false); // ceiling the posts hold up
   // railings (gaps where the slides start and the stairs arrive)
   box(TX1 - TX0, 1.1, 0.2, postM, (TX0 + TX1) / 2, PY + 0.55, TZ1 - 0.1, scene, false);
   box(0.2, 1.1, 3, postM, TX1 - 0.1, PY + 0.55, TZ0 + 1.5, scene, false);
@@ -749,7 +750,7 @@ function halfPipe(path, r, segs, inner, rim) {
     const st = box(0.25, 0.7, sl, towerM, SX + s2, PY / 2, (SZ0 + SZ1) / 2); st.rotation.x = ang;
     const rail = box(0.12, 0.12, sl, postM, SX + s2, PY / 2 + 1.3, (SZ0 + SZ1) / 2, scene, false); rail.rotation.x = ang;
   }
-  box(7.1, 0.6, 5.5, towerM, 136.95, PY - 0.3, 26.25); // one wide landing from the stairs to the platform
+  box(6.5, 0.6, 5.5, towerM, 137.25, PY - 0.3, 26.25); // one wide landing from the stairs to the platform
   for (const pz of [SZ0 + 4, SZ0 + 10]) { const y = PY * (1 - (pz - SZ0) / (SZ1 - SZ0)); for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, y, postM, SX + s2, y / 2, pz, scene, 6); }
   for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, PY, postM, SX + s2, PY / 2, 26.5, scene, 6);
   // walkable: the stairs (a ramp under the steps), the two landings and the platform; side rails keep you on them
@@ -761,10 +762,11 @@ function halfPipe(path, r, segs, inner, rim) {
   railCol((TX0 + TX1) / 2, TZ1 - 0.1, TX1 - TX0, 0.2, PY - 0.5, PY + 1.2);
   for (const x of [TX0 + 0.1, TX1 - 0.1]) railCol(x, TZ0 + 1.5, 0.2, 3, PY - 0.5, PY + 1.2);
   // more railings around the landings and the platform edges (gaps left at the two slide mouths)
-  for (const [x0, z0, x1, z1] of [[140.4, 23.5, 140.4, 29], [133.4, 23.5, 140.5, 23.5], [134, 28.9, 136.9, 28.9],
-    [TX0, TZ0, 128.4, TZ0], [131.6, TZ0, TX1, TZ0], [TX1, 23, TX1, 23.5]]) {
-    const w = Math.max(0.2, x1 - x0), d = Math.max(0.2, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    box(w, 1.1, d, postM, cx, PY + 0.55, cz, scene, false); railCol(cx, cz, w, d, PY - 0.5, PY + 1.2);
+  for (const [i, [x0, z0, x1, z1]] of [[140.4, 23.5, 140.4, 29], [133.4, 23.5, 140.5, 23.5], [134, 28.9, 136.9, 28.9],
+    [TX0, TZ0, 128.4, TZ0], [131.6, TZ0, TX1, TZ0], [TX1, 23, TX1, 23.5], [TX0, 23, TX0, 23.6], [TX0, 27.3, TX0, TZ1]].entries()) {
+    const e = (i + 1) * 0.013; // each rail a hair different, so where two meet their faces don't flicker
+    const w = Math.max(0.2, x1 - x0) + e, d = Math.max(0.2, z1 - z0) + e, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    box(w, 1.1 - e, d, postM, cx, PY + (1.1 - e) / 2, cz, scene, false); railCol(cx, cz, w, d, PY - 0.5, PY + 1.2);
   }
   // "ride here" mat at the bottom of the stairs
   box(3.2, 0.04, 2.6, 0xffd23f, SX, 0.08, SZ1 + 1.8, scene, false);
@@ -773,8 +775,8 @@ function halfPipe(path, r, segs, inner, rim) {
 
   // the slides. Each is the path the rider's bottom follows.
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const yellow = new THREE.CatmullRomCurve3([V(130, PY, 21.5), V(130, PY - 0.5, 18), V(128.5, 9.6, 13), V(131.5, 7.3, 8.5), V(129, 4.9, 4.8), V(130.5, 2.1, 1), V(130, 0.1, -3), V(130, -0.3, -6)], false, 'centripetal');
-  const sp = [V(127, PY, 25), V(122, PY - 0.4, 30.3)];
+  const yellow = new THREE.CatmullRomCurve3([V(130, PY + 0.03, TZ0), V(130, PY - 0.45, 17.6), V(128.5, 9.6, 13), V(131.5, 7.3, 8.5), V(129, 4.9, 4.8), V(130.5, 2.1, 1), V(130, 0.1, -3), V(130, -0.3, -6)], false, 'centripetal');
+  const sp = [V(TX0, PY + 0.03, 25.4), V(123.6, PY - 0.25, 27.6), V(121, PY - 0.5, 30.4)];
   for (let k = 0; k <= 26; k++) { const a = Math.PI / 2 + k / 26 * Math.PI * 2.5, y = PY - 0.8 - k / 26 * 8.2; sp.push(V(117 + Math.cos(a) * 7, y, 24 + Math.sin(a) * 7)); }
   sp.push(V(110.2, 2.4, 16), V(110.6, 0.9, 8), V(111, -0.1, 0), V(111, -0.3, -4));
   const blue = new THREE.CatmullRomCurve3(sp, false, 'centripetal');
@@ -794,8 +796,8 @@ function halfPipe(path, r, segs, inner, rim) {
   cyl(0.5, 0.6, PY - 1, postM, 117, (PY - 1) / 2, 24, scene, 10); addCol(117, 24, 1.2, 1.2, 14);
   // the way up: from the mat to the top of the stairs, then across the platform to the chosen slide
   const climb = end => new THREE.CatmullRomCurve3([V(SX, 0.06, SZ1 + 2), V(SX, 0.3, SZ1 - 0.3), V(SX, PY, SZ0 + 0.6), V(SX - 1.2, PY, 27), V(133, PY, 25.5), end], false, 'centripetal');
-  waterPark.rideA = { name: '노란 파도 슬라이드', climb: climb(V(130, PY, 22.2)), slide: yellow, at: V(130, PY, 21.6) };
-  waterPark.rideB = { name: '파란 회오리 슬라이드', climb: climb(V(127.6, PY, 25)), slide: blue, at: V(127.2, PY, 25) };
+  waterPark.rideA = { name: '노란 파도 슬라이드', climb: climb(V(130, PY, 22.2)), slide: yellow, at: V(130, PY, 21.2) };
+  waterPark.rideB = { name: '파란 회오리 슬라이드', climb: climb(V(127.4, PY, 25.4)), slide: blue, at: V(127.2, PY, 25.4) };
   for (const r of [waterPark.rideA, waterPark.rideB]) { r.climbL = r.climb.getLength(); r.slideL = r.slide.getLength(); }
 
   // sun loungers and umbrellas on the south deck, a snack bar, lifeguard chair, palms
@@ -3007,7 +3009,7 @@ function step(dt) {
   // or left out if there's no room, so the text never piles up on top of each other
   const cand = [];
   for (const n of npcs) {
-    if (!n.talking) continue;
+    if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
     const p = n.c.root.position;
     tmpV.set(p.x, 6.4, p.z).project(camera);
     if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.3) { n.el.style.visibility = 'hidden'; continue; }
