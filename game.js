@@ -1312,11 +1312,20 @@ function newFlower(x, z, bud) {
 }
 function bloom(bed, x, z) {
   // open the waiting buds first, so every flower in the bed ends up in bloom
-  const bud = bed.small && bed.small.pop();
+  // the bud closest to where the stream landed opens (only if it's actually under the stream)
+  let bud = null;
+  if (bed.small && bed.small.length) {
+    let bi = -1, bd = 2.3 * 2.3;
+    bed.small.forEach((f, k) => { const dd = (f.x - x) ** 2 + (f.z - z) ** 2; if (dd < bd) { bd = dd; bi = k; } });
+    if (bi >= 0) bud = bed.small.splice(bi, 1)[0];
+  }
   if (bud) { bud.hold = false; if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; } return; }
   if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
+  // a new flower where it landed, but only if there's room (no clumps)
+  const fx = clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), fz = clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4);
+  for (const f of flowerList) if ((f.x - fx) ** 2 + (f.z - fz) ** 2 < 0.8 * 0.8) return;
   bed.n++;
-  newFlower(clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4), false);
+  newFlower(fx, fz, false);
   if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; }
 }
 const fq = new THREE.Quaternion(), fe = new THREE.Euler(), fv = new THREE.Vector3(), fsc = new THREE.Vector3(), fmat = new THREE.Matrix4();
@@ -2091,17 +2100,13 @@ function updatePee(dt) {
     }
     if (boomed) { drops.splice(i, 1); continue; }
     // into a flower bed: flowers pop up where it lands
-    if (d.y < 6) {
-      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 7 && Math.abs(d.z - b.z) < 7);
+    if (d.y < 1.7) {
+      const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4.1 && Math.abs(d.z - b.z) < 4.1);
       if (bed) {
-        // generous zone: anywhere near or above a bed waters it, and flowers spread over the whole bed
-        const now = performance.now(), low = d.y < 1.5;
-        if (now - (bed.lastBloom || 0) > (low ? 35 : 60)) {
-          bed.lastBloom = now;
-          bloom(bed, d.x + rand(-1.5, 1.5), d.z + rand(-1.5, 1.5));
-          bloom(bed, bed.x + rand(-3.4, 3.4), bed.z + rand(-3.4, 3.4));
-        }
-        if (d.y < 0.8 && Math.abs(d.x - bed.x) < 4 && Math.abs(d.z - bed.z) < 4) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
+        // only where the stream actually lands on the bed (the soil or the flowers on it)
+        const now = performance.now();
+        if (now - (bed.lastBloom || 0) > 40) { bed.lastBloom = now; bloom(bed, d.x + rand(-1, 1), d.z + rand(-1, 1)); }
+        if (d.y < 0.8) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
       }
     }
     // into the fountain: the water slowly turns yellow
@@ -2297,16 +2302,6 @@ function step(dt) {
   updateFlowers(dt);
   updateFestival(dt);
   updateSuperItem(dt);
-  // peeing near a flower bed makes it bloom: just walk up to it while peeing
-  if (pee.on) for (const bed of flowerBeds) {
-    const dx = Math.max(0, Math.abs(player.pos.x - bed.x) - 4), dz = Math.max(0, Math.abs(player.pos.z - bed.z) - 4);
-    if (dx * dx + dz * dz > 11 * 11) continue;
-    // only when facing the bed (within ~60° of the bed's centre, or standing over it)
-    const tx = bed.x - player.pos.x, tz = bed.z - player.pos.z, tl = Math.hypot(tx, tz);
-    if (tl > 3 && (tx * Math.sin(player.face) + tz * Math.cos(player.face)) / tl < 0.5) continue;
-    bed.nearT = (bed.nearT || 0) - dt;
-    if (bed.nearT <= 0) { bed.nearT = 0.07; bloom(bed, bed.x + rand(-3.4, 3.4), bed.z + rand(-3.4, 3.4)); }
-  }
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
 
   // --- NPCs ---
