@@ -3413,25 +3413,42 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 // reel-style menu: the comments sheet
 {
   const C = [
-    ['안경 아저씨', '엄... 우리 동네 나왔다 줴줴이야', '2분', 812],
-    ['배불뚝이 아줌마', '요이 분수대 물 색깔 누가 바꿨냐 줴줴이야', '5분', 1204],
-    ['이장님', '예 이장입니다 오줌은 많이 쌀수록 좋습니다 줴줴이야', '7분', 3021],
-    ['슬라이드 언니', '요이 미끄럼틀 1.5배 빠른 거 실화임 줴줴이야', '12분', 640],
-    ['조깅맨', '엄... 뛰다가 차에 치였는데 기분 좋음 줴줴이야', '15분', 377],
-    ['배달 기사님', '예 운전 똑바로 하겠습니다 줴줴이야', '21분', 255],
-    ['새치 안경 형', '요이 나 나온 장면 몇 초임 줴줴이야', '33분', 98],
-    ['등산복 아저씨', '엄... 바다는 이길 수 없다 줴줴이야', '41분', 431],
-    ['축제 알바생', '예 축제 왜 하는지 저도 모름 줴줴이야', '1시간', 902],
-    ['수영장 관리인', '요이 수영장 원래 노란색 맞습니다 줴줴이야', '1시간', 1550],
-    ['꽃집 사장님', '엄... 꽃이 왜 이렇게 잘 피지 줴줴이야', '2시간', 287],
-    ['지나가던 사람', '예 골든마을 이사 가고 싶다 줴줴이야', '3시간', 76],
+    ['감성러', '이마을에서는 <이부분 진짜 감동', '1분', 4812],
+    ['편집충', "형님😭🙏 궁금한 게 있는데, 이번엔 왜 '티키 펑크(Tiki Phonk)'를 안 쓰셨어요? 🗿 솔직히 티키 펑크를 썼으면 전체적인 분위기랑 완벽하게 어우러져서 훨씬 더 에너지가 넘치는 편집물이 됐을 것 같아요 ⚡🔥 베이스랑 카우벨, 그리고 전반적인 분위기가 진짜 끝내줬을 텐데 말이죠 🎧💥 이런 스타일을 기대하고 있었거든요. 티키 펑크를 쓰면 영상이 훨씬 매끄러우면서도 강렬해지고, 보는 맛이 훨씬 살아나니까요 👌💯 물론 지금 편집도 아주 깔끔하고 좋았어요 🍷 하지만 티키 펑크를 썼다면 차원이 다른 결과물이 나왔을 거예요 🧨 왜곡된 비트가 화면 전환이랑 딱 맞아떨어질 때의 그 느낌은 정말 대체 불가능하죠 😭 화면이 번쩍이거나 줌인될 때, 그리고 움직임 하나하나가 훨씬 더 강렬하게 다가왔을 거예요 🕳️ 음악이 편집물에 일종의 '아우라'를 불어넣어 주는 셈이죠 👁️🗿 비트가 터지는 순간, 모든 게 갑자기 영화 같으면서도 위험한 분위기로 바뀌거든요 😈⚔️ 형님 편집 스타일 자체가 티키 펑크랑 정말 찰떡이에요 🤝 속도감, 화면 전환, 효과까지—모든 요소가 그런 공격적인 에너지를 갈구하고 있달까요 🔥 영상이 전환되는 타이밍에 딱 맞춰 베이스가 터진다고 상상해 보세요 💥", '3분', 2977],
+    ['이장님', '예 골든마을 이장입니다 우리 마을은 네모 블록 집들이 바둑판처럼 모여 있는 섬마을입니다 줴줴이야', '6분', 3021],
+    ['안경 아저씨', '엄... 마을 한가운데 분수대 광장 있고 꽃밭이 네 군데 있음 줴줴이야', '9분', 812],
+    ['꽃집 사장님', '요이 꽃밭 봉오리는 물(?)을 맞아야 핀다는 소문 있음 줴줴이야', '14분', 1287],
+    ['배불뚝이 아줌마', '예 분수대 꽉 채우고 꽃 다 피우면 분수 꼭지에서 뭐가 나온대 줴줴이야', '18분', 1904],
+    ['슬라이드 언니', '요이 동쪽에 워터파크 있음 풀장 두 개에 미끄럼틀 두 개 줴줴이야', '25분', 640],
+    ['축제 알바생', '엄... 축제 광장은 북동쪽 무대랑 노점 있음 매일 춤춤 줴줴이야', '31분', 902],
+    ['배달 기사님', '예 마을 도로에 차 많이 다니니까 길 건널 때 조심 줴줴이야', '44분', 255],
+    ['등산복 아저씨', '엄... 섬 끝은 해변이고 바다는 아무리 해도 안 바뀜 줴줴이야', '1시간', 431],
+    ['이장님 비서', '요이 이장님 댁은 남서쪽 돌담 집 대문에 이장님 댁 간판 있음 줴줴이야', '2시간', 377],
   ];
   const cols = ['#ff8a3d', '#4ba3ff', '#ff5d8f', '#36c08a', '#a46cff', '#f2b705'];
-  $('cList').innerHTML = C.map(([n, t, w, l], i) => `<div class="c"><span class="av" style="background:${cols[i % cols.length]}">${n[0]}</span><div class="tx"><small>${n} · ${w}</small>${t}</div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`).join('');
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const row = (n, t, w, l, col) => `<div class="c"><span class="av" style="background:${col}">${esc([...n][0])}</span><div class="tx"><small>${esc(n)} · ${w}</small>${esc(t)}</div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
+  let mine = [];
+  try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]'); } catch (_) {}
+  const draw = () => {
+    $('cList').innerHTML = mine.map(t => row('나', t, '방금', 0, '#1d2433')).reverse().join('') + C.map(([n, t, w, l], i) => row(n, t, w, l, cols[i % cols.length])).join('');
+    $('cCount').textContent = (3021 + mine.length).toLocaleString();
+    $('mCmtN').textContent = (3021 + mine.length).toLocaleString();
+  };
+  draw();
+  const post = () => {
+    const inp = $('cInput'), t = inp.value.trim().slice(0, 200); if (!t) return;
+    mine.push(t); if (mine.length > 50) mine.shift();
+    try { localStorage.setItem('golden-cmts', JSON.stringify(mine)); } catch (_) {}
+    inp.value = ''; draw(); $('cList').scrollTop = 0;
+  };
+  $('cSend').addEventListener('click', post);
+  $('cInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); post(); } });
   const sh = $('cmts'), open = on => { sh.classList.toggle('on', on); document.body.classList.toggle('cmtOpen', on); };
   $('mCmt').addEventListener('click', () => open(true));
   $('cmtX').addEventListener('click', () => open(false));
   sh.addEventListener('click', e => { if (e.target === sh) open(false); });
+  sh.addEventListener('pointerup', e => e.stopPropagation()); // typing a comment shouldn't flip to full screen
   $('cList').addEventListener('click', e => { const k = e.target.closest('.lk'); if (!k) return; const on = k.classList.toggle('on'); k.lastChild.textContent = (+k.dataset.n + (on ? 1 : 0)).toLocaleString(); });
 }
 // reel-style menu: like button
