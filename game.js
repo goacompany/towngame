@@ -511,15 +511,15 @@ const festLights = [];
   for (let k = 0; k < 5; k++) { const c = [0xff4f6d, 0xffd23f, 0x3f9bff, 0x5ad17a, 0xb07cff][k]; cyl(0.35, 0.5, 0.8, mat(c, { emissive: c }), X - 6 + k * 3, 9.4, SZ - 3.9, scene, 10); }
   // poles with strings of lights and bunting criss-crossing the square
   const poles = [[-H + 1, -H + 9], [H - 1, -H + 9], [-H + 1, 0], [H - 1, 0], [-H + 1, H - 1], [H - 1, H - 1]];
-  for (const [px, pz] of poles) { cyl(0.18, 0.22, 8, 0x6b4428, X + px, 4, Z + pz, scene, 8); addCol(X + px, Z + pz, 0.6, 0.6); }
+  for (const [px, pz] of poles) { cyl(0.18, 0.22, 12, 0x6b4428, X + px, 6, Z + pz, scene, 8); addCol(X + px, Z + pz, 0.6, 0.6); }
   const bulbG = new THREE.SphereGeometry(0.22, 8, 6), flagG = new THREE.BufferGeometry();
   flagG.setAttribute('position', new THREE.Float32BufferAttribute([-0.45, 0, 0, 0.45, 0, 0, 0, -0.9, 0], 3)); flagG.computeVertexNormals();
   const BUL = [0xffe38a, 0xff9f6b, 0x9fe0ff, 0xffb3d9, 0xc9ffb0], FLG = [0xff4f6d, 0xffd23f, 0x3f9bff, 0x5ad17a, 0xb07cff, 0xff8f3f];
   const string = (a, b, kind) => {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.4);
     for (let k = 1; k < n; k++) {
-      const t = k / n, sag = Math.sin(t * Math.PI) * 1.4;
-      const x = X + a[0] + (b[0] - a[0]) * t, z = Z + a[1] + (b[1] - a[1]) * t, y = 7.6 - sag;
+      const t = k / n, sag = Math.sin(t * Math.PI) * 1.2;
+      const x = X + a[0] + (b[0] - a[0]) * t, z = Z + a[1] + (b[1] - a[1]) * t, y = 11.6 - sag;
       if (kind === 'light') festLights.push([x, y - 0.25, z, BUL[k % BUL.length]]);
       else {
         const m = new THREE.Mesh(flagG, mat(FLG[k % FLG.length], { side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2; scene.add(m);
@@ -1007,15 +1007,28 @@ const clouds = [];
 }
 
 // ---------- blocky characters ----------
-function faceTex(o, blink) {
+function faceTex(o, blink, angry) {
   return canvasTex(256, 256, (x) => {
     x.fillStyle = o.skin; x.fillRect(0, 0, 256, 256);
     const ey = 118, ex = [84, 172];
     x.lineCap = 'round';
     // brows
     x.strokeStyle = o.brow || '#5a3a22'; x.lineWidth = 13;
-    for (const [i, e] of ex.entries()) { x.beginPath(); x.moveTo(e - 28, ey - 52 + (i ? -4 : 4)); x.lineTo(e + 26, ey - 52 + (i ? 4 : -4)); x.stroke(); }
-    if (blink) {
+    if (angry) { // thick brows slammed down toward the nose
+      x.lineWidth = 17;
+      for (const [i, e] of ex.entries()) { x.beginPath(); x.moveTo(e - 30, ey - 58 + (i ? 22 : -4)); x.lineTo(e + 28, ey - 58 + (i ? -4 : 22)); x.stroke(); }
+      x.fillStyle = 'rgba(230,40,40,.35)'; for (const e of ex) { x.beginPath(); x.ellipse(e - 4, ey + 50, 24, 13, 0, 0, 7); x.fill(); }
+    } else for (const [i, e] of ex.entries()) { x.beginPath(); x.moveTo(e - 28, ey - 52 + (i ? -4 : 4)); x.lineTo(e + 26, ey - 52 + (i ? 4 : -4)); x.stroke(); }
+    if (angry) {
+      // narrowed eyes: the top lid cuts across at an angle, small glaring pupils
+      for (const [i, e] of ex.entries()) {
+        x.save(); x.beginPath(); x.moveTo(e - 34, ey - 8 + (i ? 14 : -8)); x.lineTo(e + 34, ey - 8 + (i ? -8 : 14)); x.lineTo(e + 34, ey + 40); x.lineTo(e - 34, ey + 40); x.clip();
+        x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 8;
+        x.beginPath(); x.ellipse(e, ey + 4, 27, 24, 0, 0, 7); x.fill(); x.stroke();
+        x.fillStyle = '#111'; x.beginPath(); x.arc(e + (i ? -5 : 5), ey + 10, 9, 0, 7); x.fill(); x.restore();
+        x.strokeStyle = '#111'; x.lineWidth = 8; x.beginPath(); x.moveTo(e - 30, ey - 8 + (i ? 14 : -8)); x.lineTo(e + 30, ey - 8 + (i ? -8 : 14)); x.stroke();
+      }
+    } else if (blink) {
       x.strokeStyle = '#111'; x.lineWidth = 9;
       for (const e of ex) { x.beginPath(); x.moveTo(e - 22, ey + 4); x.quadraticCurveTo(e, ey + 14, e + 22, ey + 4); x.stroke(); }
     } else {
@@ -1035,7 +1048,10 @@ function faceTex(o, blink) {
     if (o.mustache) { x.fillStyle = '#3b2616'; x.beginPath(); x.ellipse(110, 186, 26, 11, 0.2, 0, 7); x.ellipse(146, 186, 26, 11, -0.2, 0, 7); x.fill(); }
     // mouth
     x.strokeStyle = '#2a1a12'; x.lineWidth = 8;
-    if (o.mouth === 'open') {
+    if (angry) { // gritted teeth
+      x.fillStyle = '#fff'; x.beginPath(); x.roundRect(94, 182, 68, 26, 8); x.fill(); x.stroke();
+      x.lineWidth = 4; x.beginPath(); x.moveTo(96, 195); x.lineTo(160, 195); for (const tx of [111, 128, 145]) { x.moveTo(tx, 184); x.lineTo(tx, 206); } x.stroke();
+    } else if (o.mouth === 'open') {
       x.fillStyle = '#7a1f2b'; x.beginPath(); x.ellipse(128, 202, 22, 16, 0, 0, 7); x.fill(); x.stroke();
       x.fillStyle = '#ff8fa3'; x.beginPath(); x.ellipse(128, 210, 12, 6, 0, 0, 7); x.fill();
     } else { x.beginPath(); x.arc(128, 180, 34, 0.25 * Math.PI, 0.75 * Math.PI); x.stroke(); }
@@ -1177,7 +1193,7 @@ function makeChar(o) {
     const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.0, 0.8, 0.6); mid.position.set(0, 0.1, 0.3); mid.castShadow = true; butt.add(mid);
   }
   for (const node of [body, head, ...arms, ...legs, butt]) if (node) bakeChildren(node, [torso, head, belly]);
-  return { root, body, head, arms, legs, butt, belly, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
+  return { o, root, body, head, arms, legs, butt, belly, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
 }
 function animChar(c, dt, speed, air) {
   c.blinkT -= dt;
@@ -1460,15 +1476,19 @@ function startAvenge(n) {
   const c = n.c;
   n.revenge = false; n.freak = 0; n.flee = 0; n.route = null; n.home = null;
   n.avenge = n.avenge && !n.avenge.over ? n.avenge : { ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 };
+  c.faceCalm ??= c.faceOpen; c.faceAngry ??= new THREE.MeshLambertMaterial({ map: faceTex(c.o, false, true) }); c.faceOpen = c.faceAngry;
   c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
   n.el.lastChild.textContent = pickFrom(AVENGE_START, ''); n.el.classList.add('angry');
   n.talking = true; n.talkT = 3; n.el.style.display = '';
   beep(300, 180, 0.25, 'square', 0.06);
 }
-function endAvenge(n) {
+function endAvenge(n, beaten) {
   n.el.lastChild.textContent = pickFrom(AVENGE_END, ''); n.el.classList.remove('angry');
   n.avenge.over = true; // keeps its drops flying until they land
-  n.flee = 1.2; n.wait = 0;
+  const c = n.c; if (c.faceCalm) c.faceOpen = c.faceCalm;
+  // beaten: flat on their back for a moment, then up and away (the "down" state does the falling)
+  if (beaten) { n.down = 1; n.fallP = 0; n.downT = 2.4; n.downTime = 0; n.freak = 0; n.route = null; }
+  else { n.flee = 1.2; n.wait = 0; }
 }
 function updateAvenger(n, dt) {
   const c = n.c, p = c.root.position, A = n.avenge;
@@ -2557,7 +2577,7 @@ function updatePee(dt) {
         // fighting back: every drop that lands knocks their pee gauge down
         const A = hit.avenge; A.ammo -= GAUGE_PER_DROP; A.flinch = 0.15;
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
-        if (A.ammo <= 0) { A.ammo = 0; endAvenge(hit); beep(500, 120, 0.4, 'triangle', 0.07); }
+        if (A.ammo <= 0) { A.ammo = 0; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
         drops.splice(i, 1); continue;
       }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
