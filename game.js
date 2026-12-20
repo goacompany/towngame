@@ -727,46 +727,52 @@ function halfPipe(path, r, segs, inner, rim) {
   const PY = 12, TX0 = 126, TX1 = 134, TZ0 = 20, TZ1 = 28;
   const towerM = mat(0xff8f3f), postM = mat(0xffffff);
   for (const [px, pz] of [[TX0 + 0.5, TZ0 + 0.5], [TX1 - 0.5, TZ0 + 0.5], [TX0 + 0.5, TZ1 - 0.5], [TX1 - 0.5, TZ1 - 0.5]]) {
-    cyl(0.45, 0.5, PY, postM, px, PY / 2, pz, scene, 10); addCol(px, pz, 1, 1, 14);
-    cyl(0.18, 0.18, 7.3, postM, px, PY + 3.65, pz, scene, 6);
+    cyl(0.45, 0.5, PY - 0.6, postM, px, (PY - 0.6) / 2, pz, scene, 10); addCol(px, pz, 1, 1, 14);
+    cyl(0.18, 0.18, 7.25, postM, px, PY + 3.66, pz, scene, 6);
   }
   box(TX1 - TX0, 0.6, TZ1 - TZ0, towerM, (TX0 + TX1) / 2, PY - 0.3, (TZ0 + TZ1) / 2);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 2.6, 4), mat(0x3fb6e8)); roof.rotation.y = Math.PI / 4; roof.position.set((TX0 + TX1) / 2, PY + 8.75, (TZ0 + TZ1) / 2); roof.castShadow = true; scene.add(roof);
   box(9.2, 0.3, 9.2, 0x2f9fd6, (TX0 + TX1) / 2, PY + 7.35, (TZ0 + TZ1) / 2, scene, false); // ceiling the posts hold up
   // railings (gaps where the slides start and the stairs arrive)
-  box(TX1 - TX0, 1.1, 0.2, postM, (TX0 + TX1) / 2, PY + 0.55, TZ1 - 0.1, scene, false);
-  box(0.2, 1.1, 3, postM, TX1 - 0.1, PY + 0.55, TZ0 + 1.5, scene, false);
-  box(0.2, 1.1, 3, postM, TX0 + 0.1, PY + 0.55, TZ0 + 1.5, scene, false);
-  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 2.4, TZ1 + 0.05, 0, '#ffd23f', '#e0453a', { size: 0.62 });
-  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 2.4, TZ1 - 0.05, Math.PI, '#ffd23f', '#e0453a', { size: 0.62 });
+  // (the railings themselves are built further down, once the landing is known)
+  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 1.98, TZ1 + 0.02, 0, '#ffd23f', '#e0453a', { size: 0.62 });
+  signBoard('워터 슬라이드', 6, 1.1, (TX0 + TX1) / 2, PY + 1.98, TZ1 - 0.22, Math.PI, '#ffd23f', '#e0453a', { size: 0.62 });
   // stairs (x 137..140, from z 45 down at the bottom to z 29 at the top) and the landing
   const SX = 138.5, SZ0 = 29, SZ1 = 45, NST = 24;
   for (let k = 0; k < NST; k++) {
     const y = (k + 1) * PY / NST, z = SZ1 - (k + 0.5) * (SZ1 - SZ0) / NST;
-    box(3, 0.22, (SZ1 - SZ0) / NST + 0.05, 0xd9d0c0, SX, y - 0.11, z, scene, false);
+    const dz = (SZ1 - SZ0) / NST + (k === NST - 1 ? -0.02 : 0.05);
+    box(3, 0.22, dz, 0xd9d0c0, SX, y - 0.11, k === NST - 1 ? SZ0 + 0.01 + dz / 2 : z, scene, false);
   }
   const sl = Math.hypot(SZ1 - SZ0, PY), ang = Math.atan2(PY, SZ1 - SZ0);
   for (const s2 of [-1.6, 1.6]) {
     const st = box(0.25, 0.7, sl, towerM, SX + s2, PY / 2, (SZ0 + SZ1) / 2); st.rotation.x = ang;
-    const rail = box(0.12, 0.12, sl, postM, SX + s2, PY / 2 + 1.3, (SZ0 + SZ1) / 2, scene, false); rail.rotation.x = ang;
+    const rail = box(0.12, 0.12, sl, postM, SX + s2, PY / 2 + 1.34, (SZ0 + SZ1) / 2, scene, false); rail.rotation.x = ang;
   }
   box(6.5, 0.6, 5.5, towerM, 137.25, PY - 0.3, 26.25); // one wide landing from the stairs to the platform
-  for (const pz of [SZ0 + 4, SZ0 + 10]) { const y = PY * (1 - (pz - SZ0) / (SZ1 - SZ0)); for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, y, postM, SX + s2, y / 2, pz, scene, 6); }
-  for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, PY, postM, SX + s2, PY / 2, 26.5, scene, 6);
+  for (const pz of [SZ0 + 4, SZ0 + 10]) { const y = PY * (1 - (pz - SZ0) / (SZ1 - SZ0)); for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, y - 0.3, postM, SX + s2, (y - 0.3) / 2, pz, scene, 6); }
+  for (const s2 of [-1.4, 1.4]) cyl(0.2, 0.2, PY - 0.6, postM, SX + s2, (PY - 0.6) / 2, 26.5, scene, 6);
   // walkable: the stairs (a ramp under the steps), the two landings and the platform; side rails keep you on them
   waterPark.walk.push({ x0: SX - 1.5, x1: SX + 1.5, z0: SZ0, z1: SZ1, h: (x, z) => Math.min(PY, (SZ1 - z) / (SZ1 - SZ0) * PY + 0.5) });
   for (const [x0, x1, z0, z1] of [[TX0, TX1, TZ0, TZ1], [133.4, 140.5, 23.5, SZ0 + 0.01]]) waterPark.walk.push({ x0, x1, z0, z1, h: () => PY });
   const railCol = (cx, cz, w, d, y0, h) => { addCol(cx, cz, w, d, h); colliders[colliders.length - 1].y0 = y0; };
   for (const s2 of [-2, 2]) railCol(SX + s2, (SZ0 + SZ1) / 2 + 0.5, 0.2, SZ1 - SZ0 + 1, 0, PY + 1.3);
   railCol(SX, SZ0 - 0.1, 3.2, 0.2, 0, PY - 2.5);                   // no sneaking in under the stairs
-  railCol((TX0 + TX1) / 2, TZ1 - 0.1, TX1 - TX0, 0.2, PY - 0.5, PY + 1.2);
-  for (const x of [TX0 + 0.1, TX1 - 0.1]) railCol(x, TZ0 + 1.5, 0.2, 3, PY - 0.5, PY + 1.2);
-  // more railings around the landings and the platform edges (gaps left at the two slide mouths)
-  for (const [i, [x0, z0, x1, z1]] of [[140.4, 23.5, 140.4, 29], [133.4, 23.5, 140.5, 23.5], [134, 28.9, 136.9, 28.9],
-    [TX0, TZ0, 128.4, TZ0], [131.6, TZ0, TX1, TZ0], [TX1, 23, TX1, 23.5], [TX0, 23, TX0, 23.6], [TX0, 27.3, TX0, TZ1]].entries()) {
-    const e = (i + 1) * 0.013; // each rail a hair different, so where two meet their faces don't flicker
-    const w = Math.max(0.2, x1 - x0) + e, d = Math.max(0.2, z1 - z0) + e, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    box(w, 1.1 - e, d, postM, cx, PY + (1.1 - e) / 2, cz, scene, false); railCol(cx, cz, w, d, PY - 0.5, PY + 1.2);
+  // one railing outline round the platform + landing: pieces butt end to end (no overlaps), openings at
+  // the yellow mouth (south), the blue mouth (west) and where the stairs arrive (north of the landing)
+  const RH = 1.4;
+  for (const [x0, x1, z0, z1] of [
+    [TX0, 128.4, TZ0, TZ0 + 0.2], [131.6, TX1, TZ0, TZ0 + 0.2],          // platform south, either side of the yellow mouth
+    [TX1 - 0.2, TX1, TZ0 + 0.2, 23.5],                                    // platform east, up to the landing
+    [TX1 - 0.2, 140.5, 23.5, 23.7],                                       // landing south
+    [140.3, 140.5, 23.7, 28.8],                                           // landing east
+    [140.1, 140.5, 28.8, SZ0], [TX1, 136.9, 28.8, SZ0],                   // landing north, either side of the stairs
+    [TX1, TX1 + 0.2, TZ1, 28.8],                                          // the step between landing and platform
+    [TX0, TX1 + 0.2, TZ1 - 0.2, TZ1],                                     // platform north
+    [TX0, TX0 + 0.2, TZ0 + 0.2, 23.6], [TX0, TX0 + 0.2, 27.3, TZ1 - 0.2]  // platform west, either side of the blue mouth
+  ]) {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    box(w, RH, d, postM, cx, PY + RH / 2, cz, scene, false); railCol(cx, cz, w, d, PY - 0.5, PY + RH);
   }
   // "ride here" mat at the bottom of the stairs
   box(3.2, 0.04, 2.6, 0xffd23f, SX, 0.08, SZ1 + 1.8, scene, false);
