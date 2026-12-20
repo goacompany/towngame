@@ -3403,13 +3403,37 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'Escape') { if (askPanel.classList.contains('on')) openAsk(false); else openSet(!setPanel.classList.contains('on')); } });
 applyGfx(); syncSet(); if (opts.view === '3') setView(false);
 
-$('loading').textContent = '준비 완료!';
+$('loading').textContent = '준비 완료!'; $('loading').classList.add('done');
 // main menu: how-to panel and a villager who keeps chatting
 const howPanel = $('how');
 $('howBtn').addEventListener('click', () => howPanel.classList.add('on'));
 $('howClose').addEventListener('click', () => howPanel.classList.remove('on'));
 howPanel.addEventListener('pointerdown', e => { if (e.target === howPanel) howPanel.classList.remove('on'); });
 try { localStorage.removeItem('golden-caps'); } catch (_) {}
+// reel-style menu: the comments sheet
+{
+  const C = [
+    ['안경 아저씨', '엄... 우리 동네 나왔다 줴줴이야', '2분', 812],
+    ['배불뚝이 아줌마', '요이 분수대 물 색깔 누가 바꿨냐 줴줴이야', '5분', 1204],
+    ['이장님', '예 이장입니다 오줌은 많이 쌀수록 좋습니다 줴줴이야', '7분', 3021],
+    ['슬라이드 언니', '요이 미끄럼틀 1.5배 빠른 거 실화임 줴줴이야', '12분', 640],
+    ['조깅맨', '엄... 뛰다가 차에 치였는데 기분 좋음 줴줴이야', '15분', 377],
+    ['배달 기사님', '예 운전 똑바로 하겠습니다 줴줴이야', '21분', 255],
+    ['새치 안경 형', '요이 나 나온 장면 몇 초임 줴줴이야', '33분', 98],
+    ['등산복 아저씨', '엄... 바다는 이길 수 없다 줴줴이야', '41분', 431],
+    ['축제 알바생', '예 축제 왜 하는지 저도 모름 줴줴이야', '1시간', 902],
+    ['수영장 관리인', '요이 수영장 원래 노란색 맞습니다 줴줴이야', '1시간', 1550],
+    ['꽃집 사장님', '엄... 꽃이 왜 이렇게 잘 피지 줴줴이야', '2시간', 287],
+    ['지나가던 사람', '예 골든마을 이사 가고 싶다 줴줴이야', '3시간', 76],
+  ];
+  const cols = ['#ff8a3d', '#4ba3ff', '#ff5d8f', '#36c08a', '#a46cff', '#f2b705'];
+  $('cList').innerHTML = C.map(([n, t, w, l], i) => `<div class="c"><span class="av" style="background:${cols[i % cols.length]}">${n[0]}</span><div class="tx"><small>${n} · ${w}</small>${t}</div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`).join('');
+  const sh = $('cmts'), open = on => { sh.classList.toggle('on', on); document.body.classList.toggle('cmtOpen', on); };
+  $('mCmt').addEventListener('click', () => open(true));
+  $('cmtX').addEventListener('click', () => open(false));
+  sh.addEventListener('click', e => { if (e.target === sh) open(false); });
+  $('cList').addEventListener('click', e => { const k = e.target.closest('.lk'); if (!k) return; const on = k.classList.toggle('on'); k.lastChild.textContent = (+k.dataset.n + (on ? 1 : 0)).toLocaleString(); });
+}
 // reel-style menu: like button
 $('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)

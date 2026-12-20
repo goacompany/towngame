@@ -59,26 +59,44 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #start .cap{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 20px);left:0;right:0;text-align:center;pointer-events:none}
 #start .cap1{font:clamp(30px,6vw,64px)/1.05 "Black Han Sans",Jua,sans-serif;color:#fff;-webkit-text-stroke:clamp(6px,.9vw,10px) #111;paint-order:stroke fill}
 @keyframes capPop{from{transform:scale(.6) rotate(-4deg);opacity:0}}
-#start .side{position:absolute;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-62%);display:flex;flex-direction:column;gap:16px;align-items:center}
+#start .side{position:absolute;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:16px;align-items:center}
 #start .sbtn{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#fff;font:14px Jua,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.6);cursor:pointer;padding:0}
 #start .sbtn svg{width:36px;height:36px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 #start .sbtn.on svg path{fill:#ff3b5c;stroke:#ff3b5c}
 #start .sbtn.on svg{animation:likePop .4s}
 @keyframes likePop{40%{transform:scale(1.35)}}
-#start .foot{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));max-width:38vw;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#start .foot{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));max-width:min(30vw,340px);text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #start .who{display:flex;align-items:center;gap:8px;font-size:17px}
 #start .ava{width:32px;height:32px;border-radius:50%;background:var(--sun);color:#1d2433;display:grid;place-items:center;font:18px "Black Han Sans",sans-serif;border:2px solid #fff;text-shadow:none}
 #start .fol{border:1.5px solid #fff;border-radius:8px;padding:0 8px;font-size:13px}
-#start .desc{margin:6px 0 4px;font-size:14px;line-height:1.35}
+#start .desc b{white-space:nowrap}
+#start .desc{margin:6px 0 4px;font-size:13px;line-height:1.4;color:#e8f4ff;font-weight:bold}
 #start .music{font-size:13px;white-space:nowrap;overflow:hidden;width:min(260px,34vw)}
 #start .music span{display:inline-block;padding-left:100%;animation:ticker 9s linear infinite}
 @keyframes ticker{to{transform:translateX(-100%)}}
 #start .cta .btn{white-space:nowrap;flex:none}
-#start .cta{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px));display:flex;gap:12px;align-items:center}
+#start .cta{position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px));display:flex;gap:12px;align-items:center}
 #go{height:clamp(52px,11vh,66px);padding:0 26px;background:var(--sun);font:clamp(20px,3vw,28px) "Black Han Sans",Jua,sans-serif;animation:goPulse 1.4s ease-in-out infinite}
 @keyframes goPulse{50%{transform:scale(1.06)}}
 #howBtn{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));height:46px;padding:0 16px;white-space:nowrap;font:clamp(16px,2.2vw,20px) "Black Han Sans",Jua,sans-serif}
-#loading{position:absolute;right:0;bottom:100%;margin-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#loading.done{display:none}
+#loading{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#cmts{position:absolute;inset:0;display:none;background:rgba(0,0,0,.35);z-index:3}
+#cmts.on{display:block}
+body.cmtOpen #gear{display:none}
+#cmts .sheet{position:absolute;right:0;top:0;bottom:0;width:min(400px,46vw);background:#fff;color:#1d2433;border-radius:18px 0 0 18px;display:flex;flex-direction:column;animation:sheetIn .25s ease-out;text-shadow:none}
+@keyframes sheetIn{from{transform:translateX(100%)}}
+#cmts .cHead{display:flex;align-items:center;justify-content:center;position:relative;padding:12px;border-bottom:1px solid #eee;font-size:16px}
+#cmtX{position:absolute;right:10px;top:6px;width:36px;height:36px;border:0;background:none;font-size:20px;cursor:pointer;color:#1d2433}
+#cmts .cList{flex:1;overflow-y:auto;padding:6px 14px;touch-action:pan-y}
+#cmts .c{display:flex;gap:10px;padding:8px 0;align-items:flex-start}
+#cmts .c .av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:15px "Black Han Sans",sans-serif;color:#fff}
+#cmts .c .tx{flex:1;font-size:14px;line-height:1.35}
+#cmts .c .tx small{display:block;color:#8a93a3;font-size:12px}
+#cmts .c .lk{flex:none;text-align:center;color:#8a93a3;font-size:11px;cursor:pointer}
+#cmts .c .lk i{display:block;font-style:normal;font-size:16px}
+#cmts .c .lk.on i{color:#ff3b5c}
+#cmts .cIn{margin:8px 12px calc(10px + env(safe-area-inset-bottom));padding:10px 14px;border-radius:20px;background:#f1f3f6;color:#8a93a3;font-size:14px}
 #start .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #start .flash.go{animation:flash .28s ease-out}
 @keyframes flash{from{opacity:.55}}
@@ -147,17 +165,18 @@ body.desk .touchonly{display:none}
   <div class="cap"><div class="cap1">이 마을에서는...</div></div>
   <div class="side">
     <button class="sbtn" id="mLike" aria-label="좋아요"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mLikeN">12.4만</b></button>
-    <div class="sbtn"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b>3,021</b></div>
+    <button class="sbtn" id="mCmt" aria-label="댓글"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b>3,021</b></button>
     <div class="sbtn"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>공유</b></div>
   </div>
   <div class="foot">
     <div class="who"><span class="ava">G</span><b id="townName">골든마을</b><span class="fol">팔로우</span></div>
-    <div class="desc">골든마을 오면 다들 이렇게 됨 줴줴이야<br>#이마을에서는 #골든마을</div>
+    <div class="desc"><b>#이마을에서는</b> <b>#골든마을</b> <b>#줴줴이야</b> <b>#요이</b> <b>#엄</b> <b>#병맛게임</b> <b>#마을게임</b> <b>#이장님</b> <b>#워터파크</b> <b>#미다스의고추</b> <b>#분수대</b> <b>#축제</b> <b>#릴스</b> <b>#추천</b> <b>#떡상기원</b></div>
     <div class="music">♪ <span>줴줴이야 (원본 사운드) · 골든마을 주민들</span></div>
   </div>
   <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button></div>
   <button class="btn" id="howBtn">? 조작법</button>
   <div class="flash" id="mFlash"></div>
+  <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 3,021</b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div class="cIn">요이 댓글 달기... 줴줴이야</div></div></div>
 </div>
 <div id="how" class="screen">
   <div class="panel">
