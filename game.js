@@ -2068,7 +2068,7 @@ function pickLine(n) {
 }
 const pickFrom = (arr, prev) => { let t; do t = arr[Math.floor(Math.random() * arr.length)]; while (t === prev && arr.length > 1); return t; };
 const keys = new Set();
-addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
+addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; keys.add(e.code); if (e.code === 'Space') { input.jump = true; e.preventDefault(); } });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
@@ -2121,7 +2121,7 @@ const peeBtn = $('pee');
 // tap to start, tap again to stop: the stream never cuts out on its own
 const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : superPee ? '황금싸기' : '싸기'; };
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
-addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) togglePee(); });
+addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'KeyP' && !e.repeat) togglePee(); });
 const jumpBtn = $('jump');
 jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.jump = true; });
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -3401,7 +3401,7 @@ document.addEventListener('visibilitychange', () => {
   if (!ac) return;
   if (document.hidden) ac.suspend?.().catch(() => {}); else if (started) ac.resume?.().catch(() => {});
 });
-addEventListener('keydown', e => { if (e.code === 'Escape') { if (askPanel.classList.contains('on')) openAsk(false); else openSet(!setPanel.classList.contains('on')); } });
+addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'Escape') { if (askPanel.classList.contains('on')) openAsk(false); else openSet(!setPanel.classList.contains('on')); } });
 applyGfx(); syncSet(); if (opts.view === '3') setView(false);
 
 $('loading').textContent = '준비 완료!';
@@ -3410,6 +3410,35 @@ const howPanel = $('how');
 $('howBtn').addEventListener('click', () => howPanel.classList.add('on'));
 $('howClose').addEventListener('click', () => howPanel.classList.remove('on'));
 howPanel.addEventListener('pointerdown', e => { if (e.target === howPanel) howPanel.classList.remove('on'); });
+// reel captions the player writes themselves (kept on this device)
+const DEF_TITLE = '이 마을에서는...', DEF_CAPS = MENU_SHOTS.map(m => m.cap);
+function applyCaps(c) {
+  const t = (c?.title || '').trim() || DEF_TITLE;
+  document.querySelector('#start .cap1').textContent = t;
+  MENU_SHOTS.forEach((m, i) => { m.cap = (c?.caps?.[i] || '').trim() || DEF_CAPS[i]; });
+  if (menuShotI >= 0) $('mCap').textContent = MENU_SHOTS[menuShotI].cap;
+}
+let myCaps = null;
+try { myCaps = JSON.parse(localStorage.getItem('golden-caps') || 'null'); } catch (_) {}
+applyCaps(myCaps);
+{
+  const panel = $('capEdit'), box = $('capRows');
+  const names = ['분수대 광장', '축제 광장', '워터파크', '이장님 댁', '해변', '마을 전체'];
+  box.innerHTML = '<label class="row"><span>제목</span><input id="capT" maxlength="20"></label>' + names.map((n, i) => `<label class="row"><span>${i + 1}. ${n}</span><input data-i="${i}" maxlength="34"></label>`).join('');
+  const ins = [...box.querySelectorAll('input[data-i]')];
+  const fill = c => { $('capT').value = c?.title || ''; $('capT').placeholder = DEF_TITLE; ins.forEach((x, i) => { x.value = c?.caps?.[i] || ''; x.placeholder = DEF_CAPS[i]; }); };
+  const open = on => { panel.classList.toggle('on', on); if (on) fill(myCaps); };
+  $('capBtn').addEventListener('click', () => open(true));
+  $('mCap').addEventListener('click', () => open(true));
+  $('capReset').addEventListener('click', () => fill(null));
+  $('capSave').addEventListener('click', () => {
+    myCaps = { title: $('capT').value, caps: ins.map(x => x.value) };
+    try { localStorage.setItem('golden-caps', JSON.stringify(myCaps)); } catch (_) {}
+    applyCaps(myCaps); open(false);
+  });
+  panel.addEventListener('pointerdown', e => { if (e.target === panel) open(false); });
+  panel.addEventListener('pointerup', e => e.stopPropagation());
+}
 // reel-style menu: like button
 $('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)

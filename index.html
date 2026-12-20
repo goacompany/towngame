@@ -75,8 +75,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #start .music{font-size:13px;white-space:nowrap;overflow:hidden;width:min(260px,34vw)}
 #start .music span{display:inline-block;padding-left:100%;animation:ticker 9s linear infinite}
 @keyframes ticker{to{transform:translateX(-100%)}}
+#start .cta .btn{white-space:nowrap;flex:none}
 #start .cta{position:absolute;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px));transform:translateX(-50%);display:flex;gap:12px;align-items:center}
-#go{height:clamp(52px,11vh,66px);padding:0 34px;background:var(--sun);font:clamp(20px,3vw,28px) "Black Han Sans",Jua,sans-serif;animation:goPulse 1.4s ease-in-out infinite}
+#go{height:clamp(52px,11vh,66px);padding:0 26px;background:var(--sun);font:clamp(20px,3vw,28px) "Black Han Sans",Jua,sans-serif;animation:goPulse 1.4s ease-in-out infinite}
 @keyframes goPulse{50%{transform:scale(1.06)}}
 #howBtn{height:clamp(44px,9vh,54px);padding:0 18px;font:clamp(16px,2.2vw,20px) "Black Han Sans",Jua,sans-serif}
 #loading{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
@@ -84,7 +85,20 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #start .flash.go{animation:flash .28s ease-out}
 @keyframes flash{from{opacity:.55}}
 #start .ver{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));font-size:12px;opacity:.8;text-shadow:0 1px 2px #000}
-#how{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#how,#capEdit{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#capEdit.on{display:grid}
+#capEdit .panel{padding:14px 22px 16px}
+#capEdit h2{margin-bottom:4px}
+.capHint{margin:0 0 6px;font-size:14px;text-align:center;opacity:.75}
+#capRows{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+#capRows .row:first-child{grid-column:1/-1}
+#capEdit .panel{width:min(820px,94vw)}
+#capEdit .row{margin:5px 0;font-size:15px;gap:8px}
+#capEdit .row>span{width:92px}
+#capEdit input{flex:1;min-width:0;height:36px;padding:0 10px;border:3px solid var(--ink);border-radius:10px;font:16px Jua,sans-serif;color:var(--ink);user-select:text;-webkit-user-select:text;touch-action:auto}
+#capSave{background:var(--sun)}
+#capBtn{height:clamp(44px,9vh,54px);padding:0 16px;font:clamp(15px,2vw,19px) "Black Han Sans",Jua,sans-serif;background:#ffe3ef}
+#start .cap2{pointer-events:auto;cursor:pointer}
 #how.on{display:grid}
 #how ul{margin:0;padding-left:20px;font-size:18px;line-height:1.7}
 #how .acts .btn{background:var(--sun)}
@@ -156,8 +170,16 @@ body.desk .touchonly{display:none}
     <div class="desc">골든마을 오면 다들 이렇게 됨 줴줴이야<br>#이마을에서는 #골든마을</div>
     <div class="music">♪ <span>줴줴이야 (원본 사운드) · 골든마을 주민들</span></div>
   </div>
-  <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button><button class="btn" id="howBtn">조작법</button></div>
+  <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button><button class="btn" id="howBtn">조작법</button><button class="btn" id="capBtn">✏️ 자막 쓰기</button></div>
   <div class="flash" id="mFlash"></div>
+</div>
+<div id="capEdit" class="screen">
+  <div class="panel">
+    <h2>자막 쓰기</h2>
+    <p class="capHint">메뉴 릴스에 나올 자막을 직접 써 보세요. 비워 두면 기본 자막이 나와요.</p>
+    <div id="capRows"></div>
+    <div class="acts"><button class="btn" id="capReset">기본값</button><button class="btn" id="capSave">저장</button></div>
+  </div>
 </div>
 <div id="how" class="screen">
   <div class="panel">
