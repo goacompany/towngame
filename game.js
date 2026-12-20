@@ -691,7 +691,7 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
     const tex = rippleTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / 12, d / 12);
     const wm = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshPhongMaterial({ map: tex, color: 0x3cc4f2, transparent: true, opacity: 0.72, shininess: 120, specular: 0xffffff, depthWrite: false }));
     wm.rotation.x = -Math.PI / 2; wm.position.set(cx, q.water, cz); wm.userData.dyn = true; wm.renderOrder = 1; scene.add(wm);
-    waterPark.waters.push(wm);
+    waterPark.waters.push(wm); q.wm = wm; q.stain = 0; q.shown = 0;
     // ladders out of the big pool
     if (q.kind === 'main') for (const lz of [q.z0 + 6, q.z1 - 10]) for (const s2 of [-0.5, 0.5]) {
       const lx = q.x0 + 0.25;
@@ -789,6 +789,16 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
   sp.push(V(110.2, 2.4, 16), V(110.6, 0.9, 8), V(111, -0.1, 0), V(111, -0.3, -4));
   const blue = new THREE.CatmullRomCurve3(sp, false, 'centripetal');
   halfPipe(yellow, 1.5, 120, 0xffd23f, 0xffffff);
+  // the chutes are solid: a run of small blocks along each one (from just past the mouth to just before the
+  // splash-down). Each has a bottom, so you can still walk underneath where the chute is high enough.
+  for (const [curve, r] of [[yellow, 1.5], [blue, 1.6]]) {
+    const L = curve.getLength(), n = Math.ceil(L);
+    for (let i = 0; i <= n; i++) {
+      const sl = i / n * L; if (sl < 2.5 || sl > L - 3) continue;
+      const q = curve.getPointAt(sl / L);
+      railCol(q.x, q.z, r * 1.6, r * 1.6, q.y - 0.3, q.y + r * 1.8); colliders[colliders.length - 1].chute = true;
+    }
+  }
   // start pads on the platform floor, so each mouth reads as 'sit here and go'
   box(3, 0.1, 1.4, 0xffd23f, 130, PY + 0.03, TZ0 + 0.9, scene, false);
   box(1.4, 0.1, 3.2, 0x2f80ed, TX0 + 0.9, PY + 0.03, 25.4, scene, false);
@@ -1964,7 +1974,7 @@ const PR = 1.1;
 function resolve(p) {
   for (const c of colliders) {
     if (p.y >= (c.hf ? c.hf(p.z) : c.h) - 0.05) continue; // standing on top of it (or jumping over a sloped rail)
-    if (c.y0 && p.y + 1.8 < c.y0) continue; // walking underneath it
+    if (c.y0 && p.y + 4.2 < c.y0) continue; // walking underneath it (villagers are tall)
     if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
       const dl = p.x - (c.x0 - PR), dr = c.x1 + PR - p.x, dn = p.z - (c.z0 - PR), df = c.z1 + PR - p.z;
       const m = Math.min(dl, dr, dn, df);
@@ -2235,16 +2245,15 @@ const ride = { on: false, r: null, phase: 0, s: 0, v: 0, cool: 0, next: 0, lande
 const rideP = new THREE.Vector3(), rideT = new THREE.Vector3();
 const SLIDE_LINES = ['요이 개꿀잼!!! 한 번 더 줴줴이야', '엄... 코에 물 들어갔어 줴줴이야', '예 심장 떨어질 뻔했어 줴줴이야', '요이 이거 완전 롤러코스터야 줴줴이야', '엄... 수영복 내려갈 뻔 줴줴이야'];
 const POOL_GOSSIP = ['엄... 수영장 물이 왜 노래? 줴줴이야', '요이 물이 갑자기 따뜻해졌어 줴줴이야', '예 누가 수영장에서 쌌어!!! 줴줴이야', '엄... 이 물 마시면 안 되겠다 줴줴이야', '요이 안전요원 형 어디 갔어!!! 줴줴이야'];
-function poolGossip() {
-  const near = npcs.filter(n => inWP(n.c.root.position.x, n.c.root.position.z) && !n.d.peeFan && !(n.freak > 0) && !(n.down > 0) && !n.fly);
+function poolGossip(q) {
+  const near = npcs.filter(n => { const p = n.c.root.position; return p.x > q.x0 - 6 && p.x < q.x1 + 6 && p.z > q.z0 - 6 && p.z < q.z1 + 6; }) .filter(n => !n.d.peeFan && !(n.freak > 0) && !(n.down > 0) && !n.fly);
   if (!near.length) return;
   const n = pick(near); n.talking = true; n.talkT = 3.5; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(POOL_GOSSIP, n.el.lastChild.textContent);
 }
 function startRide(r) {
   Object.assign(ride, { on: true, r, phase: 1, s: 0, v: 6 });
   beep(500, 900, 0.2, 'sine', 0.06);
-  if (input.pee) togglePee();
-  player.vy = 0; player.kx = player.kz = 0;
+  player.vy = 0; player.kx = player.kz = 0; // keep peeing all the way down if you already were
   sayMe(`요이 ${r.name} 간다!!! 줴줴이야`, 2.5);
 }
 // move a rider (the player or a villager) along a ride; returns true when they've splashed down
@@ -2299,9 +2308,9 @@ function updateWaterPark(dt) {
   }
   // the water sways a little; pee tints it
   for (const [k, wm] of waterPark.waters.entries()) { wm.material.map.offset.set(Math.sin(time * 0.3 + k) * 0.05, time * 0.02); }
-  if (waterPark.stain !== waterPark.shown) {
-    waterPark.shown = waterPark.stain;
-    for (const wm of waterPark.waters) wm.material.color.copy(WATER_C).lerp(PEE_WATER, Math.min(1, waterPark.stain * 1.3));
+  for (const q of POOLS) if (q.stain !== q.shown) { // each pool turns yellow on its own
+    q.shown = q.stain;
+    q.wm.material.color.copy(WATER_C).lerp(PEE_WATER, Math.min(1, q.stain * 1.3));
   }
   for (const [k, r] of (waterPark.rings || []).entries()) { r.position.y = POOLS[0].water + 0.05 + Math.sin(time * 1.6 + k) * 0.06; r.position.x += Math.sin(time * 0.3 + k * 2) * dt * 0.4; r.rotation.z += dt * 0.1; }
 }
@@ -2406,6 +2415,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
       const list = grid.get(gx * 1000 + gz); if (!list) continue;
       for (const c of list) {
         if (seen.has(c)) continue; seen.add(c);
+        if (c.chute && ride.on) continue; // riding it: the stream goes out over the chute
         // slab test in x/z
         let t0 = 0, t1 = 1;
         const dx = x1 - x0, dz = z1 - z0;
@@ -2414,6 +2424,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
         if (Math.abs(dz) < 1e-9) { if (z0 < c.z0 || z0 > c.z1) continue; }
         else { let a = (c.z0 - z0) / dz, b = (c.z1 - z0) / dz; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) continue; }
         if (y0 + (y1 - y0) * t0 > c.h) continue;
+        if (c.y0 && Math.max(y0 + (y1 - y0) * t0, y0 + (y1 - y0) * t1) < c.y0) continue; // passes underneath
         if (best < 0 || t0 < best) best = t0;
       }
     }
@@ -2561,10 +2572,10 @@ function updatePee(dt) {
     }
     const pq = poolAt(d.x, d.z);
     if (pq && d.y <= pq.water) {
-      waterPark.stain = Math.min(1, waterPark.stain + 0.00035);
+      pq.stain = Math.min(1, pq.stain + 0.00035); waterPark.stain = Math.max(waterPark.stain, pq.stain);
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
       if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
-      if (waterPark.stain > 0.08 && time - (waterPark.sayT || -99) > 9) { waterPark.sayT = time; poolGossip(); }
+      if (pq.stain > 0.08 && time - (waterPark.sayT || -99) > 9) { waterPark.sayT = time; poolGossip(pq); }
       drops.splice(i, 1); continue;
     }
     const gy = groundAt(d.x, d.z) + 0.02;
