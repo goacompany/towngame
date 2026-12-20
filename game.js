@@ -3468,20 +3468,31 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const BADGE = '<svg class="vf" viewBox="0 0 24 24"><path d="M12 1l2.6 2.2 3.4-.3.9 3.3 3 1.6-1.3 3.2 1.3 3.2-3 1.6-.9 3.3-3.4-.3L12 23l-2.6-2.2-3.4.3-.9-3.3-3-1.6L3.4 13 2.1 9.8l3-1.6.9-3.3 3.4.3z" fill="#3897f0"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   // a comment row; `key` names the thread it belongs to (replies hang under their parent)
-  const row = (n, t, w, l, key, reply) => `<div class="c${reply ? ' rp' : ''}" data-key="${key}" data-who="${esc(n)}">${avatar(n)}<div class="tx"><small><b>${esc(n)}</b>${AV[n]?.[7] ? BADGE : ''} <span>${w}</span></small>${esc(t)}<em class="rpBtn">답글 달기</em></div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
+  const row = (n, t, w, l, key, reply, mid) => `<div class="c${reply ? ' rp' : ''}${mid ? ' mine' : ''}" data-key="${key}" data-who="${esc(n)}"${mid ? ` data-mid="${mid}"` : ''}>${avatar(n)}<div class="tx"><small><b>${esc(n)}</b>${AV[n]?.[7] ? BADGE : ''} <span>${w}</span></small>${esc(t)}<em class="rpBtn">답글 달기</em></div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
   // my comments and replies: { id, t, to } (to = the thread key it replies to); older saves were plain strings
   let mine = [];
   try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]').map((x, i) => typeof x === 'string' ? { id: 'm' + i, t: x } : x); } catch (_) {}
-  let replyTo = null;
+  let replyTo = null, editing = null;
+  const save = () => { try { localStorage.setItem('golden-cmts', JSON.stringify(mine)); } catch (_) {} };
   const setReply = (key, who) => {
     replyTo = key ? { key, who } : null;
+    if (replyTo) editing = null;
     $('cReply').classList.toggle('on', !!replyTo);
-    $('cReplyWho').textContent = who ? '@' + who : '';
+    $('cReplyTxt').innerHTML = who ? `<b>@${esc(who)}</b>님에게 답글 남기는 중` : '';
     $('cInput').placeholder = who ? `@${who}님에게 답글 달기...` : '댓글 달기...';
   };
+  // editing one of my comments: the input holds its text and 게시 saves it in place
+  const setEdit = m => {
+    if (m) setReply(null);
+    editing = m || null;
+    $('cReply').classList.toggle('on', !!editing);
+    if (editing) { $('cReplyTxt').innerHTML = '<b>댓글 수정 중</b>'; $('cInput').value = editing.t; $('cInput').placeholder = '댓글 수정...'; $('cSend').textContent = '저장'; }
+    else { $('cInput').value = ''; $('cInput').placeholder = '댓글 달기...'; $('cSend').textContent = '게시'; }
+  };
+  const when = m => '방금' + (m.e ? ' · 수정됨' : '');
   const draw = () => {
-    const replies = key => mine.filter(m => m.to === key).map(m => row('golden.player', m.t, '방금', 0, key, true)).join('');
-    const tops = mine.filter(m => !m.to).reverse().map(m => row('golden.player', m.t, '방금', 0, m.id) + replies(m.id)).join('');
+    const replies = key => mine.filter(m => m.to === key).map(m => row('golden.player', m.t, when(m), 0, key, true, m.id)).join('');
+    const tops = mine.filter(m => !m.to).reverse().map(m => row('golden.player', m.t, when(m), 0, m.id, false, m.id) + replies(m.id)).join('');
     $('cList').innerHTML = tops + C.map(([n, t, w, l], i) => row(n, t, w, l, 'c' + i) + replies('c' + i)).join('');
     const total = (C.length + mine.length).toLocaleString(); // exactly the comments you can see, replies included
     $('cCount').textContent = total; $('mCmtN').textContent = total;
@@ -3489,24 +3500,68 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   draw();
   const post = () => {
     const inp = $('cInput'), t = inp.value.trim().slice(0, 200); if (!t) return;
+    if (editing) {
+      const m = mine.find(x => x.id === editing.id);
+      if (m && m.t !== t) { m.t = t; m.e = 1; save(); }
+      const id = editing.id; setEdit(null); draw();
+      $('cList').querySelector(`.c[data-mid="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     const m = { id: 'm' + Date.now().toString(36), t };
     if (replyTo) m.to = replyTo.key;
     mine.push(m); if (mine.length > 60) mine.shift();
-    try { localStorage.setItem('golden-cmts', JSON.stringify(mine)); } catch (_) {}
+    save();
     inp.value = ''; const wasReply = replyTo; setReply(null); draw();
     if (wasReply) { const el = [...$('cList').querySelectorAll(`.c[data-key="${wasReply.key}"]`)].pop(); el?.scrollIntoView({ block: 'nearest' }); }
     else $('cList').scrollTop = 0;
   };
+  // long-press one of my own comments → 수정 / 삭제
+  const list = $('cList'), act = $('cAct');
+  let lpT = 0, lpX = 0, lpY = 0, lpEl = null, lpFired = false, actId = null, actHold = false, actGuard = 0;
+  // lifting the finger that opened the menu fires a click on whatever is under it: swallow that one
+  addEventListener('pointerup', () => { if (actHold) { actHold = false; actGuard = performance.now() + 350; } }, true);
+  const lpCancel = () => { clearTimeout(lpT); lpEl?.classList.remove('press'); lpEl = null; };
+  list.addEventListener('pointerdown', e => {
+    const c = e.target.closest('.c.mine'); lpFired = false; if (!c || e.button > 0) return;
+    lpCancel(); lpEl = c; lpX = e.clientX; lpY = e.clientY; c.classList.add('press');
+    lpT = setTimeout(() => {
+      lpFired = true; actId = c.dataset.mid; lpCancel();
+      navigator.vibrate?.(15);
+      act.classList.add('on'); actHold = true;
+    }, 480);
+  });
+  list.addEventListener('pointermove', e => { if (lpEl && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 8) lpCancel(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => list.addEventListener(t, lpCancel));
+  list.addEventListener('scroll', lpCancel);
+  list.addEventListener('contextmenu', e => { if (e.target.closest('.c.mine')) e.preventDefault(); });
+  // the tap that ends a long press must not also like or reply
+  list.addEventListener('click', e => { if (lpFired) { e.stopImmediatePropagation(); e.preventDefault(); lpFired = false; } }, true);
+  const closeAct = () => { act.classList.remove('on', 'ask'); actId = null; };
+  act.addEventListener('click', e => {
+    if (actHold || performance.now() < actGuard) return;
+    const b = e.target.closest('button'); if (e.target === act) return closeAct(); if (!b) return;
+    const m = mine.find(x => x.id === actId);
+    if (!m || b.id === 'cActNo') return closeAct();
+    if (b.id === 'cActEdit') { closeAct(); setEdit(m); $('cInput').focus(); }
+    else if (b.id === 'cActDel') act.classList.add('ask');
+    else if (b.id === 'cActYes') {
+      // deleting a comment takes its replies with it
+      mine = mine.filter(x => x.id !== m.id && x.to !== m.id);
+      if (editing?.id === m.id || editing?.to === m.id) setEdit(null);
+      if (replyTo?.key === m.id) setReply(null);
+      save(); closeAct(); draw();
+    }
+  });
   $('cList').addEventListener('click', e => {
     const b = e.target.closest('.rpBtn'); if (!b) return;
     const c = b.closest('.c'); setReply(c.dataset.key, c.dataset.who); $('cInput').focus();
   });
-  $('cReplyX').addEventListener('click', () => setReply(null));
+  $('cReplyX').addEventListener('click', () => { if (editing) setEdit(null); else setReply(null); });
   $('cSend').addEventListener('click', post);
   $('cInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); post(); } });
   const sh = $('cmts'), open = on => { sh.classList.toggle('on', on); document.body.classList.toggle('cmtOpen', on); };
   $('mCmt').addEventListener('click', () => open(true));
-  $('cmtX').addEventListener('click', () => { open(false); setReply(null); });
+  $('cmtX').addEventListener('click', () => { open(false); closeAct(); if (editing) setEdit(null); setReply(null); });
   sh.addEventListener('click', e => { if (e.target === sh) open(false); });
   sh.addEventListener('pointerup', e => e.stopPropagation()); // typing a comment shouldn't flip to full screen
   $('cList').addEventListener('click', e => { const k = e.target.closest('.lk'); if (!k) return; const on = k.classList.toggle('on'); k.lastChild.textContent = (+k.dataset.n + (on ? 1 : 0)).toLocaleString(); });

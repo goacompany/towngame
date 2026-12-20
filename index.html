@@ -105,6 +105,18 @@ body.cmtOpen #gear{display:none}
 #cmts .rpBtn{cursor:pointer}
 #cReply{display:none;align-items:center;justify-content:space-between;margin:6px 12px 0;padding:6px 12px;border-radius:12px;background:#f1f3f6;color:#5b6474;font-size:13px}
 #cReply.on{display:flex}
+#cmts .c.mine{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:10px;transition:background .15s}
+#cmts .c.mine.press{background:#eef0f4}
+#cAct{position:absolute;inset:0;display:none;align-items:flex-end;background:rgba(0,0,0,.3);border-radius:18px 0 0 18px;z-index:2}
+#cAct.on{display:flex}
+#cAct .box{width:100%;background:#fff;border-radius:16px 16px 0 0;padding:6px 0 calc(6px + env(safe-area-inset-bottom));animation:sheetUp .2s ease-out}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+#cAct button{display:block;width:100%;border:0;background:none;padding:13px;font:16px Jua,sans-serif;color:#1d2433;cursor:pointer;border-top:1px solid #f0f0f0}
+#cAct button:first-of-type{border-top:0}
+#cAct button.red{color:#ed4956}
+#cAct .q{display:none;padding:10px 12px 12px;text-align:center;color:#5b6474;font-size:14px}
+#cAct.ask .q{display:block}
+#cAct.ask #cActEdit,#cAct.ask #cActDel,#cAct:not(.ask) #cActYes{display:none}
 #cReply b{color:#1d2433;font-weight:700}
 #cReplyX{border:0;background:none;font-size:15px;color:#5b6474;cursor:pointer;padding:0 4px}
 #cmts .c .lk{flex:none;width:46px;text-align:center;color:#8a93a3;font-size:11px;cursor:pointer}
@@ -206,7 +218,7 @@ body.desk .touchonly{display:none}
   <div class="flash" id="mFlash"></div>
   <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><button class="btn" id="shareX">닫기</button></div></div>
   <div id="shareToast"></div>
-  <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 <span id="cCount">11</span></b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div id="cReply"><span><b id="cReplyWho"></b>님에게 답글 남기는 중</span><button id="cReplyX" aria-label="답글 취소">✕</button></div><div class="cIn"><input id="cInput" maxlength="200" placeholder="댓글 달기..." enterkeyhint="send"><button id="cSend">게시</button></div></div></div>
+  <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 <span id="cCount">11</span></b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div id="cAct"><div class="box"><div class="q">이 댓글을 삭제할까요?</div><button id="cActEdit">수정</button><button id="cActDel" class="red">삭제</button><button id="cActYes" class="red">삭제하기</button><button id="cActNo">취소</button></div></div><div id="cReply"><span id="cReplyTxt"></span><button id="cReplyX" aria-label="답글 취소">✕</button></div><div class="cIn"><input id="cInput" maxlength="200" placeholder="댓글 달기..." enterkeyhint="send"><button id="cSend">게시</button></div></div></div>
 </div>
 <div id="how" class="screen">
   <div class="panel">
