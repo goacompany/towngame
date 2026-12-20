@@ -124,9 +124,13 @@ const POOLS = [
   { x0: 104, x1: 136, z0: -42, z1: 4, floor: -3.2, water: -0.35, kind: 'main' },
   { x0: 104, x1: 124, z0: 44, z1: 62, floor: -1.3, water: -0.3, kind: 'kids' },
   // the bathhouse tubs: 온탕, 열탕, 냉탕 (sunk into the bath hall floor)
-  { x0: -76, x1: -64, z0: -15.5, z1: -6, floor: -2.2, water: -0.35, kind: 'bath', bath: '온탕' },
-  { x0: -60, x1: -53, z0: -15.5, z1: -10, floor: -2.2, water: -0.35, kind: 'bath', bath: '열탕' },
-  { x0: -60, x1: -53, z0: -6, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '냉탕' },
+  // two men's baths side by side (a wall down the middle at x = -60), each with its own 온탕 / 열탕 / 냉탕
+  { x0: -76, x1: -66, z0: -15.5, z1: -9, floor: -2.2, water: -0.35, kind: 'bath', bath: '온탕' },
+  { x0: -66, x1: -62, z0: -5, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '열탕' },
+  { x0: -76, x1: -70, z0: -5, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '냉탕' },
+  { x0: -54, x1: -44, z0: -15.5, z1: -9, floor: -2.2, water: -0.35, kind: 'bath', bath: '온탕' },
+  { x0: -58, x1: -54, z0: -5, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '열탕' },
+  { x0: -50, x1: -44, z0: -5, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '냉탕' },
 ];
 const poolAt = (x, z) => POOLS.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || null;
 // roads that stop at the park: the cross streets z = ±30 between x 96 and 144
@@ -500,8 +504,8 @@ let chiefFlag = null;
 
 // ---------- the bathhouse: 골든탕 ----------
 // A big old-school neighbourhood bathhouse across the road from the chief's gate: tall brick chimney with ♨,
-// a lobby with the counter, banana milk fridge and lockers, then the tiled bath hall with 온탕 / 열탕 / 냉탕
-// (real sunken tubs you can get into), a wooden sauna, the scrub table, wash stations with pink stools and
+// a lobby with the counter, banana milk fridge and lockers, then two tiled 남탕 side by side, each with 온탕 / 열탕 / 냉탕
+// (real sunken tubs you can get into), plus a small sauna, the scrub table, wash stations with pink stools and
 // yellow basins, and a mountain-and-waterfall mural on the back wall.
 const bathSteam = [];
 {
@@ -588,15 +592,18 @@ const bathSteam = [];
   for (const sx of [IX0 + 0.03, IX1 - 0.03]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.03, g, false); }
   // partition wall with the doorway into the bath hall, and the noren curtain over it
-  const PD = 5.2, PH = 7;
-  for (const s2 of [-1, 1]) { const a = X + s2 * PD / 2, b = s2 < 0 ? IX0 : IX1, w = Math.abs(b - a), cx = (a + b) / 2;
-    box(w, H, 0.4, cream, cx, H / 2, PZ, g); wallC(cx, PZ, w, 0.4); }
-  box(PD, H - PH, 0.4, cream, X, PH + (H - PH) / 2, PZ, g);
-  { const nt = canvasTex(512, 256, (x, w, h) => {
-      x.fillStyle = '#1f4e8c'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = `120px ${SIGN_FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('목욕탕', w / 2, h / 2 + 6);
-      x.fillStyle = '#163a69'; x.fillRect(w / 2 - 3, h * 0.72, 6, h * 0.28);   // the split in the middle of the curtain
-    });
-    for (const [zz, ry] of [[PZ + 0.25, 0], [PZ - 0.25, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(PD, 1.8), new THREE.MeshLambertMaterial({ map: nt, emissive: 0x111a2a })); m.position.set(X, PH - 0.9, zz); m.rotation.y = ry; g.add(m); } }
+  // (two doorways, one into each 남탕)
+  const PD = 5.2, PH = 7, DOORS = [X - 8, X + 8];
+  { const edges = [IX0, DOORS[0] - PD / 2, DOORS[0] + PD / 2, DOORS[1] - PD / 2, DOORS[1] + PD / 2, IX1];
+    for (let k = 0; k < 6; k += 2) { const a = edges[k], b = edges[k + 1], cx = (a + b) / 2; box(b - a, H, 0.4, cream, cx, H / 2, PZ, g); wallC(cx, PZ, b - a, 0.4); } }
+  const nt = canvasTex(512, 256, (x, w, h) => {
+    x.fillStyle = '#1f4e8c'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = `130px ${SIGN_FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('남탕', w / 2, h / 2 + 6);
+    x.fillStyle = '#163a69'; x.fillRect(w / 2 - 3, h * 0.72, 6, h * 0.28);   // the split in the middle of the curtain
+  });
+  for (const dx of DOORS) {
+    box(PD, H - PH, 0.4, cream, dx, PH + (H - PH) / 2, PZ, g);
+    for (const [zz, ry] of [[PZ + 0.25, 0], [PZ - 0.25, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(PD, 1.8), new THREE.MeshLambertMaterial({ map: nt, emissive: 0x111a2a })); m.position.set(dx, PH - 0.9, zz); m.rotation.y = ry; g.add(m); }
+  }
   // counter (front desk) on the left, with the shelf of towels and soap behind
   { const cx = X - 12.5, cz = Z + 8.2;
     box(1.2, 2.4, 6, lit(0x8a5a3c), cx, 1.2, cz, g); box(1.6, 0.2, 6.4, lit(0xd9a066), cx, 2.5, cz, g); addCol(cx, cz, 1.4, 6.2, 2.6);
@@ -620,9 +627,9 @@ const bathSteam = [];
   }
   addCol(IX1 - 0.5, (PZ + 1.2 + IZ1) / 2, 1, IZ1 - PZ - 1.2, 5.6);
   // wooden 평상 with a TV on the wall, a fan and a scale
-  { box(6, 0.9, 3.4, lit(0xb8763f), X + 7, 0.45, Z + 9, g); box(6.2, 0.15, 3.6, lit(0xd9a066), X + 7, 0.95, Z + 9, g); addCol(X + 7, Z + 9, 6, 3.4, 1);
-    box(3.4, 2, 0.2, 0x15171c, X + 7, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X + 7, 6.5, PZ + 0.47, g, false);
-    box(1.2, 0.2, 1.2, lit(0xeeeeee), X - 4, 0.2, Z + 6.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X - 4, 0.4, Z + 5.75, g, false); }
+  { box(6, 0.9, 3.4, lit(0xb8763f), X + 7, 0.45, Z + 9.5, g); box(6.2, 0.15, 3.6, lit(0xd9a066), X + 7, 0.95, Z + 9.5, g); addCol(X + 7, Z + 9.5, 6, 3.4, 1);
+    box(3.4, 2, 0.2, 0x15171c, X, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X, 6.5, PZ + 0.47, g, false);
+    box(1.2, 0.2, 1.2, lit(0xeeeeee), X + 1.8, 0.2, PZ + 1.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X + 1.8, 0.4, PZ + 0.75, g, false); }
 
   // ---- bath hall ----
   const floorT = tileMat('#e8f4fa', '#b9d3df', 8, 1, 1, 0.3), wallT = tileMat('#d7f0fb', '#9ccbe0', 8, 1, 1, 0.42);
@@ -641,7 +648,11 @@ const bathSteam = [];
   // tiled walls (inside faces)
   const tw = (w, h, d, x, y, z, rx, ry) => { const m = box(w, h, d, wallT.clone(), x, y, z, g, false); m.material.map = wallT.map.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(rx, ry); };
   for (const sx of [IX0 + 0.03, IX1 - 0.03]) tw(0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
-  for (const s2 of [-1, 1]) { const a = X + s2 * PD / 2, b = s2 < 0 ? IX0 : IX1; tw(Math.abs(b - a), H - 0.4, 0.05, (a + b) / 2, (H - 0.4) / 2, PZ - 0.23, Math.abs(b - a) / 3, (H - 0.4) / 3); }
+  { const edges = [IX0, DOORS[0] - PD / 2, DOORS[0] + PD / 2, DOORS[1] - PD / 2, DOORS[1] + PD / 2, IX1];
+    for (let k = 0; k < 6; k += 2) { const a = edges[k], b = edges[k + 1]; tw(b - a, H - 0.4, 0.05, (a + b) / 2, (H - 0.4) / 2, PZ - 0.23, (b - a) / 3, (H - 0.4) / 3); } }
+  // the wall between the two 남탕
+  box(0.4, H, PZ - IZ0, cream, X, H / 2, (IZ0 + PZ) / 2, g); wallC(X, (IZ0 + PZ) / 2, 0.4, PZ - IZ0);
+  for (const sx of [X - 0.23, X + 0.23]) tw(0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
   // the mural: mountains, a waterfall and the sun, painted over the back wall
   { const mt = canvasTex(1024, 320, (x, w, h) => {
       const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#7fc8ff'); sky.addColorStop(1, '#dff3ff'); x.fillStyle = sky; x.fillRect(0, 0, w, h);
@@ -667,7 +678,7 @@ const bathSteam = [];
     if (q.bath === '온탕') { cyl(0.35, 0.35, 1.6, 0xd4d9de, q.x0 + 2, 1.6, q.z0 - 0.4, g, 10).rotation.x = Math.PI / 2; const fall = box(0.4, 1.9, 0.4, mat(0xbfe8ff, { transparent: true, opacity: 0.55 }), q.x0 + 2, 0.5, q.z0 + 0.45, g, false); fall.userData.dyn = true; }
   }
   // wash stations along the partition: mirror, tap, shower, pink stool, yellow basin
-  for (const sx of [-15, -12, -9, -6, 5, 8, 11, 14]) {
+  for (const sx of [-16, -13.4, -3, 3, 13.4, 16]) {
     const wx = X + sx, wz = PZ - 0.45;
     box(1.9, 1.3, 0.06, mat(0xe8f6ff, { emissive: 0x6d8794 }), wx, 3.6, wz + 0.15, g, false);
     box(2.2, 0.18, 0.7, lit(0xe8e8e8), wx, 1.8, wz - 0.1, g, false);
@@ -677,27 +688,20 @@ const bathSteam = [];
     cyl(0.5, 0.5, 0.75, lit(0xff8fb1), wx, 0.38, wz - 1.6, g, 12);                  // the pink stool
     addCol(wx, wz - 0.2, 2.2, 0.8, 1.9);
   }
-  // a pyramid of yellow basins by the doorway
-  for (let L = 0; L < 3; L++) for (let k = 0; k <= 2 - L; k++) cyl(0.5, 0.35, 0.5, lit(0xffd23f), X + 3.4 + (k - (2 - L) / 2) * 1.05, 0.37 + L * 0.5, PZ - 2.6, g, 12);
   // the scrub table (세신대) with its plastic cover
-  { const tx = X + 13.5, tz = Z - 2.5;
+  { const tx = X - 2.3, tz = Z - 13;   // left 남탕, beside the 온탕
     box(2.4, 1.6, 5.6, lit(0x7f8c8d), tx, 0.8, tz, g); box(2.6, 0.2, 5.8, lit(0x4fc3a1), tx, 1.7, tz, g); addCol(tx, tz, 2.5, 5.7, 1.8);
     signBoard('세신', 2.2, 0.7, tx, 2.9, tz + 3.05, 0, '#4fc3a1', '#ffffff', {}, g); }
-  // the sauna: a wooden room with a little window, benches and the hot stones
-  { const s0 = X + 9.5, s1 = IX1, z0 = IZ0, z1 = Z - 8, wood = lit(0xb5793d), woodD = lit(0x8a5a2b), SH = 7.5;
-    const dz0 = Z - 13.4, dz1 = Z - 10.6;   // west wall with the doorway
-    box(0.35, SH, dz0 - z0, wood, s0, SH / 2, (z0 + dz0) / 2, g); box(0.35, SH, z1 - dz1, wood, s0, SH / 2, (dz1 + z1) / 2, g);
-    box(0.35, SH - 5.4, dz1 - dz0, wood, s0, 5.4 + (SH - 5.4) / 2, (dz0 + dz1) / 2, g);
-    wallC(s0, (z0 + dz0) / 2, 0.35, dz0 - z0); wallC(s0, (dz1 + z1) / 2, 0.35, z1 - dz1);
-    box(s1 - s0, SH, 0.35, wood, (s0 + s1) / 2, SH / 2, z1, g); wallC((s0 + s1) / 2, z1, s1 - s0, 0.35);
-    box(s1 - s0, 0.3, z1 - z0, woodD, (s0 + s1) / 2, SH, (z0 + z1) / 2, g);
-    box(0.5, 0.3, dz1 - dz0 + 0.6, woodD, s0, 5.4, (dz0 + dz1) / 2, g, false);
-    box(1.6, 1, 0.1, mat(0xffd9a0, { emissive: 0x7a5020 }), (s0 + s1) / 2, 4.5, z1 + 0.2, g, false);
-    signBoard('사우나', 3, 0.9, (s0 + s1) / 2, 6.3, z1 + 0.2, 0, '#8a5a2b', '#ffe9b0', {}, g);
-    for (const [y, d] of [[1, 2.4], [2.2, 1.4]]) { box(s1 - s0 - 0.6, 0.25, d, woodD, (s0 + s1) / 2, y, z0 + d / 2 + 0.1, g); }
-    addCol((s0 + s1) / 2, z0 + 1.3, s1 - s0 - 0.6, 2.4, 2.3);
-    box(1.6, 1.2, 1.6, 0x444a55, s1 - 1.3, 0.6, z1 - 1.3, g); for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(leafG, mat(0x6b6b6b, { flatShading: true })); st.scale.setScalar(0.3); st.position.set(s1 - 1.7 + (k % 3) * 0.4, 1.35, z1 - 1.6 + Math.floor(k / 3) * 0.5); g.add(st); }
-    addCol(s1 - 1.3, z1 - 1.3, 1.6, 1.6, 1.4); }
+  // the sauna: a small wooden room in the right 남탕, beside its 온탕, door facing the hall
+  { const s0 = X + 0.2, s1 = X + 4.5, z0 = IZ0, z1 = Z - 8.5, wood = lit(0xb5793d), woodD = lit(0x8a5a2b), SH = 7.5, cx = (s0 + s1) / 2, dw = 2;
+    box(0.35, SH, z1 - z0, wood, s1, SH / 2, (z0 + z1) / 2, g); wallC(s1, (z0 + z1) / 2, 0.35, z1 - z0);
+    for (const sd of [-1, 1]) { const a = sd < 0 ? s0 : cx + dw / 2, b = sd < 0 ? cx - dw / 2 : s1; box(b - a, SH, 0.35, wood, (a + b) / 2, SH / 2, z1, g); wallC((a + b) / 2, z1, b - a, 0.35); }
+    box(dw, SH - 5.4, 0.35, wood, cx, 5.4 + (SH - 5.4) / 2, z1, g);
+    box(s1 - s0, 0.3, z1 - z0, woodD, cx, SH, (z0 + z1) / 2, g);
+    signBoard('사우나', 3, 0.9, cx, 6.3, z1 + 0.2, 0, '#8a5a2b', '#ffe9b0', {}, g);
+    box(s1 - s0 - 0.2, 0.25, 2.2, woodD, cx, 1, z0 + 1.2, g); addCol(cx, z0 + 1.2, s1 - s0 - 0.2, 2.2, 1.2);
+    box(1.2, 1.1, 1.2, 0x444a55, s1 - 1, 0.55, z1 - 1.2, g); for (let k = 0; k < 4; k++) { const st = new THREE.Mesh(leafG, mat(0x6b6b6b, { flatShading: true })); st.scale.setScalar(0.28); st.position.set(s1 - 1.25 + (k % 2) * 0.5, 1.25, z1 - 1.45 + Math.floor(k / 2) * 0.5); g.add(st); }
+    addCol(s1 - 1, z1 - 1.2, 1.2, 1.2, 1.3); }
 
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   // the whole bathhouse counts as one room (for the lines when you walk in); it is not marked as a
@@ -1560,18 +1564,18 @@ const NPCS = [
     lines: ['예 뛰지 마세요!!! 줴줴이야', '요이 수영장에서 쉬 금지 줴줴이야', '엄... 호루라기 불 거야 줴줴이야', '예 슬라이드는 한 명씩 줴줴이야'], path: [[138.6, -40], [138.6, -4]] },
   { name: '선베드 이모', o: { bigButt: true, skin: '#eebd94', shirt: '#b07cff', pants: '#b07cff', hair: '#5a3a22', hairStyle: 'bun', style: 'tee', glasses: true },
     lines: ['엄... 선크림 다시 발라야지 줴줴이야', '요이 여기 그늘 명당이야 줴줴이야', '예 매점 빙수 맛있어 줴줴이야'], path: [[108, -62], [128, -62]] },  // the bathhouse 골든탕: soakers with sheep-head towels, a kid in the cold tub, the counter lady, the scrub master
-  { name: '온탕 아저씨', soak: true, towel: true, faceTo: [-70, 0], o: { bigButt: true, bigBelly: true, skin: '#e8b48a', shirt: '#e8b48a', pants: '#2f80ed', hair: '#2a1a10', style: 'tee', mustache: true, mouth: 'open' },
+  { name: '온탕 아저씨', soak: true, towel: true, faceTo: [-71, 0], o: { bigButt: true, bigBelly: true, skin: '#e8b48a', shirt: '#e8b48a', pants: '#2f80ed', hair: '#2a1a10', style: 'tee', mustache: true, mouth: 'open' },
     lines: ['엄... 어 시원하다~ 줴줴이야', '예 등 좀 밀어줄래? 줴줴이야', '요이 이 물 온도가 딱이야 줴줴이야', '엄... 목욕 끝나고 바나나우유 국룰 줴줴이야'], path: [[-72, -11]] },
-  { name: '반신욕 이모', soak: true, towel: true, faceTo: [-62, -10], o: { bigButt: true, skin: '#f0c49a', shirt: '#ff9fcf', pants: '#ff9fcf', hair: '#4a2a18', hairStyle: 'bun', style: 'tee', blush: true },
-    lines: ['요이 땀 쫙 빼는 중 줴줴이야', '엄... 피부가 매끈해졌어 줴줴이야', '예 여기 물 좋다고 소문났어 줴줴이야'], path: [[-67, -9]] },
-  { name: '열탕 할아버지', soak: true, towel: true, faceTo: [-56.5, 0], o: { bigButt: true, skin: '#d9a273', shirt: '#d9a273', pants: '#555555', hair: '#d9d9d9', hairStyle: 'short', style: 'tee', mustache: true, glasses: true },
-    lines: ['엄... 열탕은 43도는 돼야지 줴줴이야', '요이 젊은 사람이 열탕도 못 들어가? 줴줴이야', '예 으어어~ 뜨끈하다 줴줴이야'], path: [[-56.5, -13]] },
+  { name: '반신욕 삼촌', soak: true, towel: true, faceTo: [-49, 0], o: { bigButt: true, skin: '#f0c49a', shirt: '#f0c49a', pants: '#ff7a59', hair: '#4a2a18', style: 'tee', blush: true },
+    lines: ['요이 땀 쫙 빼는 중 줴줴이야', '엄... 피부가 매끈해졌어 줴줴이야', '예 여기 물 좋다고 소문났어 줴줴이야'], path: [[-49, -12.5]] },
+  { name: '열탕 할아버지', soak: true, towel: true, faceTo: [-64, 4], o: { bigButt: true, skin: '#d9a273', shirt: '#d9a273', pants: '#555555', hair: '#d9d9d9', hairStyle: 'short', style: 'tee', mustache: true, glasses: true },
+    lines: ['엄... 열탕은 43도는 돼야지 줴줴이야', '요이 젊은 사람이 열탕도 못 들어가? 줴줴이야', '예 으어어~ 뜨끈하다 줴줴이야'], path: [[-64, -3]] },
   { name: '냉탕 꼬마', swim: true, o: { skin: '#f6cfa8', shirt: '#7fc8ff', pants: '#3f9bff', hair: '#222222', style: 'tee', blush: true, mouth: 'open' },
-    lines: ['예 냉탕에서 수영 금지래 근데 함 줴줴이야', '요이 차가워!!! 줴줴이야', '엄... 온탕 갔다 냉탕 오면 짜릿해 줴줴이야'], path: [[-58.3, -4.4], [-54.7, -2.6], [-58.3, -2.6], [-54.7, -4.4]] },
+    lines: ['예 냉탕에서 수영 금지래 근데 함 줴줴이야', '요이 차가워!!! 줴줴이야', '엄... 온탕 갔다 냉탕 오면 짜릿해 줴줴이야'], path: [[-48.3, -3.8], [-45.7, -2.2], [-48.3, -2.2], [-45.7, -3.8]] },
   { name: '카운터 이모', vendor: true, faceTo: [-60, 8.2], o: { bigButt: true, skin: '#eebd94', shirt: '#ffffff', pants: '#7a4b2e', hair: '#3b2616', hairStyle: 'bun', style: 'tee', sleeve: 'long', glasses: true },
     lines: ['엄... 어른 한 명? 줴줴이야', '예 바나나우유는 목욕 끝나고 줴줴이야', '요이 수건은 두 장까지 줴줴이야', '엄... 탕에다 오줌 싸면 큰일 나 줴줴이야'], path: [[-74.9, 8.2]] },
-  { name: '세신사 아저씨', vendor: true, faceTo: [-46.5, -2.5], o: { bigButt: true, skin: '#c98b5e', shirt: '#2b2b2b', pants: '#2b2b2b', hair: '#111111', style: 'tee', mustache: true },
-    lines: ['엄... 때 밀어 줄까? 줴줴이야', '예 국수처럼 나온다 줴줴이야', '요이 등 밀기 달인 경력 30년 줴줴이야'], path: [[-50, -2.5]] },
+  { name: '세신사 아저씨', vendor: true, faceTo: [-62.3, -13], o: { bigButt: true, skin: '#c98b5e', shirt: '#2b2b2b', pants: '#2b2b2b', hair: '#111111', style: 'tee', mustache: true },
+    lines: ['엄... 때 밀어 줄까? 줴줴이야', '예 국수처럼 나온다 줴줴이야', '요이 등 밀기 달인 경력 30년 줴줴이야'], path: [[-62.3, -8.3]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
@@ -2679,7 +2683,7 @@ const rideP = new THREE.Vector3(), rideT = new THREE.Vector3();
 const SLIDE_LINES = ['요이 개꿀잼!!! 한 번 더 줴줴이야', '엄... 코에 물 들어갔어 줴줴이야', '예 심장 떨어질 뻔했어 줴줴이야', '요이 이거 완전 롤러코스터야 줴줴이야', '엄... 수영복 내려갈 뻔 줴줴이야'];
 const BATH_GOSSIP = ['엄... 탕 물이 왜 노래? 줴줴이야', '요이 누가 탕에서 쌌어!!! 줴줴이야', '예 물 갈아야겠다 줴줴이야', '엄... 이래서 샤워 먼저 하라는 거야 줴줴이야', '요이 사장님!!! 탕 물 이상해요 줴줴이야', '예 갑자기 더 따뜻해졌는데? 줴줴이야'];
 const TUB_LINES = { 온탕: ['엄... 어 시원하다~ 줴줴이야', '요이 온탕 딱 좋아 줴줴이야'], 열탕: ['예 앗 뜨거!!! 줴줴이야', '엄... 열탕 미쳤다 익는다 줴줴이야'], 냉탕: ['요이 으아 차가워!!! 줴줴이야', '예 냉탕 정신 번쩍 든다 줴줴이야'] };
-const BATH_ENTER = ['요이 목욕탕 왔다 줴줴이야', '엄... 목욕탕 냄새 좋다 줴줴이야', '예 끝나고 바나나우유 먹어야지 줴줴이야'];
+const BATH_ENTER = ['요이 남탕 왔다 줴줴이야', '엄... 여기도 남탕 저기도 남탕 줴줴이야', '요이 목욕탕 왔다 줴줴이야', '엄... 목욕탕 냄새 좋다 줴줴이야', '예 끝나고 바나나우유 먹어야지 줴줴이야'];
 const POOL_GOSSIP = ['엄... 수영장 물이 왜 노래? 줴줴이야', '요이 물이 갑자기 따뜻해졌어 줴줴이야', '예 누가 수영장에서 쌌어!!! 줴줴이야', '엄... 이 물 마시면 안 되겠다 줴줴이야', '요이 안전요원 형 어디 갔어!!! 줴줴이야'];
 function poolGossip(q) {
   const near = npcs.filter(n => { const p = n.c.root.position; return p.x > q.x0 - 6 && p.x < q.x1 + 6 && p.z > q.z0 - 6 && p.z < q.z1 + 6; }) .filter(n => !n.d.peeFan && !(n.freak > 0) && !(n.down > 0) && !n.fly);
