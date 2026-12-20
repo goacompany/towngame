@@ -3366,7 +3366,7 @@ requestAnimationFrame(frame);
 
 // ---------- settings (top-right gear) and in-game exit ----------
 function dprCap() { return opts.gfx === 'lo' ? Math.min(DPR_MAX, 1) : DPR_MAX; }
-function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; menuMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.9); }
+function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; menuMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.9); gameMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.5); }
 function applyGfx() {
   sun.castShadow = opts.gfx !== 'lo';
   const c = dprCap(); if (Math.abs(dpr - c) > 0.01 && (dpr > c || opts.gfx !== 'lo')) { dpr = c; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
@@ -3596,11 +3596,15 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 }
 // menu background music (./menu.mp3): browsers only allow sound after a first tap, so it starts on the first touch
 const menuMusic = new Audio('./menu.mp3'); menuMusic.loop = true; menuMusic.preload = 'auto';
+// in-game loop: a bouncy town-walk theme, quieter than the menu so the villagers and the stream stay on top
+const gameMusic = new Audio('./game.mp3'); gameMusic.loop = true; gameMusic.preload = 'auto';
+const playGameMusic = () => { if (started && !document.hidden && gameMusic.paused) gameMusic.play().catch(() => {}); };
+addEventListener('pointerdown', playGameMusic, true);
 const playMenuMusic = () => { if (!started && !document.hidden && menuMusic.paused) menuMusic.play().catch(() => {}); };
 applyVol(); playMenuMusic();
 addEventListener('pointerdown', playMenuMusic, true);
 addEventListener('keydown', playMenuMusic, true);
-document.addEventListener('visibilitychange', () => { if (document.hidden) menuMusic.pause(); else playMenuMusic(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { menuMusic.pause(); gameMusic.pause(); } else { playMenuMusic(); playGameMusic(); } });
 function stopMenuMusic() {
   const v0 = menuMusic.volume; let k = 0;
   const id = setInterval(() => { k++; menuMusic.volume = Math.max(0, v0 * (1 - k / 10)); if (k >= 10) { clearInterval(id); menuMusic.pause(); } }, 50);
@@ -3615,6 +3619,7 @@ $('start').addEventListener('pointerup', () => { if (!started && !document.fulls
 $('go').addEventListener('click', async () => {
   if (started) return;
   goFull(); // first, while the tap still counts as a user gesture
+  gameMusic.currentTime = 0; gameMusic.play().catch(() => {}); // also straight from the tap, so phones allow it
   try {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
     await ac.resume();
@@ -3627,5 +3632,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { menuMusic, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { menuMusic, gameMusic, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
