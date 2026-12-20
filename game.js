@@ -2863,6 +2863,46 @@ addEventListener('resize', resize);
 visualViewport?.addEventListener('resize', resize);
 resize();
 
+// ---------- main menu: short cuts around town, filmed like an "in this town..." reel ----------
+const MENU_SHOTS = [
+  { cap: '모두 말끝에 줴줴이야를 붙인다', orbit: [0, 2, 0, 25, 15, 0.5, 1.3] },
+  { cap: '매일매일 축제가 열린다', p0: [60, 9, -26], p1: [60, 7, -38], l0: [60, 3, -64], l1: [60, 3, -66] },
+  { cap: '워터파크 물 색깔이 수상하다', p0: [86, 24, -16], p1: [90, 20, 14], l0: [122, 2, -18], l1: [122, 2, -10] },
+  { cap: '이장님이 오줌을 제일 좋아한다', p0: [-48, 10, 25], p1: [-56, 8, 32], l0: [-60, 5, 56], l1: [-60, 5, 58] },
+  { cap: '바다를 이기려면 더 강한 힘이 필요하다', p0: [30, 10, 226], p1: [-30, 10, 226], l0: [10, 2, 165], l1: [-10, 2, 165] },
+  { cap: '아무도 화장실에 가지 않는다', p0: [-135, 80, 135], p1: [-100, 64, 165], l0: [0, 0, 0], l1: [0, 0, 20] },
+];
+const SHOT_T = 3.6, menuFocus = new THREE.Vector3();
+let menuT = 0, menuShotI = -1, menuFill = null;
+{
+  const bars = $('mBars');
+  bars.innerHTML = MENU_SHOTS.map(() => '<i><u></u></i>').join('');
+}
+function menuCam(dt) {
+  menuT = Math.max(0, menuT + dt);
+  const k = Math.floor(menuT / SHOT_T), i = k % MENU_SHOTS.length, s = MENU_SHOTS[i];
+  const u = (menuT - k * SHOT_T) / SHOT_T, e = u * (2 - u) * 0.5 + u * 0.5; // a slow push that eases out
+  if (s.orbit) {
+    const [cx, cy, cz, r, h, a0, a1] = s.orbit, a = a0 + (a1 - a0) * e;
+    camera.position.set(cx + Math.sin(a) * r, h, cz + Math.cos(a) * r); menuFocus.set(cx, cy, cz);
+  } else {
+    camera.position.set(...s.p0.map((v, j) => v + (s.p1[j] - v) * e));
+    menuFocus.set(...s.l0.map((v, j) => v + (s.l1[j] - v) * e));
+  }
+  camera.lookAt(menuFocus);
+  if (i !== menuShotI) {
+    // a hard cut: flash, new caption popping in, progress bars reset on a new loop
+    menuShotI = i;
+    const fl = $('mFlash'), cap = $('mCap');
+    fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    cap.textContent = s.cap; cap.classList.remove('pop'); void cap.offsetWidth; cap.classList.add('pop');
+    const us = $('mBars').querySelectorAll('u');
+    us.forEach((b, j) => { b.style.width = j < i ? '100%' : '0'; });
+    menuFill = us[i];
+  }
+  if (menuFill) menuFill.style.width = (u * 100).toFixed(1) + '%';
+}
+
 function step(dt) {
   time += dt;
   // --- input ---
@@ -3176,7 +3216,7 @@ function step(dt) {
         n.el.lastChild.textContent = pickFrom(HIT, n.el.lastChild.textContent);
         beep(220, 70, 0.25, 'square', 0.07);
       }
-      if (player.pos.y < 2 && !(player.hitCool > 0)) {
+      if (started && player.pos.y < 2 && !(player.hitCool > 0)) {
         const lat = hits(player.pos.x, player.pos.z, 0.6);
         if (lat !== null) {
           player.hitCool = 1; player.vy = 7; player.ground = false;
@@ -3210,9 +3250,10 @@ function step(dt) {
 
   // --- camera ---
   const fpNow = fp && started;
-  P.root.visible = !fpNow;
+  P.root.visible = started && !fpNow;
   camera.fov = fpNow ? 75 : (innerWidth / innerHeight < 1.3 ? 65 : 55); camera.updateProjectionMatrix();
-  if (fpNow) {
+  if (!started) menuCam(dt);
+  else if (fpNow) {
     const cp = Math.cos(pitch);
     camera.position.set(player.pos.x, player.pos.y + 4.75 + P.body.position.y * 0.7, player.pos.z);
     tmpV.set(-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp).add(camera.position);
@@ -3232,7 +3273,8 @@ function step(dt) {
   }
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; camera.position.z += rand(-1, 1) * shake; }
   scene.userData.sky.position.copy(camera.position);
-  sun.position.copy(player.pos).add(SUN_OFF); sun.target.position.copy(player.pos);
+  const sunAt = started ? player.pos : menuFocus;
+  sun.position.copy(sunAt).add(SUN_OFF); sun.target.position.copy(sunAt);
 
   // --- bubbles ---
   const W = innerWidth, H = innerHeight;
@@ -3308,16 +3350,10 @@ function adaptQuality(now) {
   if (nd > dprCap()) nd = dprCap();
   if (Math.abs(nd - dpr) > 0.01) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); qCool = 1000; }
 }
-// on the main menu nothing plays in the background: the town is drawn a couple of times, then frozen
-let menuFrames = 0;
-addEventListener('resize', () => { menuFrames = 0; });
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!started) {
-    if (menuFrames >= 2) { requestAnimationFrame(frame); return; }
-    menuFrames++;
-    step(menuFrames === 1 ? 0.016 : 0);
-  } else if (!paused) step(dt);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  if (!started) step(dt); // the menu films the live town
+  else if (!paused) step(dt);
   cullFar();
   renderer.render(scene, camera);
   adaptQuality(now);
@@ -3374,15 +3410,8 @@ const howPanel = $('how');
 $('howBtn').addEventListener('click', () => howPanel.classList.add('on'));
 $('howClose').addEventListener('click', () => howPanel.classList.remove('on'));
 howPanel.addEventListener('pointerdown', e => { if (e.target === howPanel) howPanel.classList.remove('on'); });
-{
-  const say = $('menuSay'), lines = ['요이 골든마을에 온 걸 환영해 줴줴이야', '엄... 분수대 소문 들었어? 줴줴이야', '예 이장님은 오늘도 마당 산책 중 줴줴이야', '요이 워터파크 슬라이드 타봐 줴줴이야', '엄... 미다스의 고추가 있다던데 줴줴이야', '예 빨리 시작 눌러 줴줴이야'];
-  let li = 0;
-  const tick = setInterval(() => {
-    if (started) { clearInterval(tick); return; }
-    say.style.opacity = 0;
-    setTimeout(() => { li = (li + 1) % lines.length; say.textContent = lines[li]; say.style.opacity = 1; }, 250);
-  }, 3200);
-}
+// reel-style menu: like button
+$('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
 $('start').addEventListener('pointerup', () => { if (!started && !document.fullscreenElement) goFull(); });
 // the game starts only from the 게임 시작 button (in full screen)
