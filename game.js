@@ -2563,19 +2563,96 @@ const tmpV = new THREE.Vector3(), camTarget = new THREE.Vector3(), ray = new THR
 let started = false, last = performance.now(), time = 0, curDist = camDist;
 
 const dummy = new THREE.Object3D();
-function peeSound(on) {
-  if (!ac) return;
-  if (on && !pee.noise) {
-    const len = ac.sampleRate, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+// ---------- pee sound: what you hear is the stream landing, so it depends on what it lands on ----------
+// Three looping layers, synthesized once: droplets spattering on something hard (asphalt, walls, cars),
+// a softer patter (grass, sand, soil, people) and the bubbly tinkle of a stream into water (fountain, pools,
+// the sea, a puddle once it's big). Each frame the drops that landed set the mix, the loudness, how far away
+// it sounds (quieter and duller) and where (left/right).
+const peeAud = { kinds: { hard: 0, soft: 0, water: 0 }, mix: { hard: 0, soft: 0, water: 0 }, n: 0, x: 0, y: 0, z: 0, nodes: null, rate: 0 };
+function peeHit(kind, x, y, z, w = 1) { const A = peeAud; A.kinds[kind] += w; A.n += w; A.x += x * w; A.y += y * w; A.z += z * w; }
+function peeLayers() {
+  const sr = ac.sampleRate, len = Math.floor(sr * 3);
+  const mk = fill => { const b = ac.createBuffer(2, len, sr); for (let c = 0; c < 2; c++) fill(b.getChannelData(c)); return b; };
+  // one-pole filters, run twice around the loop so the seam is clean
+  const lp = (d, cut) => { const a = Math.exp(-2 * Math.PI * cut / sr); let y = 0; for (let k = 0; k < 2; k++) for (let i = 0; i < len; i++) d[i] = y = y * a + d[i] * (1 - a); };
+  const hp = (d, cut) => { const a = Math.exp(-2 * Math.PI * cut / sr); let y = 0, x0 = 0; const o = new Float32Array(len); for (let k = 0; k < 2; k++) for (let i = 0; i < len; i++) { y = a * (y + d[i] - x0); x0 = d[i]; o[i] = y; } d.set(o); };
+  const norm = (d, v) => { let m = 0; for (let i = 0; i < len; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] *= v / (m || 1); };
+  // tiny droplet impacts: short noise ticks, thousands a second
+  const grains = (d, rate, dur0, dur1) => {
+    const n = Math.floor(rate * 3);
+    for (let g = 0; g < n; g++) {
+      const at = Math.floor(Math.random() * len), dl = Math.floor(sr * (dur0 + Math.random() * (dur1 - dur0))), a = Math.random() ** 2.2;
+      for (let i = 0; i < dl; i++) d[(at + i) % len] += (Math.random() * 2 - 1) * a * Math.exp(-i / (dl * 0.25));
+    }
+  };
+  const hard = mk(d => {
+    grains(d, 2600, 0.0015, 0.007);
+    for (let i = 0; i < len; i++) d[i] += (Math.random() * 2 - 1) * 0.18; // the continuous hiss under the spatter
+    hp(d, 900); lp(d, 7500); norm(d, 0.9);
+  });
+  const soft = mk(d => {
+    grains(d, 1500, 0.003, 0.012);
+    for (let i = 0; i < len; i++) d[i] += (Math.random() * 2 - 1) * 0.08;
+    hp(d, 250); lp(d, 2200); lp(d, 3500); norm(d, 0.9);
+  });
+  const water = mk(d => {
+    // bubbles: each one rings at a pitch set by its size and slides up as it rises (that's the "tinkle")
+    const n = 3 * 420;
+    for (let b = 0; b < n; b++) {
+      const at = Math.floor(Math.random() * len), f = 450 * Math.pow(9, Math.random() ** 1.3), tau = (0.0025 + 0.012 * (700 / f)) * (0.6 + Math.random() * 0.8);
+      const dl = Math.floor(tau * 5 * sr), a = (0.25 + Math.random() * 0.75) * Math.min(1, 1400 / f + 0.3), rise = 0.25 + Math.random() * 0.5;
+      let ph = 0;
+      for (let i = 0; i < dl; i++) { const t = i / sr; ph += 2 * Math.PI * f * (1 + rise * t / tau * 0.4) / sr; d[(at + i) % len] += Math.sin(ph) * a * Math.exp(-t / tau) * Math.min(1, i / 12); }
+    }
+    // the low churn and the splash hiss on top
+    const low = new Float32Array(len); for (let i = 0; i < len; i++) low[i] = Math.random() * 2 - 1; lp(low, 260); norm(low, 0.35);
+    const hiss = new Float32Array(len); grains(hiss, 900, 0.002, 0.006); hp(hiss, 2500); norm(hiss, 0.25);
+    for (let i = 0; i < len; i++) d[i] += low[i] + hiss[i];
+    norm(d, 0.9);
+  });
+  const out = ac.createGain(); out.gain.value = 0;
+  const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 12000; tone.Q.value = 0.5;
+  const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  out.connect(tone); if (pan) tone.connect(pan).connect(master); else tone.connect(master);
+  const L = {};
+  for (const [k, buf] of Object.entries({ hard, soft, water })) {
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
-    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.8;
-    const g = ac.createGain(); g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.09, ac.currentTime + 0.15);
-    src.connect(f).connect(g).connect(master); src.start();
-    pee.noise = { src, g };
-  } else if (!on && pee.noise) {
-    const { src, g } = pee.noise; g.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); src.stop(ac.currentTime + 0.4); pee.noise = null;
+    const g = ac.createGain(); g.gain.value = 0; src.connect(g).connect(out); src.start(0, Math.random() * 3);
+    L[k] = { src, g };
   }
+  return { out, tone, pan, L };
+}
+function peeSound(on) {
+  if (!ac || peeAud.nodes) return;
+  try { peeAud.nodes = peeLayers(); } catch (_) {}
+}
+// called once a frame after the drops have moved
+function updatePeeSound(dt) {
+  const A = peeAud, N = A.nodes; if (!N || !ac) { A.kinds.hard = A.kinds.soft = A.kinds.water = A.n = A.x = A.y = A.z = 0; return; }
+  const now = ac.currentTime, k = 1 - Math.exp(-dt * 14);
+  // landing rate, smoothed: it rises as the stream reaches the ground and dies away as the last drops land
+  A.rate += ((dt > 0 ? A.n / dt : 0) - A.rate) * k;
+  const tot = A.n || 1;
+  for (const key of ['hard', 'soft', 'water']) A.mix[key] += ((A.n ? A.kinds[key] / tot : A.mix[key]) - A.mix[key]) * k;
+  if (A.n) {
+    // where it lands: distance makes it quieter and duller, and it sits left or right of where you face
+    const x = A.x / A.n, y = A.y / A.n, z = A.z / A.n;
+    tmpV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+    const dist = Math.hypot(x - player.pos.x, y - player.pos.y - 1, z - player.pos.z);
+    A.dist = (A.dist ?? dist) + (dist - (A.dist ?? dist)) * k;
+    A.pan = (A.pan || 0) + (clamp(tmpV.x / (Math.abs(tmpV.z) + 6), -0.8, 0.8) - (A.pan || 0)) * k;
+  }
+  const loud = clamp(A.rate / 260, 0, 1.15), far = 1 / (1 + Math.max(0, (A.dist || 0) - 4) / 9);
+  N.out.gain.setTargetAtTime(0.32 * loud * far, now, 0.03);
+  N.tone.frequency.setTargetAtTime(1800 + 10000 * far * far, now, 0.05);
+  if (N.pan) N.pan.pan.setTargetAtTime(A.pan || 0, now, 0.05);
+  // a stronger (golden) stream lands harder: a touch brighter and faster
+  const sp = superPee ? 1.12 : 1;
+  for (const key of ['hard', 'soft', 'water']) {
+    const l = N.L[key]; l.g.gain.setTargetAtTime(A.mix[key] * (key === 'soft' ? 0.85 : key === 'water' ? 1.0 : 0.75), now, 0.04);
+    l.src.playbackRate.setTargetAtTime(sp * (1 + (A.rate > 0 ? Math.sin(time * 5) * 0.02 : 0)), now, 0.05);
+  }
+  A.kinds.hard = A.kinds.soft = A.kinds.water = A.n = A.x = A.y = A.z = 0;
 }
 const pv = new THREE.Vector3(), lastPos = new THREE.Vector3();
 const tA = new THREE.Vector3(), nA = new THREE.Vector3(), bA = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -2699,7 +2776,7 @@ function updatePee(dt) {
       }
       if (boomed) { if (superPee) gildCar(car); explodeCar(car); break; }
     }
-    if (boomed) { drops.splice(i, 1); continue; }
+    if (boomed) { peeHit('hard', d.x, d.y, d.z); drops.splice(i, 1); continue; }
     // into a flower bed: flowers pop up where it lands
     if (d.y < 1.7) {
       const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4.1 && Math.abs(d.z - b.z) < 4.1);
@@ -2708,7 +2785,7 @@ function updatePee(dt) {
         const now = performance.now();
         if (now - (bed.lastBloom || 0) > 40) { bed.lastBloom = now; bloom(bed, d.x + rand(-1, 1), d.z + rand(-1, 1)); }
         if (superPee) gildAt(d.x, d.z);
-        if (d.y < 0.8) { if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
+        if (d.y < 0.8) { peeHit('soft', d.x, d.y, d.z); if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
       }
     }
     // into the fountain: the water slowly turns yellow
@@ -2717,6 +2794,7 @@ function updatePee(dt) {
       fountain.stain = Math.min(1, fountain.stain + 0.0007);
       if (superPee) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
+      peeHit((d.y < 1.6 && fr < 4.3) || (d.y > 3.45 && fr < 2.25) ? 'water' : 'hard', d.x, d.y, d.z); // into the basins vs on the stone rim / column
       if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
       drops.splice(i, 1); continue;
     }
@@ -2725,6 +2803,7 @@ function updatePee(dt) {
       // smack into the obstacle: splash back off it and stop
       const hx = ox + (d.x - ox) * tb, hy = oy + (d.y - oy) * tb, hz = oz + (d.z - oz) * tb;
       if (superPee) { if (blockCar) gildCar(blockCar); else gildAt(hx, hz); }
+      peeHit('hard', hx, hy, hz);
       // a little splash bouncing back off the surface
       const L = Math.hypot(d.vx, d.vz) || 1, bx = -d.vx / L, bz = -d.vz / L;
       const n = Math.random() < 0.45 ? 1 + (Math.random() < 0.5) : 0;
@@ -2754,6 +2833,7 @@ function updatePee(dt) {
     if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08) });
     if (hit) {
       if (superPee) gildNpc(hit);
+      peeHit('soft', d.x, d.y, d.z, 0.6); peeHit('hard', d.x, d.y, d.z, 0.4); // a wet slap on clothes
       // the jet shoves them along
       const L = Math.hypot(d.vx, d.vz) || 1;
       hit.push = hit.push || { x: 0, z: 0 };
@@ -2789,6 +2869,7 @@ function updatePee(dt) {
     }
     const pq = poolAt(d.x, d.z);
     if (pq && d.y <= pq.water) {
+      peeHit('water', d.x, d.y, d.z);
       pq.stain = Math.min(1, pq.stain + 0.00035); waterPark.stain = Math.max(waterPark.stain, pq.stain);
       if (superPee) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
@@ -2801,6 +2882,7 @@ function updatePee(dt) {
       if (Math.random() < 0.45) splashAt(d.x, gy, d.z, 1 + (Math.random() < 0.3), 1);
       // into the sea: just ripples (no puddle on water), and a reminder that the sea is a bit big for this
       if (shoreDist(d.x, d.z) > 2.5) {
+        peeHit('water', d.x, d.y, d.z);
         if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
         if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(SEA_LINES, ''), 2.8); }
         drops.splice(i, 1); continue;
@@ -2809,6 +2891,14 @@ function updatePee(dt) {
       if (rippleCool <= 0) {
         const r = ripples[rippleI++ % ripples.length];
         r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07;
+      }
+      // what it sounds like: hard paving spatters, grass and sand patter, and once a puddle has grown it starts to sound wet
+      {
+        const pd = pee.puddle, inP = pd && Math.hypot(pd.m.position.x - d.x, pd.m.position.z - d.z) < pd.r * 0.9;
+        const wet = inP ? clamp((pd.r - 0.5) / 1.6, 0, 0.7) : 0;
+        const paved = inWP(d.x, d.z) || gy > 0.2 || (Math.abs(d.x) < EXT && isRoadAt(d.z)) || (Math.abs(d.z) < EXT && isRoadAt(d.x));
+        if (wet) peeHit('water', d.x, d.y, d.z, wet);
+        peeHit(paved ? 'hard' : 'soft', d.x, d.y, d.z, 1 - wet);
       }
       // grow (or start) the puddle where the stream lands
       let p = pee.puddle;
@@ -2826,6 +2916,7 @@ function updatePee(dt) {
       drops.splice(i, 1); continue;
     }
   }
+  updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
   if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: player.pos.y + 2.05, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
@@ -3625,6 +3716,7 @@ $('go').addEventListener('click', async () => {
     await ac.resume();
   } catch (_) { ac = null; }
   stopMenuMusic();
+  setTimeout(() => peeSound(true), 60); // build the pee sound layers now, during the switch, not on the first pee
   $('start').style.display = 'none'; howPanel.classList.remove('on');
   document.body.classList.add('playing');
   started = true;
@@ -3632,5 +3724,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { menuMusic, gameMusic, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
