@@ -100,6 +100,17 @@ body.cmtOpen #gear{display:none}
 #cInput{flex:1;min-width:0;height:36px;border:0;background:none;font:15px Jua,sans-serif;color:#1d2433;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
 #cSend{flex:none;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--sun);font:15px "Black Han Sans",Jua,sans-serif;color:#1d2433;cursor:pointer}
 #cmts .tx{word-break:keep-all;overflow-wrap:anywhere}
+#shareBox{position:absolute;inset:0;display:none;place-items:center;background:rgba(0,0,0,.4);z-index:4}
+#shareBox.on{display:grid}
+#shareBox .sBox{background:#fff;color:#1d2433;border:4px solid #1d2433;border-radius:20px;box-shadow:0 6px 0 #1d2433;padding:16px 20px;width:min(440px,86vw);text-align:center;text-shadow:none;display:flex;flex-direction:column;gap:10px}
+#shareBox b{font:24px "Black Han Sans",Jua,sans-serif}
+#shareBox .sRow{display:flex;gap:8px}
+#shareUrl{flex:1;min-width:0;height:42px;padding:0 10px;border:3px solid #1d2433;border-radius:10px;font:14px Jua,sans-serif;color:#1d2433;user-select:text;-webkit-user-select:text;touch-action:auto}
+#shareCopy{height:42px;padding:0 16px;background:var(--sun);font:17px "Black Han Sans",Jua,sans-serif}
+#shareX{height:44px;font:18px "Black Han Sans",Jua,sans-serif}
+#shareBox small{font-size:14px;color:#5b6474}
+#shareToast{position:absolute;left:50%;top:40%;transform:translateX(-50%);padding:10px 20px;border-radius:14px;background:rgba(20,24,34,.88);color:#fff;font:18px "Black Han Sans",Jua,sans-serif;opacity:0;transition:opacity .3s;pointer-events:none;z-index:5;white-space:nowrap}
+#shareToast.on{opacity:1}
 #start .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #start .flash.go{animation:flash .28s ease-out}
 @keyframes flash{from{opacity:.55}}
@@ -169,7 +180,7 @@ body.desk .touchonly{display:none}
   <div class="side">
     <button class="sbtn" id="mLike" aria-label="좋아요"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mLikeN">12.4만</b></button>
     <button class="sbtn" id="mCmt" aria-label="댓글"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mCmtN">3,021</b></button>
-    <div class="sbtn"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>공유</b></div>
+    <button class="sbtn" id="mShare" aria-label="공유"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>공유</b></button>
   </div>
   <div class="foot">
     <div class="who"><span class="ava">G</span><b id="townName">골든마을</b><span class="fol">팔로우</span></div>
@@ -179,6 +190,8 @@ body.desk .touchonly{display:none}
   <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button></div>
   <button class="btn" id="howBtn">? 조작법</button>
   <div class="flash" id="mFlash"></div>
+  <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><small id="shareMsg">친구한테 이 링크를 보내 주세요</small><button class="btn" id="shareX">닫기</button></div></div>
+  <div id="shareToast"></div>
   <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 <span id="cCount">3,021</span></b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div class="cIn"><input id="cInput" maxlength="200" placeholder="댓글 달기..." enterkeyhint="send"><button id="cSend">게시</button></div></div></div>
 </div>
 <div id="how" class="screen">

@@ -3451,6 +3451,34 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   sh.addEventListener('pointerup', e => e.stopPropagation()); // typing a comment shouldn't flip to full screen
   $('cList').addEventListener('click', e => { const k = e.target.closest('.lk'); if (!k) return; const on = k.classList.toggle('on'); k.lastChild.textContent = (+k.dataset.n + (on ? 1 : 0)).toLocaleString(); });
 }
+// reel-style menu: share the game for real (system share sheet, else copy the link)
+{
+  const URL_ = 'https://claude.ai/artifact/DVX4W4driQWZco6pU6SHjZ';
+  const box = $('shareBox'), msg = $('shareMsg'), tst = $('shareToast');
+  let tT = 0;
+  const toastS = t => { tst.textContent = t; tst.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => tst.classList.remove('on'), 1800); };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(URL_); return true; } catch (_) {}
+    try { const i = $('shareUrl'); i.focus(); i.select(); return document.execCommand('copy'); } catch (_) { return false; }
+  };
+  const openBox = on => box.classList.toggle('on', on);
+  $('shareUrl').value = URL_;
+  $('mShare').addEventListener('pointerup', e => e.stopPropagation()); // keep the tap for the share sheet, not full screen
+  box.addEventListener('pointerup', e => e.stopPropagation());
+  $('mShare').addEventListener('click', async () => {
+    const data = { title: '이 마을에서는...', text: '골든마을에 놀러 와 #이마을에서는', url: URL_ };
+    if (navigator.share) {
+      try { await navigator.share(data); toastS('공유했어요!'); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    msg.textContent = '친구한테 이 링크를 보내 주세요';
+    openBox(true);
+    if (await copy()) { msg.textContent = '링크를 복사했어요! 붙여넣기로 보내 주세요'; }
+  });
+  $('shareCopy').addEventListener('click', async () => { msg.textContent = (await copy()) ? '링크를 복사했어요! 붙여넣기로 보내 주세요' : '링크를 길게 눌러서 복사해 주세요'; });
+  $('shareX').addEventListener('click', () => openBox(false));
+  box.addEventListener('click', e => { if (e.target === box) openBox(false); });
+}
 // reel-style menu: like button
 $('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
