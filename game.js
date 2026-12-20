@@ -1508,7 +1508,7 @@ function startAvenge(n) {
   const c = n.c;
   n.revenge = false; n.freak = 0; n.flee = 0; n.route = null; n.home = null;
   n.avenge = n.avenge && !n.avenge.over ? n.avenge : { ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 };
-  c.faceCalm ??= c.faceOpen; c.faceAngry ??= new THREE.MeshLambertMaterial({ map: faceTex(c.o, false, true) }); c.faceOpen = c.faceAngry;
+  c.faceCalm ??= c.faceOpen; c.faceAngry ??= new THREE.MeshLambertMaterial({ map: faceTex(c.o, false, true) }); c.faceOpen = c.faceAngry; if (n.goldU) patchGold(c.faceAngry, n.goldU);
   c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
   n.el.lastChild.textContent = pickFrom(AVENGE_START, ''); n.el.classList.add('angry');
   n.talking = true; n.talkT = 3; n.el.style.display = '';
@@ -1721,6 +1721,8 @@ function updateFestival(dt) {
   }
   if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
 }
+// polished-gold matcap rendered in Blender Cycles (tools/goldcap_bl.py): the pot, the golden stream and everything it gilds use it
+const goldCap = new THREE.TextureLoader().load('./goldcap.jpg'); goldCap.colorSpace = THREE.SRGBColorSpace;
 // ---------- GOLDEN CHAMBER POT (황금 요강): fill the fountain and bloom every bed, and it pops out of the fountain spout ----------
 const superItem = { state: 'idle', t: 0, saidFull: false, saidBloom: false, got: false, g: null, vx: 0, vy: 0, vz: 0, ring: null };
 let superPee = false;
@@ -1738,31 +1740,9 @@ let superPee = false;
   });
   envTex.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer), env = pmrem.fromEquirectangular(envTex).texture; pmrem.dispose(); superItem.env = env;
-  // high-contrast "studio" env for a mirror (도금) finish: deep sky, hard bright horizon, dark floor, softbox strips
-  const chromeTex = canvasTex(512, 256, (x, w, h) => {
-    const sky = x.createLinearGradient(0, 0, 0, h * 0.5); sky.addColorStop(0, '#1a140c'); sky.addColorStop(0.6, '#8a7a60'); sky.addColorStop(1, '#ffffff');
-    x.fillStyle = sky; x.fillRect(0, 0, w, h * 0.5);
-    const gnd = x.createLinearGradient(0, h * 0.5, 0, h); gnd.addColorStop(0, '#6b5a40'); gnd.addColorStop(0.15, '#1c140a'); gnd.addColorStop(1, '#050302');
-    x.fillStyle = gnd; x.fillRect(0, h * 0.5, w, h * 0.5);
-    x.fillStyle = '#fff'; x.fillRect(0, h * 0.49, w, 4);
-    for (const [cx, cy, rw, rh] of [[60, 40, 40, 9], [200, 30, 14, 40], [330, 50, 50, 7], [440, 36, 10, 30], [120, 88, 30, 4], [390, 92, 22, 4]]) { x.fillRect(cx - rw, cy - rh, rw * 2, rh * 2); }
-  });
-  chromeTex.mapping = THREE.EquirectangularReflectionMapping;
-  // pre-tinted gold studio for the stream: every reflection is already a shade of gold, so the tube reads as plated gold from any angle
-  const goldTex = canvasTex(512, 256, (x, w, h) => {
-    const sky = x.createLinearGradient(0, 0, 0, h * 0.5); sky.addColorStop(0, '#3a2200'); sky.addColorStop(0.55, '#d08f12'); sky.addColorStop(1, '#fff4c0');
-    x.fillStyle = sky; x.fillRect(0, 0, w, h * 0.5);
-    const gnd = x.createLinearGradient(0, h * 0.5, 0, h); gnd.addColorStop(0, '#e0a020'); gnd.addColorStop(0.25, '#6a3e00'); gnd.addColorStop(1, '#140a00');
-    x.fillStyle = gnd; x.fillRect(0, h * 0.5, w, h * 0.5);
-    x.fillStyle = '#fffbe6'; x.fillRect(0, h * 0.49, w, 4);
-    for (const [cx, cy, rw, rh] of [[60, 40, 40, 9], [200, 30, 14, 40], [330, 50, 50, 7], [440, 36, 10, 30], [120, 88, 30, 4], [390, 92, 22, 4]]) x.fillRect(cx - rw, cy - rh, rw * 2, rh * 2);
-  });
-  goldTex.mapping = THREE.EquirectangularReflectionMapping;
-  { const pm = new THREE.PMREMGenerator(renderer); superItem.goldEnv = pm.fromEquirectangular(goldTex).texture; pm.dispose(); }
-  { const pm = new THREE.PMREMGenerator(renderer); superItem.chromeEnv = pm.fromEquirectangular(chromeTex).texture; pm.dispose(); }
   const potGeo = d => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); q.setIndex(d.idx); return q; };
   const potM = {
-    gold: new THREE.MeshStandardMaterial({ color: 0xffcc55, metalness: 1, roughness: 0.1, envMap: superItem.chromeEnv, envMapIntensity: 1.5 }),
+    gold: new THREE.MeshMatcapMaterial({ matcap: goldCap }),
     ruby: new THREE.MeshStandardMaterial({ color: 0xe0102e, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x3a0008, flatShading: true }),
     sapphire: new THREE.MeshStandardMaterial({ color: 0x1846e0, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x020a30, flatShading: true }),
     pearl: new THREE.MeshStandardMaterial({ color: 0xfff8ee, metalness: 0, roughness: 0.25, envMap: env, envMapIntensity: 0.9 }),
@@ -1794,9 +1774,90 @@ let superPee = false;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); ring.position.y = -0.8; ring.rotation.x = Math.PI / 2; g.add(ring); superItem.ring = ring;
   g.traverse(o => { o.userData.dyn = true; });
 }
+// ---------- MIDAS TOUCH: the golden stream gilds whatever it hits ----------
+// Scenery: a 512x512 "gold map" over the town (x/z) tells every static Lambert surface above the ground how golden it is.
+// Hitting a house gilds the whole house; anything else gets a growing golden patch. Villagers get their own gold amount.
+const GOLD_N = 512, GOLD_O = -200, GOLD_S = 400;
+const goldData = new Uint8Array(GOLD_N * GOLD_N);
+const goldMapTex = new THREE.DataTexture(goldData, GOLD_N, GOLD_N, THREE.RedFormat, THREE.UnsignedByteType);
+goldMapTex.magFilter = goldMapTex.minFilter = THREE.LinearFilter; goldMapTex.needsUpdate = true;
+const goldPatched = new WeakSet(), goldTimeU = { value: 0 };
+function patchGold(m, amtU) {
+  if (!m || goldPatched.has(m) || !m.isMeshLambertMaterial) return; goldPatched.add(m);
+  const npc = !!amtU, prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uGoldCap = { value: goldCap }; sh.uniforms.uGoldTime = goldTimeU;
+    if (npc) sh.uniforms.uGoldAmt = amtU; else sh.uniforms.uGoldMap = { value: goldMapTex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGoldW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 gw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ngw = instanceMatrix * gw;\n#endif\nvGoldW = (modelMatrix * gw).xyz; }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGoldW;\nuniform sampler2D uGoldCap;\nuniform float uGoldTime;\n' + (npc ? 'uniform float uGoldAmt;' : 'uniform sampler2D uGoldMap;'))
+      .replace('#include <opaque_fragment>', `{
+  float ga = ${npc ? 'uGoldAmt' : `texture2D(uGoldMap, (vGoldW.xz - ${GOLD_O}.0) / ${GOLD_S}.0).r * smoothstep(0.12, 0.3, vGoldW.y)`};
+  if (ga > 0.003) {
+    vec3 vd = normalize(vViewPosition), ax = normalize(vec3(vd.z, 0.0, -vd.x)), ay = cross(vd, ax);
+    vec3 mc = texture2D(uGoldCap, vec2(dot(ax, normal), dot(ay, normal)) * 0.495 + 0.5).rgb;
+    float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    float shade = clamp(dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(lu, 0.02), 0.62, 1.1);
+    vec3 gc = mc * (0.8 + 0.3 * lu) * shade;
+    // a slow glint sweeping across gilded things
+    gc += pow(max(0.0, sin(dot(vGoldW, vec3(0.09, 0.13, 0.06)) * 2.0 - uGoldTime * 1.8)), 28.0) * vec3(1.0, 0.88, 0.55) * 0.7;
+    outgoingLight = mix(outgoingLight, gc, ga);
+  }
+}
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (prev ? prev.toString().length + '|' : '') + (npc ? 'goldN' : 'goldS');
+  m.needsUpdate = true;
+}
+{
+  // every static surface (not villagers or cars, which share some materials and move around)
+  const skip = new Set();
+  for (const n of npcs) n.c.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => skip.add(m)); });
+  for (const car of cars) car.g.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => skip.add(m)); });
+  scene.traverse(o => {
+    if (!o.isMesh || o.userData.dyn) return;
+    for (const m of [].concat(o.material)) if (m.isMeshLambertMaterial && !m.transparent && !skip.has(m)) patchGold(m);
+  });
+}
+let goldDirty = false, goldT = 0;
+function paintGold(x0, x1, z0, z1, v, soft) {
+  const k = GOLD_N / GOLD_S, i0 = Math.max(0, Math.floor((x0 - GOLD_O) * k)), i1 = Math.min(GOLD_N - 1, Math.ceil((x1 - GOLD_O) * k));
+  const j0 = Math.max(0, Math.floor((z0 - GOLD_O) * k)), j1 = Math.min(GOLD_N - 1, Math.ceil((z1 - GOLD_O) * k));
+  const cx = (i0 + i1) / 2, cz = (j0 + j1) / 2, R = (i1 - i0) / 2 || 1;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const f = soft ? Math.max(0, 1 - Math.hypot(i - cx, j - cz) / R) : 1;
+    const q = j * GOLD_N + i, nv = soft ? Math.min(255, goldData[q] + v * f * 255) : Math.max(goldData[q], v * 255);
+    goldData[q] = nv;
+  }
+  goldDirty = true;
+}
+function gildAt(x, z) {
+  const P = 1.6, f = footprints.find(r => x > r.x0 - P && x < r.x1 + P && z > r.z0 - P && z < r.z1 + P);
+  if (f) { f.gold = Math.min(1, (f.gold || 0) + 0.006); paintGold(f.x0 - 1.4, f.x1 + 1.4, f.z0 - 1.4, f.z1 + 1.4, f.gold, false); }
+  else paintGold(x - 2.6, x + 2.6, z - 2.6, z + 2.6, 0.05, true);
+}
+function gildNpc(n) {
+  const c = n.c;
+  if (!n.goldU) {
+    n.goldU = { value: 0 };
+    const own = new Set([c.faceOpen, c.faceBlink, c.faceCalm, c.faceAngry]), clones = new Map();
+    const one = m => {
+      if (!m || !m.isMeshLambertMaterial) return m;
+      if (own.has(m)) { patchGold(m, n.goldU); return m; }
+      if (!clones.has(m)) { const k = m.clone(); patchGold(k, n.goldU); clones.set(m, k); }
+      return clones.get(m);
+    };
+    c.root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+  }
+  for (const f of [c.faceOpen, c.faceBlink, c.faceCalm, c.faceAngry]) patchGold(f, n.goldU);
+  n.goldU.value = Math.min(1, n.goldU.value + 0.012);
+}
 const SPOUT_TOP = new THREE.Vector3(0, 6.3, 0);
 function updateSuperItem(dt) {
   const I = superItem;
+  goldTimeU.value = time;
+  if (goldDirty && (goldT -= dt) <= 0) { goldMapTex.needsUpdate = true; goldDirty = false; goldT = 0.1; }
   if (I.state === 'idle') {
     const full = fountain.stain >= 1, bloomed = flowerBeds.every(b => b.small && b.small.length === 0);
     if (full && !I.saidFull) { I.saidFull = true; sayMe(bloomed ? '엄... 분수대가 꽉 찼어 줴줴이야' : '엄... 분수대 꽉 찼다 이제 꽃도 피워볼까 줴줴이야', 3); }
@@ -1882,7 +1943,9 @@ streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDraw
 const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 // after the golden pot, the player's stream turns into the same polished metallic gold as the pot
-const goldPeeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.1, envMap: superItem.goldEnv, envMapIntensity: 1.15, side: THREE.DoubleSide });
+const goldPeeMat = new THREE.MeshMatcapMaterial({ matcap: goldCap, side: THREE.DoubleSide }); goldPeeMat.color.setRGB(1.3, 1.1, 0.55);
+// a thin wobbly tube: only use the lit upper half of the matcap, so it never picks up the dark floor reflection
+goldPeeMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('vec2 uv = vec2( dot( x, normal ), dot( y, normal ) ) * 0.495 + 0.5;', 'vec2 uv = vec2( dot( x, normal ), abs( dot( y, normal ) ) ) * 0.495 + 0.5;'); };
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
 // a second tube for villagers peeing back at the player
@@ -2512,9 +2575,10 @@ function buildGrid() {
   gridBuilt = true;
 }
 // first hit (0..1 along the step) of a segment against solid things, or -1
+let blockCar = false;
 function streamBlock(x0, y0, z0, x1, y1, z1) {
   if (!gridBuilt) buildGrid();
-  let best = -1;
+  let best = -1; blockCar = false;
   const seen = new Set();
   for (let gx = Math.floor(Math.min(x0, x1) / GRID); gx <= Math.floor(Math.max(x0, x1) / GRID); gx++)
     for (let gz = Math.floor(Math.min(z0, z1) / GRID); gz <= Math.floor(Math.max(z0, z1) / GRID); gz++) {
@@ -2557,7 +2621,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
   for (const car of cars) {
     if (car.dead > 0) continue;
     const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (Math.hypot(x1 - q.x, z1 - q.z) < 3.4 || Math.hypot(cx - q.x, cz - q.z) < 3.4) if (y1 < 4.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 3.4 ? 1 : 0.5; if (best < 0 || t < best) best = t; }
+    if (Math.hypot(x1 - q.x, z1 - q.z) < 3.4 || Math.hypot(cx - q.x, cz - q.z) < 3.4) if (y1 < 4.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 3.4 ? 1 : 0.5; if (best < 0 || t < best) { best = t; blockCar = true; } }
   }
   return best;
 }
@@ -2644,6 +2708,7 @@ function updatePee(dt) {
     if (tb >= 0) {
       // smack into the obstacle: splash back off it and stop
       const hx = ox + (d.x - ox) * tb, hy = oy + (d.y - oy) * tb, hz = oz + (d.z - oz) * tb;
+      if (superPee && !blockCar) gildAt(hx, hz);
       // a little splash bouncing back off the surface
       const L = Math.hypot(d.vx, d.vz) || 1, bx = -d.vx / L, bz = -d.vz / L;
       const n = Math.random() < 0.45 ? 1 + (Math.random() < 0.5) : 0;
@@ -2664,6 +2729,7 @@ function updatePee(dt) {
     // spray peeling off the jet
     if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08) });
     if (hit) {
+      if (superPee) gildNpc(hit);
       // the jet shoves them along
       const L = Math.hypot(d.vx, d.vz) || 1;
       hit.push = hit.push || { x: 0, z: 0 };
