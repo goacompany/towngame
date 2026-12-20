@@ -533,17 +533,18 @@ const bathSteam = [], bathWalk = [];
   });
 
   // ---- outside ----
+  const DW = 6, DH = 6.2;
   box(44, 0.1, 6.6, 0xd8d2c8, X, 0.05, F1 + 3.3, scene, false);                       // paved forecourt
   for (let k = -2; k <= 2; k++) box(2.2, 0.03, 6.5, 0xc9c2b6, X + k * 4.4, 0.11, F1 + 3.3, scene, false);
   box(40, TOP, T, outer, X, TOP / 2, B0 + T / 2, g); addCol(X, B0 + T / 2, 40, T, TOP + 1);
   for (const sx of [W0 + T / 2, W1 - T / 2]) { box(T, TOP, F1 - B0, outer, sx, TOP / 2, (B0 + F1) / 2, g); addCol(sx, (B0 + F1) / 2, T, F1 - B0, TOP + 1); }
-  const DW = 6, DH = 6.2;
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? W0 : W1, w = Math.abs(b - a), cx = (a + b) / 2;
     box(w, TOP, T, outer, cx, TOP / 2, F1 - T / 2, g); addCol(cx, F1 - T / 2, w, T, TOP + 1); }
   box(DW, TOP - DH, T, outer, X, DH + (TOP - DH) / 2, F1 - T / 2, g);
   // brick skirting, blue bands at each floor line and under the roof
-  box(40.3, 2.2, 0.15, brick, X, 1.1, F1 + 0.05, g); box(40.3, 2.2, 0.15, brick, X, 1.1, B0 - 0.05, g);
-  for (const sx of [W0 - 0.05, W1 + 0.05]) box(0.15, 2.2, F1 - B0 + 0.3, brick, sx, 1.1, (B0 + F1) / 2, g);
+  for (const s2 of [-1, 1]) { const a = X + s2 * (DW / 2 + 0.35), b = X + s2 * 20.15; box(Math.abs(b - a), 2.2, 0.15, brick, (a + b) / 2, 1.1, F1 + 0.08, g); } // not across the doorway
+  box(40.3, 2.2, 0.15, brick, X, 1.1, B0 - 0.08, g);
+  for (const sx of [W0 - 0.08, W1 + 0.08]) box(0.15, 2.2, F1 - B0 + 0.3, brick, sx, 1.1, (B0 + F1) / 2, g);
   for (const y of [H + 0.2, TOP - 0.6]) {
     box(40.6, 0.8, 0.2, trim, X, y, F1 + 0.1, g); box(40.6, 0.8, 0.2, trim, X, y, B0 - 0.1, g);
     for (const sx of [W0 - 0.1, W1 + 0.1]) box(0.2, 0.8, F1 - B0 + 0.4, trim, sx, y, (B0 + F1) / 2, g);
@@ -565,7 +566,7 @@ const bathSteam = [], bathWalk = [];
   for (const s2 of [-1, 1]) box(0.35, DH, 0.8, trim, X + s2 * (DW / 2 + 0.17), DH / 2, F1, g, false);
   const canopy = box(DW + 5, 0.35, 3.2, mat(0xc0392b), X, DH + 1.2, F1 + 1.6, g); canopy.rotation.x = -0.12;
   { const gp = box(2.6, DH - 0.4, 0.12, mat(0xbfe3f2, { transparent: true, opacity: 0.45 }), X - (DW / 2 + 1.4), (DH - 0.4) / 2, F1 - 0.75, g, false); gp.userData.dyn = true; }
-  box(4.5, 0.06, 2.2, 0x7a4b2e, X, 0.1, F1 + 1.6, scene, false);
+  box(4.5, 0.06, 2.2, 0x7a4b2e, X, 0.17, F1 + 1.6, scene, false);
   // signs: 골든탕 over the door, 찜질방 upstairs, ♨ marks (drawn by hand, no font needed)
   signBoard('골든탕', 14, 3.2, X, 8.8, F1 + 0.32, 0, '#c0392b', '#ffffff', { border: '#ffe34d', shadow: '#6b1a12', size: 0.7 }, g);
   signBoard('24시 찜질방', 13, 2.4, X, 14, F1 + 0.32, 0, '#ff8f3f', '#ffffff', { border: '#ffffff', shadow: '#7a3a10', size: 0.62 }, g);
@@ -606,17 +607,17 @@ const bathSteam = [], bathWalk = [];
   // lobby: wooden floor, cream walls
   box(IX1 - IX0, 0.12, IZ1 - PZ, lit(0xc8955f), X, 0.06, (PZ + IZ1) / 2, g, false);
   const cream = lit(0xfff4dc);
-  for (const sx of [IX0 + 0.03, IX1 - 0.03]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
-  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.03, g, false); }
+  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
+  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.08, g, false); }
   // the stairs: steps, a solid block under them, a rail on the open side
   { const n = 18, sw = SZb - SZa;
     for (let k = 0; k < n; k++) { const x1 = S1 - (S1 - S0) * k / n, x0 = S1 - (S1 - S0) * (k + 1) / n, y = rampH((x0 + x1) / 2);
-      box(x1 - x0 + 0.02, y, sw, lit(k % 2 ? 0xb8763f : 0xc8864f), (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g); }
+      box(x1 - x0, y, sw, lit(k % 2 ? 0xb8763f : 0xc8864f), (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g); }
     bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa, z1: SZb, h: x => rampH(x) });
     // a sloped wall under the open side so you walk up them, not under them
     addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 0.6;
     const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.1, g, false); rail.rotation.z = Math.atan2(H, S1 - S0);
-    signBoard('2층 찜질방 ↑', 4.6, 1, S1 - 1, 4.2, SZa - 0.05, Math.PI, '#ff8f3f', '#ffffff', {}, g);
+    signBoard('2층 찜질방 ↑', 4.6, 1, S1 - 1, 4.2, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   }
   // partition with a doorway into each 남탕, 남탕 curtains
   const PD = 5.2, PH = 7, DOORS = [X - 10, X + 10];
@@ -662,12 +663,12 @@ const bathSteam = [], bathWalk = [];
   let floors = [{ x0: IX0, x1: IX1, z0: IZ0, z1: PZ - 0.2 }];
   for (const q of POOLS) if (q.bath) floors = cut(floors, { x0: q.x0 - 1.4, x1: q.x1 + 1.4, z0: q.z0 - 1.4, z1: q.z1 + 1.4 });
   for (const f of floors) tiled(floorT, f.x1 - f.x0, 0.12, f.z1 - f.z0, (f.x0 + f.x1) / 2, 0.06, (f.z0 + f.z1) / 2, (f.x1 - f.x0) / 3, (f.z1 - f.z0) / 3);
-  for (const sx of [IX0 + 0.03, IX1 - 0.03]) tiled(wallT, 0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
+  for (const sx of [IX0 + 0.08, IX1 - 0.08]) tiled(wallT, 0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
   { const edges = [IX0, DOORS[0] - PD / 2, DOORS[0] + PD / 2, DOORS[1] - PD / 2, DOORS[1] + PD / 2, IX1];
-    for (let k = 0; k < 6; k += 2) { const a = edges[k], b = edges[k + 1]; tiled(wallT, b - a, H - 0.4, 0.05, (a + b) / 2, (H - 0.4) / 2, PZ - 0.23, (b - a) / 3, (H - 0.4) / 3); } }
+    for (let k = 0; k < 6; k += 2) { const a = edges[k], b = edges[k + 1]; tiled(wallT, b - a, H - 0.4, 0.05, (a + b) / 2, (H - 0.4) / 2, PZ - 0.3, (b - a) / 3, (H - 0.4) / 3); } }
   // the wall between the two 남탕
   box(0.4, H, PZ - IZ0, cream, X, H / 2, (IZ0 + PZ) / 2, g); wallC(X, (IZ0 + PZ) / 2, 0.4, PZ - IZ0);
-  for (const sx of [X - 0.23, X + 0.23]) tiled(wallT, 0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
+  for (const sx of [X - 0.3, X + 0.3]) tiled(wallT, 0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
   // the mural on the back wall (one per 남탕)
   const mt = canvasTex(1024, 320, (x, w, h) => {
     const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#7fc8ff'); sky.addColorStop(1, '#dff3ff'); x.fillStyle = sky; x.fillRect(0, 0, w, h);
@@ -681,9 +682,9 @@ const bathSteam = [], bathWalk = [];
   });
   for (const s2 of [-1, 1]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(19, 7.4), new THREE.MeshLambertMaterial({ map: mt, emissive: 0x2a3a40 }));
-    m.position.set(X + s2 * 9.85, 6.3, IZ0 + 0.05); g.add(m);
+    m.position.set(X + s2 * 9.85, 6.3, IZ0 + 0.15); g.add(m);
   }
-  tiled(wallT, IX1 - IX0, 2.6, 0.05, X, 1.3, IZ0 + 0.03, (IX1 - IX0) / 3, 1);
+  tiled(wallT, IX1 - IX0, 2.6, 0.05, X, 1.3, IZ0 + 0.08, (IX1 - IX0) / 3, 1);
   // tub signs, steam, the hot-water spout into each 온탕
   for (const q of POOLS) if (q.bath) {
     const col = { 온탕: '#e67e22', 열탕: '#c0392b', 냉탕: '#2f80ed' }[q.bath], temp = { 온탕: '40℃', 열탕: '43℃', 냉탕: '18℃' }[q.bath];
@@ -730,8 +731,8 @@ const bathSteam = [], bathWalk = [];
   signBoard('찜질방', 4, 1.1, S0 - 0.6, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   // warm wood walls and a lit ceiling
   const woodW = lit(0xd9a066);
-  for (const sx of [IX0 + 0.03, IX1 - 0.03]) box(0.05, TOP - H - 0.6, IZ1 - IZ0, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
-  for (const z of [IZ0 + 0.03, IZ1 - 0.03]) box(IX1 - IX0, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g, false);
+  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
+  for (const z of [IZ0 + 0.08, IZ1 - 0.08]) box(IX1 - IX0 - 0.3, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g, false);
   box(IX1 - IX0, 0.3, IZ1 - IZ0, mat(0xfff1dc, { emissive: 0xc8b8a0 }), X, TOP - 0.25, (IZ0 + IZ1) / 2, g);
   // 불가마: a clay kiln dome with a glowing doorway
   { const kx = X - 12, kz = Z - 11;
