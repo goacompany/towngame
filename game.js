@@ -1983,8 +1983,15 @@ async function goFull() {
 }
 const viewBtn = $('view');
 const setView = v => { fp = v; opts.view = fp ? '1' : '3'; saveOpts(); syncSet(); viewBtn.textContent = fp ? '1인칭' : '3인칭'; const [a, b] = pitchRange(); pitch = fp ? 0 : 0.32; pitch = clamp(pitch, a, b); };
-viewBtn.addEventListener('click', () => setView(!fp));
-$('fs').addEventListener('click', () => {
+// HUD buttons fire when the finger lifts (pointerup), so they work while another finger is on the joystick:
+// a phone won't send a 'click' for a second touch. The mouse still uses click.
+function tap(el, fn) {
+  el.addEventListener('pointerdown', e => e.stopPropagation());
+  el.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') return; e.preventDefault(); e.stopPropagation(); el.tapT = Date.now(); fn(); });
+  el.addEventListener('click', () => { if (Date.now() - (el.tapT || 0) > 700) fn(); });
+}
+tap(viewBtn, () => setView(!fp));
+tap($('fs'), () => {
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   else goFull();
 });
@@ -2837,9 +2844,9 @@ function step(dt) {
         n.fallP = Math.max(0, n.fallP - dt * 1.8);
       }
       const e = n.fallP, ease = e < 1 ? 1 - (1 - e) * (1 - e) : 1 + Math.sin(n.downTime * 9) * 0.015 * Math.max(0, 1.5 - n.downTime);
-      c.body.rotation.x = Math.PI / 2 * ease;
+      c.body.rotation.x = -Math.PI / 2 * ease; // onto their back, face to the sky
       if (c.butt) { const j = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 18) * 0.06 : 0; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.5); }
-      c.body.position.set(0, (c.belly ? 1.4 : 0.55) * e, 0);
+      c.body.position.set(0, (c.butt ? 1.15 : 0.6) * e, 0);
       c.arms[0].rotation.set(0, 0, -1.3 * e); c.arms[1].rotation.set(0, 0, 1.3 * e);
       const tw = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 22) * 0.25 : 0;
       c.legs[0].rotation.set(0.25 * e + tw, 0, -0.25 * e); c.legs[1].rotation.set(0.25 * e - tw, 0, 0.25 * e);
@@ -3148,14 +3155,13 @@ const updatePause = () => { paused = started && (setPanel.classList.contains('on
 const openSet = on => { setPanel.classList.toggle('on', on); if (on) { syncSet(); stopMove(); } updatePause(); };
 const openAsk = on => { askPanel.classList.toggle('on', on); if (on) stopMove(); updatePause(); };
 function stopMove() { keys.clear(); joyId = lookId = null; joy.style.display = 'none'; input.x = input.y = 0; }
-$('gear').addEventListener('click', () => openSet(!setPanel.classList.contains('on')));
+tap($('gear'), () => openSet(!setPanel.classList.contains('on')));
 $('setClose').addEventListener('click', () => openSet(false));
 setPanel.addEventListener('pointerdown', e => { if (e.target === setPanel) openSet(false); });
 $('sVol').addEventListener('input', e => { opts.vol = +e.target.value; applyVol(); syncSet(); saveOpts(); });
 $('sSens').addEventListener('input', e => { opts.sens = e.target.value / 100; syncSet(); saveOpts(); });
 $('sGfx').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v) return; opts.gfx = v; applyGfx(); syncSet(); saveOpts(); });
 $('sView').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) setView(v === '1'); });
-$('exit').addEventListener('click', () => openAsk(true));
 $('setExit').addEventListener('click', () => { openSet(false); openAsk(true); });
 $('askNo').addEventListener('click', () => openAsk(false));
 $('askYes').addEventListener('click', () => {
