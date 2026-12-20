@@ -3362,7 +3362,7 @@ requestAnimationFrame(frame);
 
 // ---------- settings (top-right gear) and in-game exit ----------
 function dprCap() { return opts.gfx === 'lo' ? Math.min(DPR_MAX, 1) : DPR_MAX; }
-function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; }
+function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; menuMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.9); }
 function applyGfx() {
   sun.castShadow = opts.gfx !== 'lo';
   const c = dprCap(); if (Math.abs(dpr - c) > 0.01 && (dpr > c || opts.gfx !== 'lo')) { dpr = c; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
@@ -3479,6 +3479,17 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   $('shareX').addEventListener('click', () => openBox(false));
   box.addEventListener('click', e => { if (e.target === box) openBox(false); });
 }
+// menu background music (./menu.mp3): browsers only allow sound after a first tap, so it starts on the first touch
+const menuMusic = new Audio('./menu.mp3'); menuMusic.loop = true; menuMusic.preload = 'auto';
+const playMenuMusic = () => { if (!started && !document.hidden && menuMusic.paused) menuMusic.play().catch(() => {}); };
+applyVol(); playMenuMusic();
+addEventListener('pointerdown', playMenuMusic, true);
+addEventListener('keydown', playMenuMusic, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) menuMusic.pause(); else playMenuMusic(); });
+function stopMenuMusic() {
+  const v0 = menuMusic.volume; let k = 0;
+  const id = setInterval(() => { k++; menuMusic.volume = Math.max(0, v0 * (1 - k / 10)); if (k >= 10) { clearInterval(id); menuMusic.pause(); } }, 50);
+}
 // reel-style menu: like button
 $('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
@@ -3491,6 +3502,7 @@ $('go').addEventListener('click', async () => {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
     await ac.resume();
   } catch (_) { ac = null; }
+  stopMenuMusic();
   $('start').style.display = 'none'; howPanel.classList.remove('on');
   document.body.classList.add('playing');
   started = true;
@@ -3498,5 +3510,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { menuMusic, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
