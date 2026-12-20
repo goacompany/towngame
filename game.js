@@ -624,16 +624,18 @@ const flowerBeds = [];
 // ---------- the water park (골든 워터파크) ----------
 // a big wave pool, a kiddie pool, a slide tower with a yellow wave slide and a blue spiral slide
 const waterPark = { stain: 0, shown: -1, waters: [], rideA: null, rideB: null, stairs: { x: 138.5, z: 47.5 }, walk: [], starts: [] };
-function halfPipe(path, r, segs, inner, rim) {
+function halfPipe(path, r, segs, inner, rim, taper = 3) {
   // a U-shaped chute following the rider's path (the path is the bottom of the chute)
   const up = new THREE.Vector3(0, 1, 0), pos = [], col = [], idx = [], RAD = 12, cA = new THREE.Color(inner), cB = new THREE.Color(rim);
   const t = new THREE.Vector3(), side = new THREE.Vector3(), down = new THREE.Vector3(), c = new THREE.Vector3();
+  const L = path.getLength();
   for (let i = 0; i <= segs; i++) {
     const u = i / segs; path.getTangentAt(u, t); path.getPointAt(u, c);
+    const k = Math.min(1, u * L / taper), span = 1.9 + (Math.PI + 0.7 - 1.9) * k * k * (3 - 2 * k);
     side.crossVectors(t, up).normalize(); down.crossVectors(side, t).normalize().negate();
     c.addScaledVector(down, -r * 0.92);   // centre of the chute's circle, above the rider's path
     for (let j = 0; j <= RAD; j++) {
-      const th = -0.35 + (Math.PI + 0.7) * j / RAD;
+      const th = Math.PI / 2 - span / 2 + span * j / RAD;
       pos.push(c.x + (Math.cos(th) * side.x + Math.sin(th) * down.x) * r, c.y + (Math.cos(th) * side.y + Math.sin(th) * down.y) * r, c.z + (Math.cos(th) * side.z + Math.sin(th) * down.z) * r);
       const k = j < 2 || j > RAD - 2 ? cB : cA; col.push(k.r, k.g, k.b);
     }
@@ -709,7 +711,7 @@ function halfPipe(path, r, segs, inner, rim) {
     const L = Math.hypot(bx - ax, bz - az), along = Math.abs(bx - ax) > Math.abs(bz - az);
     for (let t = 0; t <= L; t += 3) { const k = t / L; box(0.3, 1.6, 0.3, fenceM, ax + (bx - ax) * k, 0.8, az + (bz - az) * k); }
     for (const y of [0.7, 1.4]) box(along ? L : 0.14, 0.18, along ? 0.14 : L, fenceC, (ax + bx) / 2, y, (az + bz) / 2, scene, false);
-    addCol((ax + bx) / 2, (az + bz) / 2, along ? L : 0.4, along ? 0.4 : L, 12);
+    addCol((ax + bx) / 2, (az + bz) / 2, along ? L : 0.4, along ? 0.4 : L, 1.8); // low: you can hop over it
   };
   const fx0 = X0 + 0.3, fx1 = X1 - 0.3, fz0 = Z0 + 0.3, fz1 = Z1 - 0.3;
   fence(fx0, fz0, fx1, fz0); fence(fx0, fz1, fx1, fz1); fence(fx1, fz0, fx1, fz1);
@@ -756,7 +758,7 @@ function halfPipe(path, r, segs, inner, rim) {
   waterPark.walk.push({ x0: SX - 1.5, x1: SX + 1.5, z0: SZ0, z1: SZ1, h: (x, z) => Math.min(PY, (SZ1 - z) / (SZ1 - SZ0) * PY + 0.5) });
   for (const [x0, x1, z0, z1] of [[TX0, TX1, TZ0, TZ1], [133.4, 140.5, 23.5, SZ0 + 0.01]]) waterPark.walk.push({ x0, x1, z0, z1, h: () => PY });
   const railCol = (cx, cz, w, d, y0, h) => { addCol(cx, cz, w, d, h); colliders[colliders.length - 1].y0 = y0; };
-  for (const s2 of [-2, 2]) railCol(SX + s2, (SZ0 + SZ1) / 2 + 0.5, 0.2, SZ1 - SZ0 + 1, 0, PY + 1.3);
+  for (const s2 of [-2, 2]) { railCol(SX + s2, (SZ0 + SZ1) / 2 + 0.5, 0.2, SZ1 - SZ0 + 1, 0, PY + 1.3); colliders[colliders.length - 1].hf = z => clamp((SZ1 - z) / (SZ1 - SZ0) * PY + 0.5, 0, PY) + 1.5; }
   railCol(SX, SZ0 - 0.1, 3.2, 0.2, 0, PY - 2.5);                   // no sneaking in under the stairs
   // one railing outline round the platform + landing: pieces butt end to end (no overlaps), openings at
   // the yellow mouth (south), the blue mouth (west) and where the stairs arrive (north of the landing)
@@ -776,17 +778,20 @@ function halfPipe(path, r, segs, inner, rim) {
   }
   // "ride here" mat at the bottom of the stairs
   box(3.2, 0.04, 2.6, 0xffd23f, SX, 0.08, SZ1 + 1.8, scene, false);
-  signBoard('계단 올라가서 슬라이드 ↑', 4.6, 1, SX + 1.9, 2.2, SZ1 + 1.6, Math.PI / 2, '#ffffff', '#e0453a', { border: '#e0453a', size: 0.55 });
+  for (const s2 of [-1, 1]) signBoard('계단 올라가서 슬라이드 ↑', 4.6, 1, SX + 1.95 + s2 * 0.06, 2.2, SZ1 + 1.6, s2 * Math.PI / 2, '#ffffff', '#e0453a', { border: '#e0453a', size: 0.55 });
   cyl(0.1, 0.1, 2.2, postM, SX + 1.95, 1.1, SZ1 + 1.6, scene, 6);
 
   // the slides. Each is the path the rider's bottom follows.
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const yellow = new THREE.CatmullRomCurve3([V(130, PY + 0.03, TZ0), V(130, PY - 0.45, 17.6), V(128.5, 9.6, 13), V(131.5, 7.3, 8.5), V(129, 4.9, 4.8), V(130.5, 2.1, 1), V(130, 0.1, -3), V(130, -0.3, -6)], false, 'centripetal');
-  const sp = [V(TX0, PY + 0.03, 25.4), V(123.6, PY - 0.25, 27.6), V(121, PY - 0.5, 30.4)];
+  const yellow = new THREE.CatmullRomCurve3([V(130, PY + 0.03, TZ0), V(130, PY - 0.05, 18.4), V(130, PY - 0.6, 16.6), V(128.5, 9.6, 13), V(131.5, 7.3, 8.5), V(129, 4.9, 4.8), V(130.5, 2.1, 1), V(130, 0.1, -3), V(130, -0.3, -6)], false, 'centripetal');
+  const sp = [V(TX0, PY + 0.03, 25.4), V(124.5, PY - 0.05, 25.45), V(122.4, PY - 0.3, 26.7), V(120.3, PY - 0.55, 29.3)];
   for (let k = 0; k <= 26; k++) { const a = Math.PI / 2 + k / 26 * Math.PI * 2.5, y = PY - 0.8 - k / 26 * 8.2; sp.push(V(117 + Math.cos(a) * 7, y, 24 + Math.sin(a) * 7)); }
   sp.push(V(110.2, 2.4, 16), V(110.6, 0.9, 8), V(111, -0.1, 0), V(111, -0.3, -4));
   const blue = new THREE.CatmullRomCurve3(sp, false, 'centripetal');
   halfPipe(yellow, 1.5, 120, 0xffd23f, 0xffffff);
+  // start pads on the platform floor, so each mouth reads as 'sit here and go'
+  box(3, 0.1, 1.4, 0xffd23f, 130, PY + 0.03, TZ0 + 0.9, scene, false);
+  box(1.4, 0.1, 3.2, 0x2f80ed, TX0 + 0.9, PY + 0.03, 25.4, scene, false);
   halfPipe(blue, 1.6, 260, 0x2f80ed, 0xffffff);
   // supports under the chutes (not where another part of the slide is underneath)
   for (const [curve, n] of [[yellow, 9], [blue, 22]]) {
@@ -1958,7 +1963,7 @@ $('fs').addEventListener('click', () => {
 const PR = 1.1;
 function resolve(p) {
   for (const c of colliders) {
-    if (p.y >= c.h - 0.05) continue; // standing on top of it
+    if (p.y >= (c.hf ? c.hf(p.z) : c.h) - 0.05) continue; // standing on top of it (or jumping over a sloped rail)
     if (c.y0 && p.y + 1.8 < c.y0) continue; // walking underneath it
     if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
       const dl = p.x - (c.x0 - PR), dr = c.x1 + PR - p.x, dn = p.z - (c.z0 - PR), df = c.z1 + PR - p.z;
