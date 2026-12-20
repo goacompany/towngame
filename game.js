@@ -3467,26 +3467,46 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const BADGE = '<svg class="vf" viewBox="0 0 24 24"><path d="M12 1l2.6 2.2 3.4-.3.9 3.3 3 1.6-1.3 3.2 1.3 3.2-3 1.6-.9 3.3-3.4-.3L12 23l-2.6-2.2-3.4.3-.9-3.3-3-1.6L3.4 13 2.1 9.8l3-1.6.9-3.3 3.4.3z" fill="#3897f0"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const row = (n, t, w, l) => `<div class="c">${avatar(n)}<div class="tx"><small><b>${esc(n)}</b>${AV[n]?.[7] ? BADGE : ''} <span>${w}</span></small>${esc(t)}<em>답글 달기</em></div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
+  // a comment row; `key` names the thread it belongs to (replies hang under their parent)
+  const row = (n, t, w, l, key, reply) => `<div class="c${reply ? ' rp' : ''}" data-key="${key}" data-who="${esc(n)}">${avatar(n)}<div class="tx"><small><b>${esc(n)}</b>${AV[n]?.[7] ? BADGE : ''} <span>${w}</span></small>${esc(t)}<em class="rpBtn">답글 달기</em></div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
+  // my comments and replies: { id, t, to } (to = the thread key it replies to); older saves were plain strings
   let mine = [];
-  try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]'); } catch (_) {}
+  try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]').map((x, i) => typeof x === 'string' ? { id: 'm' + i, t: x } : x); } catch (_) {}
+  let replyTo = null;
+  const setReply = (key, who) => {
+    replyTo = key ? { key, who } : null;
+    $('cReply').classList.toggle('on', !!replyTo);
+    $('cReplyWho').textContent = who ? '@' + who : '';
+    $('cInput').placeholder = who ? `@${who}님에게 답글 달기...` : '댓글 달기...';
+  };
   const draw = () => {
-    $('cList').innerHTML = mine.map(t => row('golden.player', t, '방금', 0)).reverse().join('') + C.map(([n, t, w, l]) => row(n, t, w, l)).join('');
-    $('cCount').textContent = (C.length + mine.length).toLocaleString(); // exactly the comments you can see
-    $('mCmtN').textContent = (C.length + mine.length).toLocaleString();
+    const replies = key => mine.filter(m => m.to === key).map(m => row('golden.player', m.t, '방금', 0, key, true)).join('');
+    const tops = mine.filter(m => !m.to).reverse().map(m => row('golden.player', m.t, '방금', 0, m.id) + replies(m.id)).join('');
+    $('cList').innerHTML = tops + C.map(([n, t, w, l], i) => row(n, t, w, l, 'c' + i) + replies('c' + i)).join('');
+    const total = (C.length + mine.length).toLocaleString(); // exactly the comments you can see, replies included
+    $('cCount').textContent = total; $('mCmtN').textContent = total;
   };
   draw();
   const post = () => {
     const inp = $('cInput'), t = inp.value.trim().slice(0, 200); if (!t) return;
-    mine.push(t); if (mine.length > 50) mine.shift();
+    const m = { id: 'm' + Date.now().toString(36), t };
+    if (replyTo) m.to = replyTo.key;
+    mine.push(m); if (mine.length > 60) mine.shift();
     try { localStorage.setItem('golden-cmts', JSON.stringify(mine)); } catch (_) {}
-    inp.value = ''; draw(); $('cList').scrollTop = 0;
+    inp.value = ''; const wasReply = replyTo; setReply(null); draw();
+    if (wasReply) { const el = [...$('cList').querySelectorAll(`.c[data-key="${wasReply.key}"]`)].pop(); el?.scrollIntoView({ block: 'nearest' }); }
+    else $('cList').scrollTop = 0;
   };
+  $('cList').addEventListener('click', e => {
+    const b = e.target.closest('.rpBtn'); if (!b) return;
+    const c = b.closest('.c'); setReply(c.dataset.key, c.dataset.who); $('cInput').focus();
+  });
+  $('cReplyX').addEventListener('click', () => setReply(null));
   $('cSend').addEventListener('click', post);
   $('cInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); post(); } });
   const sh = $('cmts'), open = on => { sh.classList.toggle('on', on); document.body.classList.toggle('cmtOpen', on); };
   $('mCmt').addEventListener('click', () => open(true));
-  $('cmtX').addEventListener('click', () => open(false));
+  $('cmtX').addEventListener('click', () => { open(false); setReply(null); });
   sh.addEventListener('click', e => { if (e.target === sh) open(false); });
   sh.addEventListener('pointerup', e => e.stopPropagation()); // typing a comment shouldn't flip to full screen
   $('cList').addEventListener('click', e => { const k = e.target.closest('.lk'); if (!k) return; const on = k.classList.toggle('on'); k.lastChild.textContent = (+k.dataset.n + (on ? 1 : 0)).toLocaleString(); });
