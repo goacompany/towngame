@@ -1803,7 +1803,11 @@ function patchGold(m, amtU) {
     vec3 mc = texture2D(uGoldCap, vec2(dot(ax, normal), dot(ay, normal)) * 0.495 + 0.5).rgb;
     float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     float shade = clamp(dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(lu, 0.02), 0.62, 1.1);
-    vec3 gc = mc * (0.8 + 0.3 * lu) * shade;
+    // the matcap gives the light and dark of the metal; the colour is held to a deep gold so big flat
+    // bright areas (sand, paving) don't wash out to pale yellow after tone mapping
+    float gl = dot(mc, vec3(0.3, 0.59, 0.11)) * shade;
+    vec3 gc = vec3(0.8, 0.54, 0.12) * (0.4 + 0.95 * gl);
+    gc = min(gc, vec3(1.0, 0.76, 0.3));
     // a slow glint sweeping across gilded things
     gc += pow(max(0.0, sin(dot(vGoldW, vec3(0.09, 0.13, 0.06)) * 2.0 - uGoldTime * 1.8)), 28.0) * vec3(1.0, 0.88, 0.55) * 0.7;
     outgoingLight = mix(outgoingLight, gc, ga);
@@ -2018,7 +2022,7 @@ let rippleI = 0, rippleCool = 0;
 const drops = [];
 const puddles = [];
 // after the chili: shiny liquid-gold puddles
-const goldPuddleMat = () => { const m = brightMatcap(new THREE.MeshMatcapMaterial({ matcap: goldCap, map: pick(puddleTex), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.color.setRGB(1.25, 1.15, 1.6); return m; };
+const goldPuddleMat = () => { const m = brightMatcap(new THREE.MeshMatcapMaterial({ matcap: goldCap, alphaMap: pick(puddleTex), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.color.setRGB(1.05, 0.95, 0.8); m.userData.gold = true; return m; }; // the blob shape only (alpha), so it stays gold instead of turning orange
 const puddleG = new THREE.PlaneGeometry(2, 2); puddleG.rotateX(-Math.PI / 2);
 const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   // irregular blob with a soft edge
