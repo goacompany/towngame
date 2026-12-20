@@ -879,8 +879,8 @@ const sea = { mat: null, foam: null, boat: null };
     sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n transformed.y += sin(position.x * 0.045 + uT * 1.1) * 0.22 + cos(position.z * 0.06 + uT * 0.8) * 0.18 + sin((position.x + position.z) * 0.12 + uT * 2.0) * 0.06;');
   };
-  const w = new THREE.Mesh(g, m); w.position.y = -0.62; w.receiveShadow = true; w.userData.dyn = true; w.renderOrder = 1; scene.add(w);
-  const bed = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x1b5f8f })); bed.rotation.x = -Math.PI / 2; bed.position.y = -7; scene.add(bed);
+  const w = new THREE.Mesh(g, m); w.position.y = -0.62; w.receiveShadow = true; w.userData.dyn = true; w.userData.noGold = true; w.renderOrder = 1; scene.add(w);
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x1b5f8f })); bed.rotation.x = -Math.PI / 2; bed.position.y = -7; bed.userData.noGold = true; scene.add(bed);
   // white foam where the waves meet the sand
   const fs = roundRect(BEACH + 4.6, 48.6); fs.holes.push(roundRect(BEACH + 1.4, 45.4));
   const fg = new THREE.ShapeGeometry(fs, 16); fg.rotateX(-Math.PI / 2);
@@ -1779,7 +1779,7 @@ let superPee = false;
 // Scenery: a 512x512 "gold map" over the town (x/z) tells every surface (ground, roads, fountain, flower-bed soil, pools...)
 // how golden it is. Hitting a house gilds the whole house; anything else gets a growing golden patch.
 // Villagers and cars move around, so each of them gets its own gold amount instead.
-const GOLD_N = 512, GOLD_O = -200, GOLD_S = 400;
+const GOLD_N = 512, GOLD_O = -240, GOLD_S = 480; // covers the whole island, beach included
 const goldData = new Uint8Array(GOLD_N * GOLD_N);
 const goldMapTex = new THREE.DataTexture(goldData, GOLD_N, GOLD_N, THREE.RedFormat, THREE.UnsignedByteType);
 goldMapTex.magFilter = goldMapTex.minFilter = THREE.LinearFilter; goldMapTex.needsUpdate = true;
@@ -1793,9 +1793,9 @@ function patchGold(m, amtU) {
     if (npc) sh.uniforms.uGoldAmt = amtU; else sh.uniforms.uGoldMap = { value: goldMapTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGoldW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 gw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ngw = instanceMatrix * gw;\n#endif\nvGoldW = (modelMatrix * gw).xyz; }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGoldW;\nuniform sampler2D uGoldCap;\nuniform float uGoldTime;\n' + (npc ? 'uniform float uGoldAmt;' : 'uniform sampler2D uGoldMap;'))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGoldW;\nuniform sampler2D uGoldCap;\nuniform float uGoldTime;\n' + (npc ? 'uniform float uGoldAmt;' : `uniform sampler2D uGoldMap;\nfloat goldAt(vec2 p) { vec2 uv = (p - ${GOLD_O}.0) / ${GOLD_S}.0; return any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) ? 0.0 : texture2D(uGoldMap, uv).r; }`))
       .replace('#include <opaque_fragment>', `{
-  float ga = ${npc ? 'uGoldAmt' : `texture2D(uGoldMap, (vGoldW.xz - ${GOLD_O}.0) / ${GOLD_S}.0).r`};
+  float ga = ${npc ? 'uGoldAmt' : `goldAt(vGoldW.xz)`};
   if (ga > 0.003) {
     vec3 vd = normalize(vViewPosition), ax = normalize(vec3(vd.z, 0.0, -vd.x)), ay = cross(vd, ax);
     vec3 mc = texture2D(uGoldCap, vec2(dot(ax, normal), dot(ay, normal)) * 0.495 + 0.5).rgb;
@@ -1821,7 +1821,7 @@ function patchGold(m, amtU) {
   own(P.root); own(superItem.g); for (const cl of clouds) own(cl);
   const shared = new Set(); for (const k of skipObj) if (k.isMesh) [].concat(k.material).forEach(m => shared.add(m));
   scene.traverse(o => {
-    if (!o.isMesh || skipObj.has(o) || o === scene.userData.sky) return;
+    if (!o.isMesh || skipObj.has(o) || o.userData.noGold || o === scene.userData.sky) return;
     const one = m => { if (!m || skipMat.has(m)) return m; if (shared.has(m)) { const k = m.clone(); patchGold(k); return k; } patchGold(m); return m; };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
   });
@@ -1908,7 +1908,7 @@ function updateSuperItem(dt) {
     I.glow.material.opacity = 0.75 + Math.sin(time * 3) * 0.25;
     const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
     if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
-      I.state = 'got'; I.t = 0; superPee = true; streamMesh.material = goldPeeMat;
+      I.state = 'got'; I.t = 0; superPee = true; streamMesh.material = goldPeeMat; splashMesh.material = goldPeeMat; for (const r of ripples) r.m.material.color.set(0xffc93a);
       [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
       sayMe('요이 미다스의 고추 획득!!! 이제 싸는 곳마다 금이다 줴줴이야', 3.5);
       peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '황금싸기';
@@ -2015,6 +2015,8 @@ const ripples = Array.from({ length: 14 }, () => {
 let rippleI = 0, rippleCool = 0;
 const drops = [];
 const puddles = [];
+// after the chili: shiny liquid-gold puddles
+const goldPuddleMat = () => { const m = brightMatcap(new THREE.MeshMatcapMaterial({ matcap: goldCap, map: pick(puddleTex), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.color.setRGB(1.25, 1.15, 1.6); return m; };
 const puddleG = new THREE.PlaneGeometry(2, 2); puddleG.rotateX(-Math.PI / 2);
 const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   // irregular blob with a soft edge
@@ -2795,7 +2797,7 @@ function updatePee(dt) {
       // grow (or start) the puddle where the stream lands
       let p = pee.puddle;
       if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
-        const m = new THREE.Mesh(puddleG, new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
+        const m = new THREE.Mesh(puddleG, superPee ? goldPuddleMat() : new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
           transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
         m.position.set(d.x, gy + 0.01, d.z); m.rotation.y = rand(0, Math.PI * 2); m.scale.setScalar(0.3); m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
         p = pee.puddle = { m, r: 0.3, life: 25 };
