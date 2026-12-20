@@ -1720,32 +1720,45 @@ function updateFestival(dt) {
   }
   if (chiefFlag) { chiefFlag.rotation.y = Math.sin(time * 2.2) * 0.25; chiefFlag.scale.x = 1 - Math.abs(Math.sin(time * 2.2)) * 0.12; chiefFlag.position.x = CHIEF.x + 12.1 + 1.5 * chiefFlag.scale.x * Math.cos(chiefFlag.rotation.y); chiefFlag.position.z = CHIEF.z - 12 - 1.5 * Math.sin(chiefFlag.rotation.y); }
 }
-// ---------- SUPER BLADDER: fill the fountain and bloom every bed, and it pops out of the fountain spout ----------
+// ---------- GOLDEN CHAMBER POT (황금 요강): fill the fountain and bloom every bed, and it pops out of the fountain spout ----------
 const superItem = { state: 'idle', t: 0, saidFull: false, saidBloom: false, got: false, g: null, vx: 0, vy: 0, vz: 0, ring: null };
 let superPee = false;
 {
   const g = new THREE.Group(); g.visible = false; scene.add(g); superItem.g = g;
-  // a cartoon bladder: translucent pink sac, yellow fill inside, little tubes, a sticker face, a SUPER badge
-  const sac = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhongMaterial({ color: 0xff9fbf, emissive: 0x3a0a18, transparent: true, opacity: 0.55, shininess: 120, specular: 0xffffff, depthWrite: false }));
-  sac.scale.set(1.05, 0.92, 0.95); g.add(sac);
-  const fill = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 12), new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x6a4a00, shininess: 80 }));
-  fill.scale.set(1.05, 0.85, 0.95); fill.position.y = -0.08; g.add(fill);
-  const tubeM = mat(0xff8fb1);
-  for (const sx of [-1, 1]) { const t = cyl(0.1, 0.13, 0.9, tubeM, sx * 0.55, 0.95, 0, g, 8); t.rotation.z = -sx * 0.6; }
-  cyl(0.14, 0.2, 0.5, tubeM, 0, -1.0, 0, g, 8);
-  // face sticker on the front
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(128, 128, (x) => {
-    x.fillStyle = '#1d1d1d'; x.beginPath(); x.arc(42, 52, 11, 0, 7); x.fill(); x.beginPath(); x.arc(86, 52, 11, 0, 7); x.fill();
-    x.fillStyle = '#fff'; x.beginPath(); x.arc(46, 48, 4, 0, 7); x.fill(); x.beginPath(); x.arc(90, 48, 4, 0, 7); x.fill();
-    x.strokeStyle = '#1d1d1d'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.arc(64, 72, 20, 0.2, Math.PI - 0.2); x.stroke();
-    x.fillStyle = 'rgba(255,90,130,.7)'; x.beginPath(); x.ellipse(26, 76, 11, 7, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(102, 76, 11, 7, 0, 0, 7); x.fill();
+  // a goofy GOLDEN CHAMBER POT (황금 요강): lumpy low-poly gold pot, wonky lid, derpy face, crown, stink lines
+  const gold = new THREE.MeshPhongMaterial({ color: 0xffc81e, emissive: 0x5a3a00, shininess: 90, specular: 0xfff2b0, flatShading: true });
+  const prof = [[0, -0.95], [0.55, -0.95], [0.62, -0.88], [0.9, -0.55], [1.05, -0.1], [1.0, 0.3], [0.78, 0.55], [0.7, 0.62], [0.95, 0.72], [0.98, 0.8], [0.72, 0.8], [0.65, 0.7], [0, 0.7]].map(([x, y]) => new THREE.Vector2(x, y));
+  const pot = new THREE.Mesh(new THREE.LatheGeometry(prof, 9), gold); g.add(pot);
+  // lid sits crooked, like someone slapped it on
+  const lid = new THREE.Group(); lid.position.set(0.08, 0.86, 0); lid.rotation.z = -0.18; g.add(lid);
+  const lidM = new THREE.Mesh(new THREE.SphereGeometry(0.8, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), gold); lidM.scale.y = 0.35; lid.add(lidM);
+  cyl(0.82, 0.82, 0.08, gold, 0, 0, 0, lid, 9);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), gold); knob.position.y = 0.33; lid.add(knob);
+  // tiny crown on the knob, because it is the KING of pots
+  const crownM = mat(0xff3b5c);
+  cyl(0.22, 0.2, 0.14, crownM, 0, 0.52, 0, lid, 6);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 4), crownM); sp.position.set(Math.cos(a) * 0.19, 0.7, Math.sin(a) * 0.19); lid.add(sp); }
+  // side handle (a chunky torus half)
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 5, 10, Math.PI * 1.2), gold); handle.position.set(1.0, 0.05, 0); handle.rotation.z = -Math.PI * 0.6; g.add(handle);
+  // derpy face drawn on with marker: one eye bigger than the other, tongue out
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.0), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(160, 128, (x) => {
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(52, 50, 20, 0, 7); x.fill(); x.beginPath(); x.arc(110, 54, 13, 0, 7); x.fill();
+    x.strokeStyle = '#1d1d1d'; x.lineWidth = 4; x.beginPath(); x.arc(52, 50, 20, 0, 7); x.stroke(); x.beginPath(); x.arc(110, 54, 13, 0, 7); x.stroke();
+    x.fillStyle = '#1d1d1d'; x.beginPath(); x.arc(58, 56, 8, 0, 7); x.fill(); x.beginPath(); x.arc(104, 50, 6, 0, 7); x.fill();
+    x.lineWidth = 6; x.lineCap = 'round'; x.beginPath(); x.moveTo(50, 92); x.quadraticCurveTo(82, 110, 116, 86); x.stroke();
+    x.fillStyle = '#ff6b8a'; x.beginPath(); x.ellipse(90, 104, 11, 14, 0.2, 0, 7); x.fill(); x.stroke();
+    x.fillStyle = 'rgba(255,90,130,.55)'; x.beginPath(); x.ellipse(24, 84, 12, 7, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(136, 84, 12, 7, 0, 0, 7); x.fill();
   }) }));
-  face.position.set(0, 0, 0.96); g.add(face);
+  face.position.set(0, 0.05, 1.07); g.add(face);
+  // wavy "aroma" lines floating above it
+  const stinkTex = canvasTex(64, 128, (x) => { x.strokeStyle = '#9be36a'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); for (let y = 120; y > 8; y -= 4) x.lineTo(32 + Math.sin(y / 14) * 14, y); x.stroke(); });
+  superItem.stink = [];
+  for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: stinkTex, transparent: true, depthWrite: false })); s.scale.set(0.45, 0.9, 1); s.position.set((i - 1) * 0.55, 1.9, 0); g.add(s); superItem.stink.push(s); }
   const badge = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, map: canvasTex(256, 96, (x, w, h) => {
-    x.fillStyle = '#ff3b5c'; x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 30); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke();
-    x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('슈퍼 방광', w / 2, h / 2 + 3);
+    x.fillStyle = '#b8860b'; x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 30); x.fill(); x.strokeStyle = '#fff3a0'; x.lineWidth = 6; x.stroke();
+    x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('황금 요강', w / 2, h / 2 + 3);
   }) }));
-  badge.scale.set(2.6, 0.98, 1); badge.position.y = 1.9; badge.renderOrder = 5; g.add(badge);
+  badge.scale.set(2.6, 0.98, 1); badge.position.y = 2.7; badge.renderOrder = 5; g.add(badge);
   // sparkly ring around it while it waits to be picked up
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.07, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffe34d })); ring.rotation.x = Math.PI / 2; g.add(ring); superItem.ring = ring;
   g.traverse(o => { o.userData.dyn = true; });
@@ -1784,19 +1797,20 @@ function updateSuperItem(dt) {
     if (g.position.y < floor && I.vy < 0) {
       if (r < 5.6) { g.position.y = floor; I.vy = 8; } // bounce off the basin rim and keep going outward
       else if (Math.abs(I.vy) > 4) { g.position.y = floor; I.vy *= -0.45; I.vx *= 0.6; I.vz *= 0.6; beep(500, 300, 0.08, 'sine', 0.05); }
-      else { I.state = 'wait'; I.t = 0; I.baseY = floor + 0.4; sayMe('요이 슈퍼 방광이다!!! 먹어야지 줴줴이야', 3); }
+      else { I.state = 'wait'; I.t = 0; I.baseY = floor + 0.4; sayMe('요이 황금 요강이다!!! 왕의 요강이야 줴줴이야', 3); }
     }
     return;
   }
   if (I.state === 'wait') {
     g.position.y = I.baseY + Math.sin(time * 2.4) * 0.3; g.rotation.y += dt * 1.6;
     I.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.12); I.ring.rotation.z += dt * 2;
+    I.stink.forEach((s, i) => { const k = (time * 0.6 + i / 3) % 1; s.position.y = 1.5 + k * 1.1; s.material.opacity = Math.sin(k * Math.PI); });
     const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
     if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
       I.state = 'got'; I.t = 0; superPee = true;
       [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
-      sayMe('요이 슈퍼 방광 획득!!! 이제 끝없이 나온다 줴줴이야', 3.5);
-      peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '슈퍼싸기';
+      sayMe('요이 황금 요강 획득!!! 골든 파워 충전 줴줴이야', 3.5);
+      peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '황금싸기';
     }
     return;
   }
@@ -1998,7 +2012,7 @@ touchLayer.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY *
 }
 const peeBtn = $('pee');
 // tap to start, tap again to stop: the stream never cuts out on its own
-const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : superPee ? '슈퍼싸기' : '싸기'; };
+const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : superPee ? '황금싸기' : '싸기'; };
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
 addEventListener('keydown', e => { if (e.code === 'KeyP' && !e.repeat) togglePee(); });
 const jumpBtn = $('jump');
