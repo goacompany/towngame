@@ -964,6 +964,37 @@ const clouds = [];
   }
 }
 
+// ---------- what the pee stream hits: every solid piece of scenery, as its own oriented box ----------
+// Built from the real meshes (before they're merged), so roofs, door tops, ceilings, trees, poles, stalls,
+// signs... all stop the stream exactly where you see them, not just the walk-blocking footprints.
+const peeBoxes = new Map(), PBG = 8;
+{
+  scene.updateMatrixWorld(true);
+  const wb = new THREE.Box3(), sz = new THREE.Vector3(), inv = new THREE.Matrix4();
+  scene.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o === scene.userData.sky) return;
+    for (let q = o; q; q = q.parent) if (q.userData.dyn || !q.visible) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m && m.transparent && m.opacity < 0.5) return;
+    const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    wb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+    if (wb.max.y < 0.35 || Math.hypot(wb.min.x + wb.max.x, wb.min.z + wb.max.z) / 2 > 240) return; // ground-level stuff and the horizon
+    const e = o.matrixWorld.elements, sc = [Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])];
+    g.boundingBox.getSize(sz);
+    const dims = [sz.x * sc[0], sz.y * sc[1], sz.z * sc[2]].sort((a, b) => a - b);
+    if (dims[1] < 0.12) return;                                   // wires, strings, thin rods
+    let pad = 0;
+    if (dims[0] < 0.05) { if (dims[1] * dims[2] < 1.2) return; pad = 0.08; } // flat: only real signs/boards count
+    inv.copy(o.matrixWorld).invert();
+    const bx = { i: Float64Array.from(inv.elements), mn: [0, 0, 0], mx: [0, 0, 0], y0: wb.min.y - pad, y1: wb.max.y + pad };
+    for (const [k, a] of ['x', 'y', 'z'].entries()) { const p = pad / (sc[k] || 1); bx.mn[k] = g.boundingBox.min[a] - p; bx.mx[k] = g.boundingBox.max[a] + p; }
+    for (let gx = Math.floor((wb.min.x - pad) / PBG); gx <= Math.floor((wb.max.x + pad) / PBG); gx++)
+      for (let gz = Math.floor((wb.min.z - pad) / PBG); gz <= Math.floor((wb.max.z + pad) / PBG); gz++) {
+        const key = gx * 1000 + gz; if (!peeBoxes.has(key)) peeBoxes.set(key, []); peeBoxes.get(key).push(bx);
+      }
+  });
+}
+
 // ---------- merge static scenery (far fewer draw calls on phones) ----------
 // Everything plain-coloured is merged per 60x60 patch of town into a few vertex-coloured meshes,
 // so patches out of view (or out of the shadow camera) are skipped entirely.
@@ -2455,6 +2486,25 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
         if (best < 0 || t0 < best) best = t0;
       }
     }
+  // real scenery shapes
+  const ylo = Math.min(y0, y1), yhi = Math.max(y0, y1), seenB = new Set();
+  for (let gx = Math.floor(Math.min(x0, x1) / PBG); gx <= Math.floor(Math.max(x0, x1) / PBG); gx++)
+    for (let gz = Math.floor(Math.min(z0, z1) / PBG); gz <= Math.floor(Math.max(z0, z1) / PBG); gz++) {
+      const list = peeBoxes.get(gx * 1000 + gz); if (!list) continue;
+      for (const b of list) {
+        if (yhi < b.y0 || ylo > b.y1 || seenB.has(b)) continue; seenB.add(b);
+        const E = b.i;
+        const ax = E[0] * x0 + E[4] * y0 + E[8] * z0 + E[12], ay = E[1] * x0 + E[5] * y0 + E[9] * z0 + E[13], az = E[2] * x0 + E[6] * y0 + E[10] * z0 + E[14];
+        const bx = E[0] * x1 + E[4] * y1 + E[8] * z1 + E[12], by = E[1] * x1 + E[5] * y1 + E[9] * z1 + E[13], bz = E[2] * x1 + E[6] * y1 + E[10] * z1 + E[14];
+        let t0 = 0, t1 = best >= 0 ? best : 1, ok = true;
+        for (const [a, d, mn, mx] of [[ax, bx - ax, b.mn[0], b.mx[0]], [ay, by - ay, b.mn[1], b.mx[1]], [az, bz - az, b.mn[2], b.mx[2]]]) {
+          if (Math.abs(d) < 1e-9) { if (a < mn || a > mx) { ok = false; break; } continue; }
+          let u = (mn - a) / d, v = (mx - a) / d; if (u > v) [u, v] = [v, u];
+          if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) { ok = false; break; }
+        }
+        if (ok && (best < 0 || t0 < best)) best = t0;
+      }
+    }
   // cars
   for (const car of cars) {
     if (car.dead > 0) continue;
@@ -3198,5 +3248,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
