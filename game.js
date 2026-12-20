@@ -1504,10 +1504,11 @@ const AVENGE_START = ['요이 너도 당해봐라 줴줴이야', '엄... 복수�
 const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 맞혀봐라 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
 const AVENGE_END = ['엄... 졌다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 다음엔 안 진다 줴줴이야', '엄... 게이지 바닥났어 줴줴이야'];
 const PLAYER_WET = ['엄... 뭐야 따뜻해!!! 줴줴이야', '요이 나한테 왜 그래!!! 줴줴이야', '예 냄새!!! 냄새!!! 줴줴이야', '엄... 내 옷!!! 줴줴이야'];
+const newAvenge = () => ({ ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 });
 function startAvenge(n) {
   const c = n.c;
   n.revenge = false; n.freak = 0; n.flee = 0; n.route = null; n.home = null;
-  n.avenge = n.avenge && !n.avenge.over ? n.avenge : { ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 };
+  n.avenge = n.avenge && !n.avenge.over ? n.avenge : newAvenge();
   c.faceCalm ??= c.faceOpen; c.faceAngry ??= new THREE.MeshLambertMaterial({ map: faceTex(c.o, false, true) }); c.faceOpen = c.faceAngry; if (n.goldU) patchGold(c.faceAngry, n.goldU);
   c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
   n.el.lastChild.textContent = pickFrom(AVENGE_START, ''); n.el.classList.add('angry');
@@ -1519,7 +1520,8 @@ function endAvenge(n, beaten) {
   n.avenge.over = true; // keeps its drops flying until they land
   const c = n.c; if (c.faceCalm) c.faceOpen = c.faceCalm;
   // beaten: flat on their back for a moment, then up and away (the "down" state does the falling)
-  if (beaten) { n.down = 1; n.fallP = 0; n.downT = 2.4; n.downTime = 0; n.freak = 0; n.route = null; }
+  if (beaten && n.down > 0) { n.downT = Math.max(n.downT, 2.4); n.downTime = 0; } // already on the ground: just stay down
+  else if (beaten) { n.down = 1; n.fallP = 0; n.downT = 2.4; n.downTime = 0; n.freak = 0; n.route = null; }
   else { n.flee = 1.2; n.wait = 0; }
 }
 function updateAvenger(n, dt) {
@@ -2734,6 +2736,14 @@ function updatePee(dt) {
     const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
     for (const nn of npcs) {
       const q = nn.c.root.position;
+      if (nn.down > 0 && nn.fallP > 0.5) {
+        // lying flat: the body stretches out behind their feet, low to the ground
+        if (d.y < q.y - 0.3 || d.y > q.y + 2.8) continue;
+        const r = nn.c.root.rotation.y, bx = -Math.sin(r) * 4.6, bz = -Math.cos(r) * 4.6;
+        const seg = (x, z) => { const t = Math.max(0, Math.min(1, ((x - q.x) * bx + (z - q.z) * bz) / 21.16)); return Math.hypot(x - q.x - bx * t, z - q.z - bz * t); };
+        if (seg(d.x, d.z) < 1.5 || seg(mx, mz) < 1.5) { hit = nn; break; }
+        continue;
+      }
       if (d.y > q.y && d.y < q.y + 5.6 && ((Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4) || (Math.abs(mx - q.x) < 1.4 && Math.abs(mz - q.z) < 1.4))) { hit = nn; break; }
     }
     // spray peeling off the jet
@@ -2754,11 +2764,13 @@ function updatePee(dt) {
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
         drops.splice(i, 1); continue;
       }
-      if (hit.avenge && !hit.avenge.over) {
-        // fighting back: every drop that lands knocks their pee gauge down
+      if ((hit.avenge && !hit.avenge.over) || (hit.revenge && hit.down > 0)) {
+        // fighting back (or about to, lying there plotting it): every drop that lands knocks their pee gauge down
+        if (!hit.avenge || hit.avenge.over) hit.avenge = newAvenge();
         const A = hit.avenge; A.ammo -= GAUGE_PER_DROP; A.flinch = 0.15;
+        if (hit.down > 0) { hit.el.classList.add('angry'); hit.el.querySelector('.gauge u').style.width = (Math.max(0, A.ammo) * 100).toFixed(0) + '%'; hit.downT = Math.max(hit.downT, 1.2); }
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
-        if (A.ammo <= 0) { A.ammo = 0; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
+        if (A.ammo <= 0) { A.ammo = 0; hit.revenge = false; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
         drops.splice(i, 1); continue;
       }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
@@ -3357,6 +3369,20 @@ addEventListener('keydown', e => { if (e.code === 'Escape') { if (askPanel.class
 applyGfx(); syncSet(); if (opts.view === '3') setView(false);
 
 $('loading').textContent = '준비 완료!';
+// main menu: how-to panel and a villager who keeps chatting
+const howPanel = $('how');
+$('howBtn').addEventListener('click', () => howPanel.classList.add('on'));
+$('howClose').addEventListener('click', () => howPanel.classList.remove('on'));
+howPanel.addEventListener('pointerdown', e => { if (e.target === howPanel) howPanel.classList.remove('on'); });
+{
+  const say = $('menuSay'), lines = ['요이 골든마을에 온 걸 환영해 줴줴이야', '엄... 분수대 소문 들었어? 줴줴이야', '예 이장님은 오늘도 마당 산책 중 줴줴이야', '요이 워터파크 슬라이드 타봐 줴줴이야', '엄... 미다스의 고추가 있다던데 줴줴이야', '예 빨리 시작 눌러 줴줴이야'];
+  let li = 0;
+  const tick = setInterval(() => {
+    if (started) { clearInterval(tick); return; }
+    say.style.opacity = 0;
+    setTimeout(() => { li = (li + 1) % lines.length; say.textContent = lines[li]; say.style.opacity = 1; }, 250);
+  }, 3200);
+}
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
 $('start').addEventListener('pointerup', () => { if (!started && !document.fullscreenElement) goFull(); });
 // the game starts only from the 게임 시작 button (in full screen)
@@ -3367,7 +3393,7 @@ $('go').addEventListener('click', async () => {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
     await ac.resume();
   } catch (_) { ac = null; }
-  $('start').style.display = 'none';
+  $('start').style.display = 'none'; howPanel.classList.remove('on');
   document.body.classList.add('playing');
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;

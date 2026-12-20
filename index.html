@@ -50,14 +50,48 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #toast.on{opacity:1}
 #help{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);color:#fff;font-size:14px;background:rgba(29,36,51,.6);padding:4px 14px;border-radius:12px;transition:opacity .6s;white-space:nowrap}
 .screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;padding:20px}
-#start{background:radial-gradient(ellipse at center,rgba(255,255,255,.55),rgba(255,255,255,.1) 70%)}
-#start h1{margin:0;font:clamp(40px,8.4vw,88px)/1.05 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}
-#townName{margin:10px 0 0;font:clamp(20px,3.4vw,30px) "Black Han Sans",Jua,sans-serif;color:#d4a017;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;letter-spacing:2px}
-#start p{margin:8px 0 20px;font-size:clamp(17px,2.6vw,22px);color:var(--ink)}
-#go{font:clamp(22px,3.6vw,30px) "Black Han Sans",Jua,sans-serif;padding:14px 44px;background:var(--sun);cursor:pointer;animation:goPulse 1.4s ease-in-out infinite}
-@keyframes goPulse{50%{transform:scale(1.06)}}
-#start small{display:block;margin-top:18px;font-size:15px;opacity:.75}
-#loading{font-size:15px;margin-top:12px;opacity:.7}
+/* ---------- main menu: its own little sunset scene, separate from the town ---------- */
+#start{z-index:20;padding:0;display:block;overflow:hidden;background:linear-gradient(#ff9f6b 0%,#ffc46b 38%,#ffe7a3 62%,#fff4d6 100%)}
+#start .sun{position:absolute;left:68%;top:46%;width:26vmin;height:26vmin;margin:-13vmin;border-radius:50%;background:radial-gradient(#fffbe0,#ffe066 55%,#ffc21a);box-shadow:0 0 60px 30px rgba(255,220,90,.55)}
+#start .rays{position:absolute;left:68%;top:46%;width:180vmax;height:180vmax;margin:-90vmax;border-radius:50%;opacity:.28;
+  background:repeating-conic-gradient(#fff6c8 0 6deg,transparent 6deg 18deg);animation:rays 40s linear infinite;-webkit-mask:radial-gradient(#000 10%,transparent 60%);mask:radial-gradient(#000 10%,transparent 60%)}
+@keyframes rays{to{transform:rotate(360deg)}}
+#start .cloud{position:absolute;height:7vmin;border-radius:7vmin;background:#fff;opacity:.9;animation:drift linear infinite}
+#start .cloud::before,#start .cloud::after{content:"";position:absolute;bottom:40%;border-radius:50%;background:#fff}
+#start .cloud::before{left:18%;width:45%;height:150%}#start .cloud::after{left:48%;width:34%;height:115%}
+#start .c1{top:12%;width:22vmin;animation-duration:70s;animation-delay:-20s}
+#start .c2{top:26%;width:15vmin;animation-duration:55s;animation-delay:-42s;opacity:.75}
+#start .c3{top:6%;width:12vmin;animation-duration:85s;animation-delay:-5s;opacity:.65}
+@keyframes drift{from{transform:translateX(-30vmin)}to{transform:translateX(110vw)}}
+#start .land{position:absolute;left:0;bottom:0;width:100%;height:62%}
+#start .menu{position:absolute;left:max(5vw,env(safe-area-inset-left));top:50%;transform:translateY(-50%);width:min(52vw,560px);text-align:left}
+#start h1{margin:0;white-space:nowrap;font:clamp(38px,8vw,92px)/1 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:clamp(7px,1vw,11px) var(--ink);paint-order:stroke fill;
+  text-shadow:0 8px 0 var(--ink);transform:rotate(-4deg);transform-origin:left;animation:logo 3s ease-in-out infinite}
+@keyframes logo{50%{transform:rotate(-2deg) translateY(-6px)}}
+#townName{display:inline-block;margin:clamp(10px,2vh,18px) 0 0 4px;padding:4px 16px;border:3px solid var(--ink);border-radius:12px;background:#fff;box-shadow:0 4px 0 var(--ink);
+  font:clamp(16px,2.6vw,24px) "Black Han Sans",Jua,sans-serif;color:#c98a00;letter-spacing:3px;transform:rotate(-2deg)}
+#start .btns{display:flex;flex-direction:column;gap:clamp(8px,1.8vh,14px);margin-top:clamp(14px,4vh,32px);width:min(280px,32vw)}
+#start .btns .btn{height:clamp(46px,9vh,62px);font:clamp(18px,2.6vw,25px) "Black Han Sans",Jua,sans-serif;text-align:left;padding:0 18px;display:flex;align-items:center;gap:10px}
+#start .btns .btn i{font-style:normal;width:1.2em;text-align:center}
+#go{background:var(--sun);animation:goPulse 1.4s ease-in-out infinite;transform-origin:left}
+@keyframes goPulse{50%{transform:scale(1.05)}}
+#howBtn{background:#bfe6ff}
+#loading{margin-top:10px;font-size:14px;opacity:.75}
+#start .guy{position:absolute;right:9vw;bottom:13%;height:44vh;animation:hop 1.6s ease-in-out infinite}
+@keyframes hop{0%,100%{transform:translateY(0)}45%{transform:translateY(-3%)}}
+#start .guy .arm{transform-origin:122px 118px;animation:wave .9s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(-8deg)}to{transform:rotate(-38deg)}}
+#start .say{position:absolute;right:calc(9vw + 22vh);bottom:calc(13% + 41vh);max-width:36vw;padding:8px 16px;background:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:0 4px 0 var(--ink);
+  font:clamp(14px,2vw,20px) "Black Han Sans",Jua,sans-serif;white-space:nowrap;transition:opacity .25s}
+#start .say::after{content:"";position:absolute;right:18px;bottom:-14px;border:9px solid transparent;border-top:12px solid var(--ink);border-bottom:0}
+#start .spark{position:absolute;color:#fff6b0;font-size:3vmin;text-shadow:0 0 8px #ffcf33;animation:tw 2.4s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
+#start .ver{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));font-size:13px;color:#fff;opacity:.85}
+#how{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#how.on{display:grid}
+#how ul{margin:0;padding-left:20px;font-size:18px;line-height:1.7}
+#how .acts .btn{background:var(--sun)}
+@media (prefers-reduced-motion:reduce){#start *{animation:none!important}}
 #rotate{display:none;background:#1d2433;color:#fff;z-index:30}
 #rotate svg{animation:spin 2.4s ease-in-out infinite}
 #rotate p{font:24px "Black Han Sans",Jua,sans-serif;margin:18px 0 4px}
@@ -113,13 +147,64 @@ body.desk .touchonly{display:none}
 
 <div id="wet"></div>
 <div id="start" class="screen">
-  <div>
+  <i class="rays"></i><i class="sun"></i>
+  <i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i>
+  <svg class="land" viewBox="0 0 1600 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="M0 260 Q200 170 420 230 T860 210 T1300 200 T1600 220 V500 H0Z" fill="#f4b860"/>
+    <g fill="#d98b45">
+      <rect x="140" y="170" width="70" height="80"/><path d="M130 175 L175 125 L220 175Z"/>
+      <rect x="250" y="190" width="90" height="70"/><path d="M240 195 L295 150 L350 195Z"/>
+      <rect x="600" y="160" width="60" height="70"/><path d="M590 165 L630 120 L670 165Z"/>
+      <rect x="690" y="180" width="110" height="60"/><path d="M680 185 L745 140 L810 185Z"/>
+      <rect x="1080" y="150" width="14" height="80"/><path d="M1094 150 Q1180 150 1200 230 L1186 232 Q1166 166 1094 168Z"/>
+      <rect x="1250" y="170" width="80" height="60"/><path d="M1240 175 L1290 132 L1340 175Z"/>
+    </g>
+    <path d="M0 330 Q260 250 560 300 T1100 290 T1600 300 V500 H0Z" fill="#9fd36a"/>
+    <g transform="translate(330 0)">
+      <rect x="380" y="235" width="80" height="75" fill="#ff8fa3" stroke="#1d2433" stroke-width="5"/><path d="M368 240 L420 190 L472 240Z" fill="#e2453c" stroke="#1d2433" stroke-width="5" stroke-linejoin="round"/><rect x="408" y="270" width="22" height="40" fill="#fff4d6" stroke="#1d2433" stroke-width="4"/>
+      <rect x="500" y="250" width="70" height="62" fill="#8fd3ff" stroke="#1d2433" stroke-width="5"/><path d="M490 255 L535 212 L580 255Z" fill="#3b6fd8" stroke="#1d2433" stroke-width="5" stroke-linejoin="round"/><rect x="520" y="270" width="26" height="22" fill="#fff" stroke="#1d2433" stroke-width="4"/>
+      <g transform="translate(-170 4)"><ellipse cx="900" cy="300" rx="70" ry="16" fill="#e8f7ff" stroke="#1d2433" stroke-width="5"/><rect x="893" y="250" width="14" height="48" fill="#ffd23f" stroke="#1d2433" stroke-width="4"/><path d="M900 248 Q870 230 862 262 M900 248 Q930 230 938 262" fill="none" stroke="#7fd0ff" stroke-width="6" stroke-linecap="round"/></g>
+    </g>
+    <path d="M0 400 Q300 340 700 380 T1600 370 V500 H0Z" fill="#6fbf4a"/>
+    <g font-size="30">
+      <circle cx="120" cy="420" r="9" fill="#ff6f91"/><circle cx="160" cy="440" r="9" fill="#ffd23f"/><circle cx="240" cy="415" r="9" fill="#fff"/>
+      <circle cx="620" cy="430" r="9" fill="#ffd23f"/><circle cx="700" cy="410" r="9" fill="#ff6f91"/><circle cx="760" cy="445" r="9" fill="#fff"/>
+      <circle cx="1450" cy="420" r="9" fill="#ff6f91"/><circle cx="1500" cy="445" r="9" fill="#ffd23f"/>
+    </g>
+  </svg>
+  <i class="spark" style="left:58%;top:20%">✦</i><i class="spark" style="left:83%;top:30%;animation-delay:-.8s">✦</i><i class="spark" style="left:74%;top:12%;animation-delay:-1.6s">✦</i>
+  <svg class="guy" viewBox="0 0 200 300" aria-hidden="true">
+    <ellipse cx="100" cy="292" rx="62" ry="8" fill="rgba(0,0,0,.18)"/>
+    <g stroke="#1d2433" stroke-width="6" stroke-linejoin="round">
+      <rect x="66" y="200" width="30" height="86" fill="#3b4f8f"/><rect x="104" y="200" width="30" height="86" fill="#3b4f8f"/>
+      <rect x="56" y="110" width="88" height="96" fill="#ffd23f"/>
+      <rect x="28" y="116" width="28" height="80" fill="#ffd23f"/><rect x="28" y="190" width="28" height="18" fill="#ffd9a0"/>
+      <g class="arm"><rect x="144" y="44" width="28" height="80" fill="#ffd23f"/><rect x="144" y="30" width="28" height="18" fill="#ffd9a0"/></g>
+      <rect x="54" y="18" width="92" height="88" rx="10" fill="#ffd9a0"/>
+    </g>
+    <rect x="76" y="52" width="12" height="18" rx="4" fill="#1d2433"/><rect x="112" y="52" width="12" height="18" rx="4" fill="#1d2433"/>
+    <path d="M82 82 Q100 98 118 82" fill="none" stroke="#1d2433" stroke-width="6" stroke-linecap="round"/>
+    <path d="M54 30 Q100 2 146 30 L146 40 L54 40Z" fill="#5a3a1a" stroke="#1d2433" stroke-width="6" stroke-linejoin="round"/>
+    <text x="100" y="170" text-anchor="middle" font-family="Black Han Sans,Jua,sans-serif" font-size="30" fill="#1d2433">G</text>
+  </svg>
+  <div class="say" id="menuSay">요이 골든마을에 온 걸 환영해 줴줴이야</div>
+  <div class="menu">
     <h1>이 마을에서는...</h1>
-    <div id="townName">— 골든마을 —</div>
-    <p>골든마을을 돌아다니며 주민들과 이야기해 보세요</p>
-    <button class="btn" id="go">게임 시작</button>
+    <div id="townName">골든마을</div>
+    <div class="btns">
+      <button class="btn" id="go"><i>▶</i>게임 시작</button>
+      <button class="btn" id="howBtn"><i>?</i>조작법</button>
+    </div>
     <div id="loading">마을 짓는 중…</div>
-    <small>게임 시작을 누르면 전체 화면으로 시작해요</small>
+  </div>
+  <div class="ver">화면 아무 데나 누르면 전체 화면</div>
+</div>
+<div id="how" class="screen">
+  <div class="panel">
+    <h2>조작법</h2>
+    <ul class="touchonly"><li>왼쪽 화면 끌기: 이동</li><li>오른쪽 화면 끌기: 시점 돌리기</li><li>점프 버튼: 점프 · 싸기 버튼: 오줌 켜기/끄기</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
+    <ul class="deskonly"><li>WASD/방향키: 이동 · Shift: 달리기</li><li>마우스 드래그: 시점 돌리기</li><li>Space: 점프 · P: 오줌 켜기/끄기</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
+    <div class="acts"><button class="btn" id="howClose">알겠어</button></div>
   </div>
 </div>
 
