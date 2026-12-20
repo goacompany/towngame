@@ -3417,25 +3417,61 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 // reel-style menu: the comments sheet
 {
   const C = [
-    ['이장님', '마을 정보', '1분', 0],
-    ['안경 아저씨', '마을 정보', '4분', 1],
-    ['감성러', '이마을에서는 <이부분 진짜 감동', '7분', 4812],
-    ['꽃집 사장님', '마을 정보', '12분', 0],
-    ['배불뚝이 아줌마', '마을 정보', '18분', 0],
-    ['슬라이드 언니', '마을 정보', '25분', 1],
-    ['편집충', "형님😭🙏 궁금한 게 있는데, 이번엔 왜 '티키 펑크(Tiki Phonk)'를 안 쓰셨어요? 🗿 솔직히 티키 펑크를 썼으면 전체적인 분위기랑 완벽하게 어우러져서 훨씬 더 에너지가 넘치는 편집물이 됐을 것 같아요 ⚡🔥 베이스랑 카우벨, 그리고 전반적인 분위기가 진짜 끝내줬을 텐데 말이죠 🎧💥 이런 스타일을 기대하고 있었거든요. 티키 펑크를 쓰면 영상이 훨씬 매끄러우면서도 강렬해지고, 보는 맛이 훨씬 살아나니까요 👌💯 물론 지금 편집도 아주 깔끔하고 좋았어요 🍷 하지만 티키 펑크를 썼다면 차원이 다른 결과물이 나왔을 거예요 🧨 왜곡된 비트가 화면 전환이랑 딱 맞아떨어질 때의 그 느낌은 정말 대체 불가능하죠 😭 화면이 번쩍이거나 줌인될 때, 그리고 움직임 하나하나가 훨씬 더 강렬하게 다가왔을 거예요 🕳️ 음악이 편집물에 일종의 '아우라'를 불어넣어 주는 셈이죠 👁️🗿 비트가 터지는 순간, 모든 게 갑자기 영화 같으면서도 위험한 분위기로 바뀌거든요 😈⚔️ 형님 편집 스타일 자체가 티키 펑크랑 정말 찰떡이에요 🤝 속도감, 화면 전환, 효과까지—모든 요소가 그런 공격적인 에너지를 갈구하고 있달까요 🔥 영상이 전환되는 타이밍에 딱 맞춰 베이스가 터진다고 상상해 보세요 💥", '33분', 2977],
-    ['축제 알바생', '마을 정보', '47분', 0],
-    ['배달 기사님', '마을 정보', '1시간', 1],
-    ['등산복 아저씨', '마을 정보', '2시간', 0],
-    ['이장님 비서', '마을 정보', '5시간', 0],
+    ['golden.mayor_official', '마을 정보', '1분', 0],
+    ['glasses_ajussi.zip', '마을 정보', '4분', 1],
+    ['gamsung__0412', '이마을에서는 <이부분 진짜 감동', '7분', 4812],
+    ['flower.shop.boss', '마을 정보', '12분', 0],
+    ['auntie_bboong', '마을 정보', '18분', 0],
+    ['slide_unnie.07', '마을 정보', '25분', 1],
+    ['edit.addict_x', "형님😭🙏 궁금한 게 있는데, 이번엔 왜 '티키 펑크(Tiki Phonk)'를 안 쓰셨어요? 🗿 솔직히 티키 펑크를 썼으면 전체적인 분위기랑 완벽하게 어우러져서 훨씬 더 에너지가 넘치는 편집물이 됐을 것 같아요 ⚡🔥 베이스랑 카우벨, 그리고 전반적인 분위기가 진짜 끝내줬을 텐데 말이죠 🎧💥 이런 스타일을 기대하고 있었거든요. 티키 펑크를 쓰면 영상이 훨씬 매끄러우면서도 강렬해지고, 보는 맛이 훨씬 살아나니까요 👌💯 물론 지금 편집도 아주 깔끔하고 좋았어요 🍷 하지만 티키 펑크를 썼다면 차원이 다른 결과물이 나왔을 거예요 🧨 왜곡된 비트가 화면 전환이랑 딱 맞아떨어질 때의 그 느낌은 정말 대체 불가능하죠 😭 화면이 번쩍이거나 줌인될 때, 그리고 움직임 하나하나가 훨씬 더 강렬하게 다가왔을 거예요 🕳️ 음악이 편집물에 일종의 '아우라'를 불어넣어 주는 셈이죠 👁️🗿 비트가 터지는 순간, 모든 게 갑자기 영화 같으면서도 위험한 분위기로 바뀌거든요 😈⚔️ 형님 편집 스타일 자체가 티키 펑크랑 정말 찰떡이에요 🤝 속도감, 화면 전환, 효과까지—모든 요소가 그런 공격적인 에너지를 갈구하고 있달까요 🔥 영상이 전환되는 타이밍에 딱 맞춰 베이스가 터진다고 상상해 보세요 💥", '33분', 2977],
+    ['fest.alba_', '마을 정보', '47분', 0],
+    ['deli.kim_rider', '마을 정보', '1시간', 1],
+    ['hiking_ajussi99', '마을 정보', '2시간', 0],
+    ['mayor.secretary_', '마을 정보', '5시간', 0],
   ];
-  const cols = ['#ff8a3d', '#4ba3ff', '#ff5d8f', '#36c08a', '#a46cff', '#f2b705'];
+  // instagram-ish profile pics: a little blocky villager head on a gradient, some with a story ring
+  const AV = {
+    'golden.mayor_official': ['#ffd86b', '#f29d38', '#f1c9a0', '#cfcfcf', 'bald', 0, 1, 1],
+    'glasses_ajussi.zip': ['#8ec5ff', '#4b74e0', '#f1c9a0', '#3a2a1e', 'short', 1, 0, 0],
+    'gamsung__0412': ['#ffb3d1', '#b36bff', '#ffe0c7', '#1d1d24', 'long', 0, 1, 0],
+    'flower.shop.boss': ['#b8f0a8', '#3fb36b', '#f6d3b3', '#7a4a2a', 'bun', 0, 0, 0],
+    'auntie_bboong': ['#ffc0cb', '#ff6f91', '#f1c9a0', '#5a2e1e', 'perm', 0, 1, 0],
+    'slide_unnie.07': ['#9ff0ff', '#3fa8ff', '#ffe0c7', '#e8b04a', 'long', 0, 0, 0],
+    'edit.addict_x': ['#2b2b38', '#6b5bff', '#e8c09a', '#111111', 'cap', 0, 1, 0],
+    'fest.alba_': ['#ffe27a', '#ff8a3d', '#ffe0c7', '#c0392b', 'short', 0, 0, 0],
+    'deli.kim_rider': ['#c9c9c9', '#6b7280', '#e8c09a', '#222', 'helmet', 0, 0, 0],
+    'hiking_ajussi99': ['#ffcf8a', '#e2683c', '#d9a77e', '#555', 'cap', 1, 0, 0],
+    'mayor.secretary_': ['#d9d2ff', '#7c6cf0', '#ffe0c7', '#2a2a2a', 'bob', 1, 0, 0],
+    'golden.player': ['#ffe27a', '#f2b705', '#f1c9a0', '#2a1a10', 'short', 0, 1, 0],
+  };
+  const avatar = h => {
+    const [g1, g2, skin, hair, style, glasses, ring, badge] = AV[h] || AV['golden.player'];
+    const id = 'g' + h.replace(/\W/g, '');
+    const hairs = {
+      short: `<rect x="11" y="9" width="18" height="6" rx="1" fill="${hair}"/>`,
+      long: `<rect x="10" y="9" width="20" height="6" rx="2" fill="${hair}"/><rect x="9" y="12" width="4" height="16" fill="${hair}"/><rect x="27" y="12" width="4" height="16" fill="${hair}"/>`,
+      bun: `<rect x="11" y="9" width="18" height="5" fill="${hair}"/><circle cx="20" cy="7.5" r="3.5" fill="${hair}"/>`,
+      perm: `<circle cx="13" cy="11" r="4" fill="${hair}"/><circle cx="20" cy="9" r="4.5" fill="${hair}"/><circle cx="27" cy="11" r="4" fill="${hair}"/>`,
+      cap: `<rect x="10" y="8" width="20" height="6" rx="2" fill="${hair}"/><rect x="24" y="12" width="9" height="2.5" rx="1" fill="${hair}"/>`,
+      helmet: `<path d="M9 16 Q20 2 31 16 Z" fill="${hair}"/>`,
+      bob: `<rect x="10" y="9" width="20" height="6" rx="2" fill="${hair}"/><rect x="9.5" y="12" width="3.5" height="10" fill="${hair}"/><rect x="27" y="12" width="3.5" height="10" fill="${hair}"/>`,
+      bald: `<rect x="11" y="13" width="3" height="5" fill="${hair}"/><rect x="26" y="13" width="3" height="5" fill="${hair}"/>`,
+    };
+    const svg = `<svg viewBox="0 0 40 40"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${g1}"/><stop offset="1" stop-color="${g2}"/></linearGradient></defs>`
+      + `<circle cx="20" cy="20" r="20" fill="url(#${id})"/><rect x="13" y="29" width="14" height="11" fill="${g2}" opacity=".9"/>`
+      + `<rect x="11" y="11" width="18" height="18" rx="2" fill="${skin}"/>` + (hairs[style] || '')
+      + `<rect x="15" y="18" width="2.4" height="3.2" rx="1" fill="#1d2433"/><rect x="22.6" y="18" width="2.4" height="3.2" rx="1" fill="#1d2433"/>`
+      + (glasses ? `<rect x="13.6" y="16.8" width="5.2" height="5" rx="1" fill="none" stroke="#1d2433" stroke-width="1"/><rect x="21.2" y="16.8" width="5.2" height="5" rx="1" fill="none" stroke="#1d2433" stroke-width="1"/><path d="M18.8 19h2.4" stroke="#1d2433" stroke-width="1"/>` : '')
+      + `<path d="M17 25 q3 2 6 0" fill="none" stroke="#1d2433" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+    return `<span class="av${ring ? ' ring' : ''}">${svg}</span>`;
+  };
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const row = (n, t, w, l, col) => `<div class="c"><span class="av" style="background:${col}">${esc([...n][0])}</span><div class="tx"><small>${esc(n)} · ${w}</small>${esc(t)}</div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
+  const BADGE = '<svg class="vf" viewBox="0 0 24 24"><path d="M12 1l2.6 2.2 3.4-.3.9 3.3 3 1.6-1.3 3.2 1.3 3.2-3 1.6-.9 3.3-3.4-.3L12 23l-2.6-2.2-3.4.3-.9-3.3-3-1.6L3.4 13 2.1 9.8l3-1.6.9-3.3 3.4.3z" fill="#3897f0"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const row = (n, t, w, l) => `<div class="c">${avatar(n)}<div class="tx"><small><b>${esc(n)}</b>${AV[n]?.[7] ? BADGE : ''} <span>${w}</span></small>${esc(t)}<em>답글 달기</em></div><span class="lk" data-n="${l}"><i>♥</i>${l.toLocaleString()}</span></div>`;
   let mine = [];
   try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]'); } catch (_) {}
   const draw = () => {
-    $('cList').innerHTML = mine.map(t => row('나', t, '방금', 0, '#1d2433')).reverse().join('') + C.map(([n, t, w, l], i) => row(n, t, w, l, cols[i % cols.length])).join('');
+    $('cList').innerHTML = mine.map(t => row('golden.player', t, '방금', 0)).reverse().join('') + C.map(([n, t, w, l]) => row(n, t, w, l)).join('');
     $('cCount').textContent = (C.length + mine.length).toLocaleString(); // exactly the comments you can see
     $('mCmtN').textContent = (C.length + mine.length).toLocaleString();
   };
