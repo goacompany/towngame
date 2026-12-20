@@ -3458,7 +3458,7 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 // reel-style menu: share the game for real (system share sheet, else copy the link)
 {
   const URL_ = 'https://claude.ai/artifact/DVX4W4driQWZco6pU6SHjZ';
-  const box = $('shareBox'), msg = $('shareMsg'), tst = $('shareToast');
+  const box = $('shareBox'), tst = $('shareToast'), cpb = $('shareCopy');
   let tT = 0;
   const toastS = t => { tst.textContent = t; tst.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => tst.classList.remove('on'), 1800); };
   const copy = async () => {
@@ -3475,11 +3475,11 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
       try { await navigator.share(data); toastS('공유했어요!'); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    msg.textContent = '친구한테 이 링크를 보내 주세요';
+    cpb.textContent = '복사';
     openBox(true);
-    if (await copy()) { msg.textContent = '링크를 복사했어요! 붙여넣기로 보내 주세요'; }
+    if (await copy()) cpb.textContent = '복사됨!';
   });
-  $('shareCopy').addEventListener('click', async () => { msg.textContent = (await copy()) ? '링크를 복사했어요! 붙여넣기로 보내 주세요' : '링크를 길게 눌러서 복사해 주세요'; });
+  $('shareCopy').addEventListener('click', async () => { cpb.textContent = (await copy()) ? '복사됨!' : '길게 눌러 복사'; });
   $('shareX').addEventListener('click', () => openBox(false));
   box.addEventListener('click', e => { if (e.target === box) openBox(false); });
 }
@@ -3494,8 +3494,10 @@ function stopMenuMusic() {
   const v0 = menuMusic.volume; let k = 0;
   const id = setInterval(() => { k++; menuMusic.volume = Math.max(0, v0 * (1 - k / 10)); if (k >= 10) { clearInterval(id); menuMusic.pause(); } }, 50);
 }
+// reel-style menu: follow button
+$('mFol').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); b.textContent = on ? '팔로잉' : '팔로우'; });
 // reel-style menu: like button
-$('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
+$('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '1,542' : '1,541'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
 $('start').addEventListener('pointerup', () => { if (!started && !document.fullscreenElement) goFull(); });
 // the game starts only from the 게임 시작 button (in full screen)

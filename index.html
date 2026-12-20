@@ -68,7 +68,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #start .foot{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));max-width:min(30vw,340px);text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #start .who{display:flex;align-items:center;gap:8px;font-size:17px}
 #start .ava{width:32px;height:32px;border-radius:50%;background:var(--sun);color:#1d2433;display:grid;place-items:center;font:18px "Black Han Sans",sans-serif;border:2px solid #fff;text-shadow:none}
-#start .fol{border:1.5px solid #fff;border-radius:8px;padding:0 8px;font-size:13px}
+#start .fol{border:1.5px solid #fff;border-radius:8px;padding:1px 8px;font:13px Jua,sans-serif;color:#fff;background:none;cursor:pointer;text-shadow:inherit}
+#start .fol.on{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.6)}
 #start .desc b{white-space:nowrap}
 #start .desc{margin:6px 0 4px;font-size:13px;line-height:1.4;color:#e8f4ff;font-weight:bold}
 #start .music{font-size:13px;white-space:nowrap;overflow:hidden;width:min(260px,34vw)}
@@ -178,19 +179,19 @@ body.desk .touchonly{display:none}
   <div class="bars" id="mBars"></div>
   <div class="cap"><div class="cap1">이 마을에서는...</div></div>
   <div class="side">
-    <button class="sbtn" id="mLike" aria-label="좋아요"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mLikeN">12.4만</b></button>
+    <button class="sbtn" id="mLike" aria-label="좋아요"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mLikeN">1,541</b></button>
     <button class="sbtn" id="mCmt" aria-label="댓글"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mCmtN">3,021</b></button>
-    <button class="sbtn" id="mShare" aria-label="공유"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>공유</b></button>
+    <button class="sbtn" id="mShare" aria-label="공유"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>5.3만</b></button>
   </div>
   <div class="foot">
-    <div class="who"><span class="ava">G</span><b id="townName">골든마을</b><span class="fol">팔로우</span></div>
+    <div class="who"><span class="ava">G</span><b id="townName">골든마을</b><button class="fol" id="mFol">팔로우</button></div>
     <div class="desc"><b>#이마을에서는</b> <b>#골든마을</b> <b>#줴줴이야</b> <b>#요이</b> <b>#엄</b> <b>#병맛게임</b> <b>#마을게임</b> <b>#이장님</b> <b>#워터파크</b> <b>#분수대</b> <b>#축제</b> <b>#릴스</b> <b>#추천</b> <b>#떡상기원</b></div>
     <div class="music">♪ <span>줴줴이야 (원본 사운드) · 골든마을 주민들</span></div>
   </div>
   <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button></div>
   <button class="btn" id="howBtn">? 조작법</button>
   <div class="flash" id="mFlash"></div>
-  <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><small id="shareMsg">친구한테 이 링크를 보내 주세요</small><button class="btn" id="shareX">닫기</button></div></div>
+  <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><button class="btn" id="shareX">닫기</button></div></div>
   <div id="shareToast"></div>
   <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 <span id="cCount">3,021</span></b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div class="cIn"><input id="cInput" maxlength="200" placeholder="댓글 달기..." enterkeyhint="send"><button id="cSend">게시</button></div></div></div>
 </div>
