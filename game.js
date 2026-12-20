@@ -3436,8 +3436,8 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
   try { mine = JSON.parse(localStorage.getItem('golden-cmts') || '[]'); } catch (_) {}
   const draw = () => {
     $('cList').innerHTML = mine.map(t => row('나', t, '방금', 0, '#1d2433')).reverse().join('') + C.map(([n, t, w, l], i) => row(n, t, w, l, cols[i % cols.length])).join('');
-    $('cCount').textContent = (3021 + mine.length).toLocaleString();
-    $('mCmtN').textContent = (3021 + mine.length).toLocaleString();
+    $('cCount').textContent = (C.length + mine.length).toLocaleString(); // exactly the comments you can see
+    $('mCmtN').textContent = (C.length + mine.length).toLocaleString();
   };
   draw();
   const post = () => {
