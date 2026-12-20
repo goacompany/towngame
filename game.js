@@ -90,7 +90,9 @@ function roundRect(h, r) {
 function slab(h, r, depth, slopeH, slopeW, holeMargin = -1) {
   const shape = roundRect(h, r);
   // pool holes (in shape space y is -z, so flip)
-  if (holeMargin >= 0) for (const q of POOLS) {
+  const holes = POOLS.filter(q => !q.bath || holeMargin < 5);
+  if (holeMargin >= 5) { const b = POOLS.filter(q => q.bath); holes.push({ x0: Math.min(...b.map(q => q.x0)), x1: Math.max(...b.map(q => q.x1)), z0: Math.min(...b.map(q => q.z0)), z1: Math.max(...b.map(q => q.z1)) }); }
+  if (holeMargin >= 0) for (const q of holes) {
     const m = holeMargin, hp = new THREE.Path();
     hp.moveTo(q.x0 - m, -(q.z0 - m)); hp.lineTo(q.x0 - m, -(q.z1 + m)); hp.lineTo(q.x1 + m, -(q.z1 + m)); hp.lineTo(q.x1 + m, -(q.z0 - m)); hp.closePath();
     shape.holes.push(hp);
@@ -110,15 +112,21 @@ const PBOUND = 207;       // the player can walk out onto the beach
 const ISL = 194, BEACH = 210; // grass and sand half sizes
 // two town blocks kept free of ordinary houses: the village chief's place and the festival square
 const CHIEF = { x: -60, z: 60 }, FEST = { x: 60, z: -60 };
+// the bathhouse 골든탕: the block right across the road from the chief's gate
+const BATH = { x: -60, z: 0 };
 const inBlock = (b, x, z, m = 24) => Math.abs(x - b.x) < m && Math.abs(z - b.z) < m;
 // the water park fills three blocks on the east side (the two cross streets stop at its fence)
 const WP = { x0: 99.2, x1: 140.8, z0: -80.8, z1: 80.8, cut: [96, 144], gate: 30 };
 const inWP = (x, z, pad = 0) => x > WP.x0 - pad && x < WP.x1 + pad && z > WP.z0 - pad && z < WP.z1 + pad;
-const special = (x, z, m = 24) => inBlock(CHIEF, x, z, m) || inBlock(FEST, x, z, m) || inWP(x, z, m - 20);
+const special = (x, z, m = 24) => inBlock(CHIEF, x, z, m) || inBlock(FEST, x, z, m) || inBlock(BATH, x, z, m) || inWP(x, z, m - 20);
 // pools: sunk into the ground (the island has holes cut for them)
 const POOLS = [
   { x0: 104, x1: 136, z0: -42, z1: 4, floor: -3.2, water: -0.35, kind: 'main' },
   { x0: 104, x1: 124, z0: 44, z1: 62, floor: -1.3, water: -0.3, kind: 'kids' },
+  // the bathhouse tubs: 온탕, 열탕, 냉탕 (sunk into the bath hall floor)
+  { x0: -76, x1: -64, z0: -15.5, z1: -6, floor: -2.2, water: -0.35, kind: 'bath', bath: '온탕' },
+  { x0: -60, x1: -53, z0: -15.5, z1: -10, floor: -2.2, water: -0.35, kind: 'bath', bath: '열탕' },
+  { x0: -60, x1: -53, z0: -6, z1: -1, floor: -2.2, water: -0.35, kind: 'bath', bath: '냉탕' },
 ];
 const poolAt = (x, z) => POOLS.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || null;
 // roads that stop at the park: the cross streets z = ±30 between x 96 and 144
@@ -488,6 +496,231 @@ let chiefFlag = null;
   box(4, 0.3, 1.3, 0xb8763f, X + 8, 1.3, Z - 6); box(4, 1.2, 0.25, 0xb8763f, X + 8, 2.1, Z - 5.4);
   for (const s2 of [-1.6, 1.6]) box(0.25, 1.3, 1.2, 0x2f3540, X + 8 + s2, 0.65, Z - 6);
   addCol(X + 8, Z - 6, 4.2, 1.6, 2.7);
+}
+
+// ---------- the bathhouse: 골든탕 ----------
+// A big old-school neighbourhood bathhouse across the road from the chief's gate: tall brick chimney with ♨,
+// a lobby with the counter, banana milk fridge and lockers, then the tiled bath hall with 온탕 / 열탕 / 냉탕
+// (real sunken tubs you can get into), a wooden sauna, the scrub table, wash stations with pink stools and
+// yellow basins, and a mountain-and-waterfall mural on the back wall.
+const bathSteam = [];
+{
+  const { x: X, z: Z } = BATH;
+  const W0 = X - 18, W1 = X + 18, B0 = Z - 17.5, F1 = Z + 13, H = 11, T = 0.5;   // walls: x -78..-42, z -17.5..13
+  const g = new THREE.Group(); scene.add(g);
+  const lit = c => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.32) });
+  const brick = mat(0xb5533c), brickD = mat(0x8e3b2a), outer = mat(0xf2e6cf), trim = mat(0x2f6f8f);
+  const tileTex = (c1, c2, n) => canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = c2; x.fillRect(0, 0, w, h); x.fillStyle = c1;
+    const s = w / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) x.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
+  }, true);
+  const tileMat = (c1, c2, n, rx, ry, em = 0.38) => { const t = tileTex(c1, c2, n); t.repeat.set(rx, ry); return new THREE.MeshLambertMaterial({ map: t, emissive: new THREE.Color(c1).multiplyScalar(em) }); };
+  const wallC = (cx, cz, w, d) => addCol(cx, cz, w, d, 12);
+
+  // ---- outside: forecourt, outer walls, door, signs ----
+  box(40, 0.1, 8.5, 0xd8d2c8, X, 0.05, F1 + 4, scene, false);                       // paved forecourt
+  for (let k = -2; k <= 2; k++) box(2.2, 0.03, 8.4, 0xc9c2b6, X + k * 4.4, 0.11, F1 + 4, scene, false);
+  // back + sides
+  box(36, H, T, outer, X, H / 2, B0 + T / 2, g); wallC(X, B0 + T / 2, 36, T);
+  for (const sx of [W0 + T / 2, W1 - T / 2]) { box(T, H, F1 - B0, outer, sx, H / 2, (B0 + F1) / 2, g); wallC(sx, (B0 + F1) / 2, T, F1 - B0); }
+  // front with a wide doorway in the middle
+  const DW = 6, DH = 6.2;
+  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? W0 : W1, w = Math.abs(b - a), cx = (a + b) / 2;
+    box(w, H, T, outer, cx, H / 2, F1 - T / 2, g); wallC(cx, F1 - T / 2, w, T); }
+  box(DW, H - DH, T, outer, X, DH + (H - DH) / 2, F1 - T / 2, g);
+  // brick skirting all round the outside, and a blue band under the roof
+  box(36.3, 2.2, 0.15, brick, X, 1.1, F1 + 0.05, g); box(36.3, 2.2, 0.15, brick, X, 1.1, B0 - 0.05, g);
+  for (const sx of [W0 - 0.05, W1 + 0.05]) box(0.15, 2.2, F1 - B0 + 0.3, brick, sx, 1.1, (B0 + F1) / 2, g);
+  box(36.6, 0.8, 0.2, trim, X, H - 0.6, F1 + 0.1, g); box(36.6, 0.8, 0.2, trim, X, H - 0.6, B0 - 0.1, g);
+  for (const sx of [W0 - 0.1, W1 + 0.1]) box(0.2, 0.8, F1 - B0 + 0.4, trim, sx, H - 0.6, (B0 + F1) / 2, g);
+  // flat roof with a low parapet and a water tank
+  box(36.4, 0.5, F1 - B0 + 0.4, mat(0xd9d0bf), X, H + 0.25, (B0 + F1) / 2, g);
+  box(36.4, 1, 0.4, outer, X, H + 1, F1 + 0.0, g); box(36.4, 1, 0.4, outer, X, H + 1, B0, g);
+  for (const sx of [W0, W1]) box(0.4, 1, F1 - B0, outer, sx, H + 1, (B0 + F1) / 2, g);
+  cyl(2, 2, 3, 0x3f9bff, X - 12, H + 2, B0 + 5, g, 16); cyl(2.1, 2.1, 0.3, 0x2f6f8f, X - 12, H + 3.6, B0 + 5, g, 16);
+  // glass-block windows high up on the sides (steamy bathhouse look)
+  const gblock = mat(0xcfe9f2, { emissive: 0x4a6f7a });
+  for (const sx of [W0 - 0.08, W1 + 0.08]) for (const z of [Z - 12, Z - 6, Z]) box(0.12, 2, 3.6, gblock, sx, 8, z, g, false);
+  for (const x of [X - 12, X - 4, X + 4, X + 12]) box(3.6, 2, 0.12, gblock, x, 8, B0 - 0.08, g, false);
+  // the entrance: frame, canopy, the glass doors slid open, a doormat
+  box(DW + 0.8, 0.4, 0.8, trim, X, DH + 0.2, F1, g, false);
+  for (const s2 of [-1, 1]) box(0.35, DH, 0.8, trim, X + s2 * (DW / 2 + 0.17), DH / 2, F1, g, false);
+  const canopy = box(DW + 5, 0.35, 3.2, mat(0xc0392b), X, DH + 1.2, F1 + 1.6, g); canopy.rotation.x = -0.12;
+  for (const s2 of [-1, 1]) { const gp = box(2.6, DH - 0.4, 0.12, mat(0xbfe3f2, { transparent: true, opacity: 0.45 }), X + s2 * (DW / 2 + 1.4), (DH - 0.4) / 2, F1 - 0.75, g, false); gp.userData.dyn = true; }
+  box(4.5, 0.06, 2.2, 0x7a4b2e, X, 0.1, F1 + 1.6, scene, false);
+  // big sign over the door, plus a sign facing up the road to the chief's house
+  signBoard('골든탕', 14, 3.2, X, 8.6, F1 + 0.32, 0, '#c0392b', '#ffffff', { border: '#ffe34d', shadow: '#6b1a12', size: 0.7 }, g);
+  // ♨ drawn by hand (no font needed)
+  const onsen = (fg, bg) => canvasTex(256, 256, (x, w, h) => {
+    if (bg) { x.fillStyle = bg; x.beginPath(); x.arc(w / 2, h / 2, w / 2 - 4, 0, 7); x.fill(); }
+    x.strokeStyle = fg; x.lineWidth = 16; x.lineCap = 'round';
+    x.beginPath(); x.ellipse(w / 2, h * 0.68, w * 0.3, h * 0.13, 0, 0.15, Math.PI - 0.15); x.stroke();          // the bowl
+    for (const k of [-1, 0, 1]) { x.beginPath(); const cx = w / 2 + k * w * 0.16; x.moveTo(cx, h * 0.6); x.bezierCurveTo(cx - 26, h * 0.48, cx + 26, h * 0.4, cx, h * 0.2); x.stroke(); } // the steam
+  });
+  const onsenM = (fg, bg) => new THREE.MeshLambertMaterial({ map: onsen(fg, bg), transparent: true, side: THREE.DoubleSide, emissive: 0x331111 });
+  for (const s2 of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), onsenM('#c0392b', '#ffffff')); m.position.set(X + s2 * 9.2, 8.6, F1 + 0.34); g.add(m); }
+  // ---- the chimney: tall brick with white bands, ♨ and "목욕탕" down its side ----
+  { const CX = X + 13, CZ = B0 - 1.9, CH = 31;
+    cyl(1.35, 1.9, CH, brick, CX, CH / 2, CZ, g, 14); addCol(CX, CZ, 3.6, 3.6, 40);
+    for (const y of [CH - 1.2, CH - 4]) cyl(1.45, 1.45, 0.7, 0xffffff, CX, y, CZ, g, 14);
+    cyl(1.55, 1.55, 0.6, brickD, CX, CH, CZ, g, 14);
+    const vt = canvasTex(128, 640, (x, w, h) => {
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#c0392b'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `100px ${SIGN_FONT}`;
+      ['목', '욕', '탕'].forEach((c, i) => x.fillText(c, w / 2, 220 + i * 150));
+      x.strokeStyle = '#c0392b'; x.lineWidth = 9; x.lineCap = 'round';
+      x.beginPath(); x.ellipse(w / 2, 110, 44, 18, 0, 0.15, Math.PI - 0.15); x.stroke();
+      for (const k of [-1, 0, 1]) { x.beginPath(); const cx = w / 2 + k * 24; x.moveTo(cx, 98); x.bezierCurveTo(cx - 14, 80, cx + 14, 66, cx, 38); x.stroke(); }
+    });
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 11), new THREE.MeshLambertMaterial({ map: vt, emissive: 0x332222 }));
+      m.position.set(CX + Math.sin(a) * 1.62, CH - 11, CZ + Math.cos(a) * 1.62); m.rotation.y = a; g.add(m);
+    }
+    for (let k = 0; k < 7; k++) bathSteam.push({ x: CX, y: CH + 0.5, z: CZ, r: 1.3, top: 9, k: k / 7, big: 1 });
+  }
+
+  // ---- inside ----
+  const IX0 = W0 + T, IX1 = W1 - T, IZ0 = B0 + T, IZ1 = F1 - T, PZ = Z + 4;   // partition between lobby and bath hall at PZ
+  // ceiling light panel and ceiling
+  box(36 - 2 * T, 0.3, F1 - B0 - 2 * T, mat(0xf4f1ea, { emissive: 0xbcb8ae }), X, H - 0.15, (B0 + F1) / 2, g);
+  // lobby: warm wooden floor, cream walls
+  box(IX1 - IX0, 0.12, IZ1 - PZ, lit(0xc8955f), X, 0.06, (PZ + IZ1) / 2, g, false);
+  const cream = lit(0xfff4dc);
+  for (const sx of [IX0 + 0.03, IX1 - 0.03]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
+  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.03, g, false); }
+  // partition wall with the doorway into the bath hall, and the noren curtain over it
+  const PD = 5.2, PH = 7;
+  for (const s2 of [-1, 1]) { const a = X + s2 * PD / 2, b = s2 < 0 ? IX0 : IX1, w = Math.abs(b - a), cx = (a + b) / 2;
+    box(w, H, 0.4, cream, cx, H / 2, PZ, g); wallC(cx, PZ, w, 0.4); }
+  box(PD, H - PH, 0.4, cream, X, PH + (H - PH) / 2, PZ, g);
+  { const nt = canvasTex(512, 256, (x, w, h) => {
+      x.fillStyle = '#1f4e8c'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.font = `120px ${SIGN_FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('목욕탕', w / 2, h / 2 + 6);
+      x.fillStyle = '#163a69'; x.fillRect(w / 2 - 3, h * 0.72, 6, h * 0.28);   // the split in the middle of the curtain
+    });
+    for (const [zz, ry] of [[PZ + 0.25, 0], [PZ - 0.25, Math.PI]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(PD, 1.8), new THREE.MeshLambertMaterial({ map: nt, emissive: 0x111a2a })); m.position.set(X, PH - 0.9, zz); m.rotation.y = ry; g.add(m); } }
+  // counter (front desk) on the left, with the shelf of towels and soap behind
+  { const cx = X - 12.5, cz = Z + 8.2;
+    box(1.2, 2.4, 6, lit(0x8a5a3c), cx, 1.2, cz, g); box(1.6, 0.2, 6.4, lit(0xd9a066), cx, 2.5, cz, g); addCol(cx, cz, 1.4, 6.2, 2.6);
+    box(0.08, 1.8, 5.4, mat(0xcfe9f2, { emissive: 0x4a6f7a }), cx + 0.3, 3.5, cz, g, false);
+    signBoard('카운터', 3, 0.8, cx + 0.65, 3.3, cz, Math.PI / 2, '#ffffff', '#8a5a3c', { border: '#8a5a3c' }, g);
+    box(0.8, 4, 4.4, lit(0x8a5a3c), IX0 + 0.45, 2, cz, g); addCol(IX0 + 0.45, cz, 0.9, 4.4, 4);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 5; j++) box(0.6, 0.45, 0.7, lit(k === 1 ? 0xff8fb1 : 0xffffff), IX0 + 0.55, 0.9 + k * 1.2, cz - 1.7 + j * 0.85, g, false);
+  }
+  // banana milk fridge by the counter
+  { const fx = X - 8, fz = IZ1 - 0.75;
+    box(3.2, 4.4, 1.4, lit(0xffffff), fx, 2.2, fz, g); addCol(fx, fz, 3.2, 1.4, 4.4);
+    box(2.8, 3.4, 0.08, mat(0xcfe9f2, { emissive: 0x5a8090 }), fx, 2.4, fz - 0.72, g, false);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 5; j++) { const b = cyl(0.2, 0.24, 0.6, lit(k === 2 ? 0xffffff : 0xffe066), fx - 1.1 + j * 0.55, 1.2 + k * 1.1, fz - 0.35, g, 8); b.castShadow = false; }
+    signBoard('바나나우유', 3, 0.7, fx, 4.75, fz - 0.72, Math.PI, '#ffe066', '#7a4b00', {}, g);
+  }
+  // lockers along the right wall
+  for (let k = 0; k < 7; k++) {
+    const lz = PZ + 1.2 + k * 1.1; if (lz > IZ1 - 0.6) break;
+    box(0.9, 5.6, 1.05, lit(0x7fb3d5), IX1 - 0.5, 2.8, lz, g);
+    for (let r = 0; r < 3; r++) { box(0.06, 0.12, 0.3, 0xffd23f, IX1 - 0.97, 1.4 + r * 1.8, lz + 0.25, g, false); box(0.05, 0.25, 0.6, lit(0x5e8fb0), IX1 - 0.97, 1.9 + r * 1.8, lz - 0.05, g, false); }
+  }
+  addCol(IX1 - 0.5, (PZ + 1.2 + IZ1) / 2, 1, IZ1 - PZ - 1.2, 5.6);
+  // wooden 평상 with a TV on the wall, a fan and a scale
+  { box(6, 0.9, 3.4, lit(0xb8763f), X + 7, 0.45, Z + 9, g); box(6.2, 0.15, 3.6, lit(0xd9a066), X + 7, 0.95, Z + 9, g); addCol(X + 7, Z + 9, 6, 3.4, 1);
+    box(3.4, 2, 0.2, 0x15171c, X + 7, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X + 7, 6.5, PZ + 0.47, g, false);
+    box(1.2, 0.2, 1.2, lit(0xeeeeee), X - 4, 0.2, Z + 6.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X - 4, 0.4, Z + 5.75, g, false); }
+
+  // ---- bath hall ----
+  const floorT = tileMat('#e8f4fa', '#b9d3df', 8, 1, 1, 0.3), wallT = tileMat('#d7f0fb', '#9ccbe0', 8, 1, 1, 0.42);
+  // floor tiles everywhere but the tubs (and their coping)
+  let floors = [{ x0: IX0, x1: IX1, z0: IZ0, z1: PZ - 0.2 }];
+  const cut = (rs, h) => rs.flatMap(r => {
+    if (h.x0 >= r.x1 || h.x1 <= r.x0 || h.z0 >= r.z1 || h.z1 <= r.z0) return [r];
+    const o = [], xa = Math.max(r.x0, h.x0), xb = Math.min(r.x1, h.x1);
+    if (h.x0 > r.x0) o.push({ ...r, x1: h.x0 }); if (h.x1 < r.x1) o.push({ ...r, x0: h.x1 });
+    if (h.z0 > r.z0) o.push({ x0: xa, x1: xb, z0: r.z0, z1: h.z0 }); if (h.z1 < r.z1) o.push({ x0: xa, x1: xb, z0: h.z1, z1: r.z1 });
+    return o;
+  });
+  for (const q of POOLS) if (q.bath) floors = cut(floors, { x0: q.x0 - 1.4, x1: q.x1 + 1.4, z0: q.z0 - 1.4, z1: q.z1 + 1.4 });
+  for (const f of floors) { const m = box(f.x1 - f.x0, 0.12, f.z1 - f.z0, floorT.clone(), (f.x0 + f.x1) / 2, 0.06, (f.z0 + f.z1) / 2, g, false);
+    m.material.map = floorT.map.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set((f.x1 - f.x0) / 3, (f.z1 - f.z0) / 3); }
+  // tiled walls (inside faces)
+  const tw = (w, h, d, x, y, z, rx, ry) => { const m = box(w, h, d, wallT.clone(), x, y, z, g, false); m.material.map = wallT.map.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(rx, ry); };
+  for (const sx of [IX0 + 0.03, IX1 - 0.03]) tw(0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
+  for (const s2 of [-1, 1]) { const a = X + s2 * PD / 2, b = s2 < 0 ? IX0 : IX1; tw(Math.abs(b - a), H - 0.4, 0.05, (a + b) / 2, (H - 0.4) / 2, PZ - 0.23, Math.abs(b - a) / 3, (H - 0.4) / 3); }
+  // the mural: mountains, a waterfall and the sun, painted over the back wall
+  { const mt = canvasTex(1024, 320, (x, w, h) => {
+      const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#7fc8ff'); sky.addColorStop(1, '#dff3ff'); x.fillStyle = sky; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#ff9f43'; x.beginPath(); x.arc(w * 0.78, h * 0.28, 40, 0, 7); x.fill();
+      const mount = (c, pts) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, h); pts.forEach(([a, b]) => x.lineTo(a * w, b * h)); x.lineTo(w, h); x.fill(); };
+      mount('#5a9a6e', [[0, 0.55], [0.12, 0.3], [0.25, 0.5], [0.4, 0.2], [0.55, 0.48], [0.7, 0.32], [0.85, 0.55], [1, 0.4]]);
+      mount('#3f7d55', [[0, 0.8], [0.18, 0.55], [0.32, 0.75], [0.5, 0.5], [0.66, 0.78], [0.82, 0.6], [1, 0.75]]);
+      x.fillStyle = '#ffffff'; x.fillRect(w * 0.47, h * 0.5, 26, h * 0.42);
+      x.fillStyle = '#bfe8ff'; x.beginPath(); x.ellipse(w * 0.48, h * 0.94, 90, 18, 0, 0, 7); x.fill();
+      x.strokeStyle = '#ffffff'; x.lineWidth = 3; for (let k = 0; k < 5; k++) { x.beginPath(); x.moveTo(w * 0.1 + k * 30, h * 0.18); x.quadraticCurveTo(w * 0.1 + k * 30 + 10, h * 0.14, w * 0.1 + k * 30 + 20, h * 0.18); x.stroke(); }
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(IX1 - IX0 - 0.2, 7.6), new THREE.MeshLambertMaterial({ map: mt, emissive: 0x2a3a40 }));
+    m.position.set(X, 6.4, IZ0 + 0.05); g.add(m);
+    tw(IX1 - IX0, 2.6, 0.05, X, 1.3, IZ0 + 0.03, (IX1 - IX0) / 3, 1); }
+  // tub signs on little posts at the coping
+  for (const q of POOLS) if (q.bath) {
+    const col = { 온탕: '#e67e22', 열탕: '#c0392b', 냉탕: '#2f80ed' }[q.bath], temp = { 온탕: '40℃', 열탕: '43℃', 냉탕: '18℃' }[q.bath];
+    signBoard(q.bath + ' ' + temp, 3.4, 0.9, (q.x0 + q.x1) / 2, 2.3, q.z1 + 1.35, 0, col, '#ffffff', {}, g);
+    for (const s2 of [-1.4, 1.4]) box(0.15, 1.9, 0.15, 0xcfcfcf, (q.x0 + q.x1) / 2 + s2, 0.95, q.z1 + 1.33, g, false);
+    // steam over the hot ones
+    if (q.bath !== '냉탕') for (let k = 0; k < (q.bath === '열탕' ? 5 : 7); k++) bathSteam.push({ x0: q.x0 + 1, x1: q.x1 - 1, z0: q.z0 + 1, z1: q.z1 - 1, y: q.water + 0.2, r: 1.1, top: 5, k: k / 7 });
+    // hot water spout from the wall into the 온탕
+    if (q.bath === '온탕') { cyl(0.35, 0.35, 1.6, 0xd4d9de, q.x0 + 2, 1.6, q.z0 - 0.4, g, 10).rotation.x = Math.PI / 2; const fall = box(0.4, 1.9, 0.4, mat(0xbfe8ff, { transparent: true, opacity: 0.55 }), q.x0 + 2, 0.5, q.z0 + 0.45, g, false); fall.userData.dyn = true; }
+  }
+  // wash stations along the partition: mirror, tap, shower, pink stool, yellow basin
+  for (const sx of [-15, -12, -9, -6, 5, 8, 11, 14]) {
+    const wx = X + sx, wz = PZ - 0.45;
+    box(1.9, 1.3, 0.06, mat(0xe8f6ff, { emissive: 0x6d8794 }), wx, 3.6, wz + 0.15, g, false);
+    box(2.2, 0.18, 0.7, lit(0xe8e8e8), wx, 1.8, wz - 0.1, g, false);
+    cyl(0.08, 0.08, 2.2, 0xc9ced3, wx + 0.7, 3.8, wz + 0.05, g, 6); cyl(0.25, 0.18, 0.3, 0xc9ced3, wx + 0.7, 4.9, wz - 0.15, g, 10);
+    box(0.18, 0.18, 0.35, 0xc9ced3, wx - 0.3, 1.55, wz, g, false);
+    cyl(0.5, 0.35, 0.55, lit(0xffd23f), wx - 0.5, 2.15, wz - 0.1, g, 12);           // the yellow basin
+    cyl(0.5, 0.5, 0.75, lit(0xff8fb1), wx, 0.38, wz - 1.6, g, 12);                  // the pink stool
+    addCol(wx, wz - 0.2, 2.2, 0.8, 1.9);
+  }
+  // a pyramid of yellow basins by the doorway
+  for (let L = 0; L < 3; L++) for (let k = 0; k <= 2 - L; k++) cyl(0.5, 0.35, 0.5, lit(0xffd23f), X + 3.4 + (k - (2 - L) / 2) * 1.05, 0.37 + L * 0.5, PZ - 2.6, g, 12);
+  // the scrub table (세신대) with its plastic cover
+  { const tx = X + 13.5, tz = Z - 2.5;
+    box(2.4, 1.6, 5.6, lit(0x7f8c8d), tx, 0.8, tz, g); box(2.6, 0.2, 5.8, lit(0x4fc3a1), tx, 1.7, tz, g); addCol(tx, tz, 2.5, 5.7, 1.8);
+    signBoard('세신', 2.2, 0.7, tx, 2.9, tz + 3.05, 0, '#4fc3a1', '#ffffff', {}, g); }
+  // the sauna: a wooden room with a little window, benches and the hot stones
+  { const s0 = X + 9.5, s1 = IX1, z0 = IZ0, z1 = Z - 8, wood = lit(0xb5793d), woodD = lit(0x8a5a2b), SH = 7.5;
+    const dz0 = Z - 13.4, dz1 = Z - 10.6;   // west wall with the doorway
+    box(0.35, SH, dz0 - z0, wood, s0, SH / 2, (z0 + dz0) / 2, g); box(0.35, SH, z1 - dz1, wood, s0, SH / 2, (dz1 + z1) / 2, g);
+    box(0.35, SH - 5.4, dz1 - dz0, wood, s0, 5.4 + (SH - 5.4) / 2, (dz0 + dz1) / 2, g);
+    wallC(s0, (z0 + dz0) / 2, 0.35, dz0 - z0); wallC(s0, (dz1 + z1) / 2, 0.35, z1 - dz1);
+    box(s1 - s0, SH, 0.35, wood, (s0 + s1) / 2, SH / 2, z1, g); wallC((s0 + s1) / 2, z1, s1 - s0, 0.35);
+    box(s1 - s0, 0.3, z1 - z0, woodD, (s0 + s1) / 2, SH, (z0 + z1) / 2, g);
+    box(0.5, 0.3, dz1 - dz0 + 0.6, woodD, s0, 5.4, (dz0 + dz1) / 2, g, false);
+    box(1.6, 1, 0.1, mat(0xffd9a0, { emissive: 0x7a5020 }), (s0 + s1) / 2, 4.5, z1 + 0.2, g, false);
+    signBoard('사우나', 3, 0.9, (s0 + s1) / 2, 6.3, z1 + 0.2, 0, '#8a5a2b', '#ffe9b0', {}, g);
+    for (const [y, d] of [[1, 2.4], [2.2, 1.4]]) { box(s1 - s0 - 0.6, 0.25, d, woodD, (s0 + s1) / 2, y, z0 + d / 2 + 0.1, g); }
+    addCol((s0 + s1) / 2, z0 + 1.3, s1 - s0 - 0.6, 2.4, 2.3);
+    box(1.6, 1.2, 1.6, 0x444a55, s1 - 1.3, 0.6, z1 - 1.3, g); for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(leafG, mat(0x6b6b6b, { flatShading: true })); st.scale.setScalar(0.3); st.position.set(s1 - 1.7 + (k % 3) * 0.4, 1.35, z1 - 1.6 + Math.floor(k / 3) * 0.5); g.add(st); }
+    addCol(s1 - 1.3, z1 - 1.3, 1.6, 1.6, 1.4); }
+
+  g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
+  // the whole bathhouse counts as one room (for the lines when you walk in); it is not marked as a
+  // house footprint, so villagers can come and go through the doors like customers
+  houseRooms.push({ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, door: [X, F1 + 3], face: 0, bath: true });
+  footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true });
+}
+// rising puffs of steam: over the hot tubs inside and out of the chimney
+{
+  const st = canvasTex(64, 64, (x, w, h) => { const gr = x.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
+  for (const s of bathSteam) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, opacity: 0 }));
+    s.m = m; s.t = s.k; s.reset = () => { s.px = s.x ?? s.x0 + Math.random() * (s.x1 - s.x0); s.pz = s.z ?? s.z0 + Math.random() * (s.z1 - s.z0); };
+    s.reset(); scene.add(m);
+  }
+}
+function updateBath(dt) {
+  for (const s of bathSteam) {
+    s.t += dt / (s.big ? 4.5 : 3.2); if (s.t >= 1) { s.t -= 1; s.reset(); }
+    const t = s.t, r = s.r * (1 + t * (s.big ? 3 : 1.6));
+    s.m.position.set(s.px + Math.sin(t * 4 + s.k * 9) * 0.4 + (s.big ? t * 4 : 0), s.y + t * s.top, s.pz);
+    s.m.scale.set(r * 2, r * 2, 1); s.m.material.opacity = Math.sin(t * Math.PI) * (s.big ? 0.55 : 0.32);
+  }
 }
 
 // ---------- the festival square ----------
@@ -1263,7 +1496,7 @@ const NPCS = [
   { name: '별무늬 아줌마', o: { bigButt: true, skin: '#e8b48a', shirt: '#9cc9f0', pants: '#9cc9f0', hair: '#5a3a22', style: 'pj', sleeve: 'long', hat: 'beret', hatColor: 0xf59ab8, mouth: 'open', mustache: true },
     lines: ['엄... 잠옷 입고 마트 가는 중 줴줴이야', '예 오늘 저녁 김치찌개 확정 줴줴이야', '요이 빨래 널자마자 비 옴 줴줴이야', '엄... 우리 집 화분에 새 잎 났어 줴줴이야', '예 아무 일 없는 하루가 최고야 줴줴이야', '요이 이 잠옷 세일해서 두 벌 샀지 줴줴이야'], path: [[-105, 30 + 7.6], [105, 30 + 7.6]], pj: true },
   { name: '빨간모자 꼬마', o: { skin: '#f6cfa8', shirt: '#ff6b6b', pants: '#3a7bd5', hair: '#3b2616', style: 'tee', hat: 'cap', hatColor: 0xe53935, blush: true, mouth: 'open' },
-    lines: ['요이 술래잡기 할 사람 손 줴줴이야', '엄... 분수대에 동전 던지면 소원 이뤄진대 줴줴이야', '예 아이스크림 하나만 사주라 줴줴이야', '요이 오늘 받아쓰기 백 점 맞음 줴줴이야', '엄... 우리 반 애가 사탕 줬다 줴줴이야', '예 나 달리기 진짜 빠름 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
+    lines: ['요이 술래잡기 할 사람 손 줴줴이야', '엄... 분수대 물소리 들으면 잠 와 줴줴이야', '예 아이스크림 하나만 사주라 줴줴이야', '요이 오늘 받아쓰기 백 점 맞음 줴줴이야', '엄... 우리 반 애가 사탕 줬다 줴줴이야', '예 나 달리기 진짜 빠름 줴줴이야'], path: [[-16.5, 8.5], [16.5, 8.5], [16.5, -8.5], [-16.5, -8.5]] },
   { name: '초록후드 학생', o: { bigButt: true, skin: '#f1c79a', shirt: '#41b883', pants: '#2b2b2b', hair: '#222', style: 'hood', sleeve: 'long' },
     lines: ['요이 수행평가 세 개 겹침 줴줴이야', '엄... 시험 끝나면 바로 노래방 간다 줴줴이야', '예 너 MBTI 뭐야 줴줴이야', '요이 매점 빵 또 품절 줴줴이야', '엄... 독서실 가서 폰만 봄 ㅋㅋ 줴줴이야', '예 이어폰 한쪽 또 잃어버림 줴줴이야'], path: [[30 + 7.6, -105], [30 + 7.6, 105]] },
   { name: '빵집 할머니', o: { bigButt: true, skin: '#eebd94', shirt: '#b38ad8', pants: '#6d4c8f', hair: '#d9d9d9', hairStyle: 'bun', style: 'tee', sleeve: 'long', blush: true },
@@ -1326,12 +1559,29 @@ const NPCS = [
   { name: '안전요원 형', o: { bigButt: true, skin: '#c98b5e', shirt: '#ff3b30', pants: '#ffd23f', hair: '#111111', style: 'tee', hat: 'cap', hatColor: 0xff3b30 },
     lines: ['예 뛰지 마세요!!! 줴줴이야', '요이 수영장에서 쉬 금지 줴줴이야', '엄... 호루라기 불 거야 줴줴이야', '예 슬라이드는 한 명씩 줴줴이야'], path: [[138.6, -40], [138.6, -4]] },
   { name: '선베드 이모', o: { bigButt: true, skin: '#eebd94', shirt: '#b07cff', pants: '#b07cff', hair: '#5a3a22', hairStyle: 'bun', style: 'tee', glasses: true },
-    lines: ['엄... 선크림 다시 발라야지 줴줴이야', '요이 여기 그늘 명당이야 줴줴이야', '예 매점 빙수 맛있어 줴줴이야'], path: [[108, -62], [128, -62]] },
+    lines: ['엄... 선크림 다시 발라야지 줴줴이야', '요이 여기 그늘 명당이야 줴줴이야', '예 매점 빙수 맛있어 줴줴이야'], path: [[108, -62], [128, -62]] },  // the bathhouse 골든탕: soakers with sheep-head towels, a kid in the cold tub, the counter lady, the scrub master
+  { name: '온탕 아저씨', soak: true, towel: true, faceTo: [-70, 0], o: { bigButt: true, bigBelly: true, skin: '#e8b48a', shirt: '#e8b48a', pants: '#2f80ed', hair: '#2a1a10', style: 'tee', mustache: true, mouth: 'open' },
+    lines: ['엄... 어 시원하다~ 줴줴이야', '예 등 좀 밀어줄래? 줴줴이야', '요이 이 물 온도가 딱이야 줴줴이야', '엄... 목욕 끝나고 바나나우유 국룰 줴줴이야'], path: [[-72, -11]] },
+  { name: '반신욕 이모', soak: true, towel: true, faceTo: [-62, -10], o: { bigButt: true, skin: '#f0c49a', shirt: '#ff9fcf', pants: '#ff9fcf', hair: '#4a2a18', hairStyle: 'bun', style: 'tee', blush: true },
+    lines: ['요이 땀 쫙 빼는 중 줴줴이야', '엄... 피부가 매끈해졌어 줴줴이야', '예 여기 물 좋다고 소문났어 줴줴이야'], path: [[-67, -9]] },
+  { name: '열탕 할아버지', soak: true, towel: true, faceTo: [-56.5, 0], o: { bigButt: true, skin: '#d9a273', shirt: '#d9a273', pants: '#555555', hair: '#d9d9d9', hairStyle: 'short', style: 'tee', mustache: true, glasses: true },
+    lines: ['엄... 열탕은 43도는 돼야지 줴줴이야', '요이 젊은 사람이 열탕도 못 들어가? 줴줴이야', '예 으어어~ 뜨끈하다 줴줴이야'], path: [[-56.5, -13]] },
+  { name: '냉탕 꼬마', swim: true, o: { skin: '#f6cfa8', shirt: '#7fc8ff', pants: '#3f9bff', hair: '#222222', style: 'tee', blush: true, mouth: 'open' },
+    lines: ['예 냉탕에서 수영 금지래 근데 함 줴줴이야', '요이 차가워!!! 줴줴이야', '엄... 온탕 갔다 냉탕 오면 짜릿해 줴줴이야'], path: [[-58.3, -4.4], [-54.7, -2.6], [-58.3, -2.6], [-54.7, -4.4]] },
+  { name: '카운터 이모', vendor: true, faceTo: [-60, 8.2], o: { bigButt: true, skin: '#eebd94', shirt: '#ffffff', pants: '#7a4b2e', hair: '#3b2616', hairStyle: 'bun', style: 'tee', sleeve: 'long', glasses: true },
+    lines: ['엄... 어른 한 명? 줴줴이야', '예 바나나우유는 목욕 끝나고 줴줴이야', '요이 수건은 두 장까지 줴줴이야', '엄... 탕에다 오줌 싸면 큰일 나 줴줴이야'], path: [[-74.9, 8.2]] },
+  { name: '세신사 아저씨', vendor: true, faceTo: [-46.5, -2.5], o: { bigButt: true, skin: '#c98b5e', shirt: '#2b2b2b', pants: '#2b2b2b', hair: '#111111', style: 'tee', mustache: true },
+    lines: ['엄... 때 밀어 줄까? 줴줴이야', '예 국수처럼 나온다 줴줴이야', '요이 등 밀기 달인 경력 30년 줴줴이야'], path: [[-50, -2.5]] },
 ];
 const bubbleBox = $('bubbles');
 const npcs = NPCS.map((d, i) => {
   if (d.pj) { d.o.pattern = starPattern('#9cc9f0', '#ffffff'); d.o.pantsPattern = d.o.pattern; }
   const c = makeChar(d.o);
+  if (d.towel) { // 양머리: a towel rolled into little sheep ears
+    const tw = mat(0xfff8f0);
+    box(1.5, 0.35, 1.5, tw, 0, 0.78, 0, c.head);
+    for (const sx of [-1, 1]) { const e = cyl(0.3, 0.3, 0.5, tw, sx * 0.62, 0.72, 0.1, c.head, 10); e.rotation.z = Math.PI / 2; }
+  }
   const start = d.path[0];
   c.root.position.set(start[0], 0, start[1]); scene.add(c.root);
   const el = document.createElement('div'); el.className = 'bub' + (i % 2 ? ' red' : '');
@@ -2049,7 +2299,7 @@ const FAN_WATCH = ['엄... 오줌 줄기 예술이다 줴줴이야', '요이 저
 const FAN_JOY = ['요이 시원하다!!! 더 줘 줴줴이야', '엄... 이 따끈함 최고야 줴줴이야', '예 오늘 이장 소원 이뤘다 줴줴이야', '요이 나한테 쏴! 나한테! 줴줴이야', '엄... 행복해서 눈물 나 줴줴이야', '예 마을 이장 오줌 샤워 중 줴줴이야', '요이 이게 바로 이장의 행복이지 줴줴이야'];
 const FAN_BYE = ['엄... 벌써 끝났어? 아쉽다 줴줴이야', '요이 다음에 또 싸러 와 줴줴이야', '예 오늘 오줌 최고였어 줴줴이야'];
 const REACT = ['엄... 거기서 그러면 안 되지 줴줴이야', '요이 냄새 여기까지 옴 줴줴이야', '예 화장실 저쪽에 있어 줴줴이야', '엄... 바닥 누가 닦아 줴줴이야', '요이 나 쪽으로 오지 마라 진짜 줴줴이야', '예 동네 사람들 다 보고 있어 줴줴이야'];
-const FOUNT_LINES = ['엄... 분수 물이 왜 노래? 줴줴이야', '요이 분수에 누가 뭘 탔어? 줴줴이야', '예 저 분수 이제 못 쓰겠다 줴줴이야', '엄... 동전 던지려다 말았어 줴줴이야', '요이 분수에서 냄새 나 줴줴이야'];
+const FOUNT_LINES = ['엄... 분수 물이 왜 노래? 줴줴이야', '요이 분수에 누가 뭘 탔어? 줴줴이야', '예 저 분수 이제 못 쓰겠다 줴줴이야', '엄... 분수 앞에서 사진 찍으려다 말았어 줴줴이야', '요이 분수에서 냄새 나 줴줴이야'];
 // small talk anyone in town might say
 const SMALLTALK = ['엄... 오늘 날씨 진짜 좋다 줴줴이야', '요이 점심 뭐 먹었어? 줴줴이야', '예 주말에 뭐 해? 줴줴이야', '엄... 분수대 물 시원해 보인다 줴줴이야', '요이 아이스크림 카트 오늘 문 열었대 줴줴이야', '예 안녕! 오늘 기분 좋아 보인다 줴줴이야', '엄... 졸려 줴줴이야', '요이 너 옷 잘 어울린다 줴줴이야'];
 // gossip about the last villager who got hosed (filled in with their name)
@@ -2187,7 +2437,7 @@ const cellOf = (x, z) => { const i = Math.floor(x + NOFF), j = Math.floor(z + NO
       }
   };
   for (const c of colliders) if (!(c.y0 > 2)) mark(solid, c, NR);
-  for (const f of footprints) mark(inHouseCell, f, NR);
+  for (const f of footprints) if (!f.open) mark(inHouseCell, f, NR);
   for (let j = 0; j < NW; j++) for (let i = 0; i < NW; i++) {
     const x = i - NOFF + 0.5, z = j - NOFF + 0.5;
     if (Math.abs(x) > BOUND - 2 || Math.abs(z) > BOUND - 2) solid[j * NW + i] = 1;
@@ -2292,7 +2542,7 @@ function pickFleeSpot(n) {
 // shove a villager out of obstacles (and out of houses they weren't in)
 function resolveNPC(n, p) {
   const r = NR - 0.15;
-  const boxes = n.indoors ? colliders : colliders.concat(footprints);
+  const boxes = n.indoors ? colliders : colliders.concat(footprints.filter(f => !f.open)); // the bathhouse is open to everyone
   for (const c of boxes) {
     if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
       const dl = p.x - (c.x0 - r), dr = c.x1 + r - p.x, dn = p.z - (c.z0 - r), df = c.z1 + r - p.z;
@@ -2427,11 +2677,14 @@ function stepNPC(n, p, dx, dz, s) {
 const ride = { on: false, r: null, phase: 0, s: 0, v: 0, cool: 0, next: 0, landed: false };
 const rideP = new THREE.Vector3(), rideT = new THREE.Vector3();
 const SLIDE_LINES = ['요이 개꿀잼!!! 한 번 더 줴줴이야', '엄... 코에 물 들어갔어 줴줴이야', '예 심장 떨어질 뻔했어 줴줴이야', '요이 이거 완전 롤러코스터야 줴줴이야', '엄... 수영복 내려갈 뻔 줴줴이야'];
+const BATH_GOSSIP = ['엄... 탕 물이 왜 노래? 줴줴이야', '요이 누가 탕에서 쌌어!!! 줴줴이야', '예 물 갈아야겠다 줴줴이야', '엄... 이래서 샤워 먼저 하라는 거야 줴줴이야', '요이 사장님!!! 탕 물 이상해요 줴줴이야', '예 갑자기 더 따뜻해졌는데? 줴줴이야'];
+const TUB_LINES = { 온탕: ['엄... 어 시원하다~ 줴줴이야', '요이 온탕 딱 좋아 줴줴이야'], 열탕: ['예 앗 뜨거!!! 줴줴이야', '엄... 열탕 미쳤다 익는다 줴줴이야'], 냉탕: ['요이 으아 차가워!!! 줴줴이야', '예 냉탕 정신 번쩍 든다 줴줴이야'] };
+const BATH_ENTER = ['요이 목욕탕 왔다 줴줴이야', '엄... 목욕탕 냄새 좋다 줴줴이야', '예 끝나고 바나나우유 먹어야지 줴줴이야'];
 const POOL_GOSSIP = ['엄... 수영장 물이 왜 노래? 줴줴이야', '요이 물이 갑자기 따뜻해졌어 줴줴이야', '예 누가 수영장에서 쌌어!!! 줴줴이야', '엄... 이 물 마시면 안 되겠다 줴줴이야', '요이 안전요원 형 어디 갔어!!! 줴줴이야'];
 function poolGossip(q) {
   const near = npcs.filter(n => { const p = n.c.root.position; return p.x > q.x0 - 6 && p.x < q.x1 + 6 && p.z > q.z0 - 6 && p.z < q.z1 + 6; }) .filter(n => !n.d.peeFan && !(n.freak > 0) && !(n.down > 0) && !n.fly);
   if (!near.length) return;
-  const n = pick(near); n.talking = true; n.talkT = 3.5; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(POOL_GOSSIP, n.el.lastChild.textContent);
+  const n = pick(near); n.talking = true; n.talkT = 3.5; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(q.bath ? BATH_GOSSIP : POOL_GOSSIP, n.el.lastChild.textContent);
 }
 function startRide(r) {
   Object.assign(ride, { on: true, r, phase: 1, s: 0, v: 6 });
@@ -2870,11 +3123,11 @@ function updatePee(dt) {
     const pq = poolAt(d.x, d.z);
     if (pq && d.y <= pq.water) {
       peeHit('water', d.x, d.y, d.z);
-      pq.stain = Math.min(1, pq.stain + 0.00035); waterPark.stain = Math.max(waterPark.stain, pq.stain);
+      pq.stain = Math.min(1, pq.stain + (pq.bath ? 0.0008 : 0.00035)); if (!pq.bath) waterPark.stain = Math.max(waterPark.stain, pq.stain);
       if (superPee) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
       if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
-      if (pq.stain > 0.08 && time - (waterPark.sayT || -99) > 9) { waterPark.sayT = time; poolGossip(pq); }
+      if (pq.stain > 0.08 && time - (pq.sayT || -99) > 9) { pq.sayT = time; poolGossip(pq); }
       drops.splice(i, 1); continue;
     }
     const gy = groundAt(d.x, d.z) + 0.02;
@@ -3057,11 +3310,11 @@ function step(dt) {
   const hitEdge = ride.on ? false : resolve(player.pos);
   // jumping into a pool: splash!
   { const pq = poolAt(player.pos.x, player.pos.z);
-    if (pq && prevY > pq.water && player.pos.y <= pq.water) { waterSplash(player.pos.x, pq.water, player.pos.z, Math.min(2.2, 0.6 + Math.abs(player.vy) * 0.06 + (ride.landed ? 1 : 0))); ride.landed = false; if (!waterPark.swam) { waterPark.swam = true; sayMe('요이 물 시원하다!!! 줴줴이야', 2.4); } }
+    if (pq && prevY > pq.water && player.pos.y <= pq.water) { waterSplash(player.pos.x, pq.water, player.pos.z, Math.min(2.2, 0.6 + Math.abs(player.vy) * 0.06 + (ride.landed ? 1 : 0))); ride.landed = false; if (pq.bath) sayMe(pick(TUB_LINES[pq.bath]), 2.4); else if (!waterPark.swam) { waterPark.swam = true; sayMe('요이 물 시원하다!!! 줴줴이야', 2.4); } }
   }
   edgeCool -= dt;
   const room = houseRooms.find(r => player.pos.x > r.x0 && player.pos.x < r.x1 && player.pos.z > r.z0 && player.pos.z < r.z1) || null;
-  if (room && room !== inHouse) sayMe(ENTER_LINES[enterN++ % ENTER_LINES.length]);
+  if (room && room !== inHouse) sayMe(room.bath ? pick(BATH_ENTER) : ENTER_LINES[enterN++ % ENTER_LINES.length]);
   inHouse = room;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
@@ -3069,6 +3322,7 @@ function step(dt) {
   updateEnemyPee(dt);
   updateFlowers(dt);
   updateFestival(dt);
+  updateBath(dt);
   updateSuperItem(dt);
   animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
   if (ride.on && ride.phase === 1) { P.legs[0].rotation.set(-1.45, 0, 0.1); P.legs[1].rotation.set(-1.45, 0, -0.1); P.arms[0].rotation.set(0, 0, -2.6); P.arms[1].rotation.set(0, 0, 2.6); }
@@ -3213,14 +3467,15 @@ function step(dt) {
     } else if (n.wait > 0) {
       n.wait -= dt;
       if (n.d.dance) n.face = Math.atan2(FEST.x - p.x, FEST.z - 11 - p.z);   // face the stage
+      else if (n.d.faceTo) n.face = Math.atan2(n.d.faceTo[0] - p.x, n.d.faceTo[1] - p.z);
       else if (n.d.vendor) n.face = Math.atan2(FEST.x - p.x, 0);            // face the customers
     }
     else {
       if (!n.patrol) buildPatrol(n);
       const pt = n.patrol[n.pi], tx = pt.x, tz = pt.z;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      spd = n.d.fast ? 11 : n.d.yard ? 3.6 : n.d.swim ? 2.6 : 5;
-      if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
+      spd = n.d.fast ? 11 : n.d.yard ? 3.6 : n.d.swim || n.d.soak ? 2.6 : 5;
+      if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor || n.d.soak ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
       else if (n.home || !losClear(p.x, p.z, tx, tz, n.indoors)) {
         // knocked off their route: find a way back around the houses instead of through them
         if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
