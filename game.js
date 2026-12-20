@@ -2893,9 +2893,8 @@ function menuCam(dt) {
   if (i !== menuShotI) {
     // a hard cut: flash, new caption popping in, progress bars reset on a new loop
     menuShotI = i;
-    const fl = $('mFlash'), cap = $('mCap');
+    const fl = $('mFlash');
     fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
-    cap.textContent = s.cap; cap.classList.remove('pop'); void cap.offsetWidth; cap.classList.add('pop');
     const us = $('mBars').querySelectorAll('u');
     us.forEach((b, j) => { b.style.width = j < i ? '100%' : '0'; });
     menuFill = us[i];
@@ -3410,35 +3409,7 @@ const howPanel = $('how');
 $('howBtn').addEventListener('click', () => howPanel.classList.add('on'));
 $('howClose').addEventListener('click', () => howPanel.classList.remove('on'));
 howPanel.addEventListener('pointerdown', e => { if (e.target === howPanel) howPanel.classList.remove('on'); });
-// reel captions the player writes themselves (kept on this device)
-const DEF_TITLE = '이 마을에서는...', DEF_CAPS = MENU_SHOTS.map(m => m.cap);
-function applyCaps(c) {
-  const t = (c?.title || '').trim() || DEF_TITLE;
-  document.querySelector('#start .cap1').textContent = t;
-  MENU_SHOTS.forEach((m, i) => { m.cap = (c?.caps?.[i] || '').trim() || DEF_CAPS[i]; });
-  if (menuShotI >= 0) $('mCap').textContent = MENU_SHOTS[menuShotI].cap;
-}
-let myCaps = null;
-try { myCaps = JSON.parse(localStorage.getItem('golden-caps') || 'null'); } catch (_) {}
-applyCaps(myCaps);
-{
-  const panel = $('capEdit'), box = $('capRows');
-  const names = ['분수대 광장', '축제 광장', '워터파크', '이장님 댁', '해변', '마을 전체'];
-  box.innerHTML = '<label class="row"><span>제목</span><input id="capT" maxlength="20"></label>' + names.map((n, i) => `<label class="row"><span>${i + 1}. ${n}</span><input data-i="${i}" maxlength="34"></label>`).join('');
-  const ins = [...box.querySelectorAll('input[data-i]')];
-  const fill = c => { $('capT').value = c?.title || ''; $('capT').placeholder = DEF_TITLE; ins.forEach((x, i) => { x.value = c?.caps?.[i] || ''; x.placeholder = DEF_CAPS[i]; }); };
-  const open = on => { panel.classList.toggle('on', on); if (on) fill(myCaps); };
-  $('capBtn').addEventListener('click', () => open(true));
-  $('mCap').addEventListener('click', () => open(true));
-  $('capReset').addEventListener('click', () => fill(null));
-  $('capSave').addEventListener('click', () => {
-    myCaps = { title: $('capT').value, caps: ins.map(x => x.value) };
-    try { localStorage.setItem('golden-caps', JSON.stringify(myCaps)); } catch (_) {}
-    applyCaps(myCaps); open(false);
-  });
-  panel.addEventListener('pointerdown', e => { if (e.target === panel) open(false); });
-  panel.addEventListener('pointerup', e => e.stopPropagation());
-}
+try { localStorage.removeItem('golden-caps'); } catch (_) {}
 // reel-style menu: like button
 $('mLike').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); $('mLikeN').textContent = on ? '12.5만' : '12.4만'; });
 // tapping anywhere on the menu goes full screen (the game itself still starts only from the button)
