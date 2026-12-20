@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import FLOWER from './flowermodel.js';
+import POT from './potmodel.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -1725,42 +1726,50 @@ const superItem = { state: 'idle', t: 0, saidFull: false, saidBloom: false, got:
 let superPee = false;
 {
   const g = new THREE.Group(); g.visible = false; scene.add(g); superItem.g = g;
-  // a goofy GOLDEN CHAMBER POT (황금 요강): lumpy low-poly gold pot, wonky lid, derpy face, crown, stink lines
-  const gold = new THREE.MeshPhongMaterial({ color: 0xffc81e, emissive: 0x5a3a00, shininess: 90, specular: 0xfff2b0, flatShading: true });
-  const prof = [[0, -0.95], [0.55, -0.95], [0.62, -0.88], [0.9, -0.55], [1.05, -0.1], [1.0, 0.3], [0.78, 0.55], [0.7, 0.62], [0.95, 0.72], [0.98, 0.8], [0.72, 0.8], [0.65, 0.7], [0, 0.7]].map(([x, y]) => new THREE.Vector2(x, y));
-  const pot = new THREE.Mesh(new THREE.LatheGeometry(prof, 9), gold); g.add(pot);
-  // lid sits crooked, like someone slapped it on
-  const lid = new THREE.Group(); lid.position.set(0.08, 0.86, 0); lid.rotation.z = -0.18; g.add(lid);
-  const lidM = new THREE.Mesh(new THREE.SphereGeometry(0.8, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), gold); lidM.scale.y = 0.35; lid.add(lidM);
-  cyl(0.82, 0.82, 0.08, gold, 0, 0, 0, lid, 9);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), gold); knob.position.y = 0.33; lid.add(knob);
-  // tiny crown on the knob, because it is the KING of pots
-  const crownM = mat(0xff3b5c);
-  cyl(0.22, 0.2, 0.14, crownM, 0, 0.52, 0, lid, 6);
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 4), crownM); sp.position.set(Math.cos(a) * 0.19, 0.7, Math.sin(a) * 0.19); lid.add(sp); }
-  // side handle (a chunky torus half)
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 5, 10, Math.PI * 1.2), gold); handle.position.set(1.0, 0.05, 0); handle.rotation.z = -Math.PI * 0.6; g.add(handle);
-  // derpy face drawn on with marker: one eye bigger than the other, tongue out
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.0), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(160, 128, (x) => {
-    x.fillStyle = '#fff'; x.beginPath(); x.arc(52, 50, 20, 0, 7); x.fill(); x.beginPath(); x.arc(110, 54, 13, 0, 7); x.fill();
-    x.strokeStyle = '#1d1d1d'; x.lineWidth = 4; x.beginPath(); x.arc(52, 50, 20, 0, 7); x.stroke(); x.beginPath(); x.arc(110, 54, 13, 0, 7); x.stroke();
-    x.fillStyle = '#1d1d1d'; x.beginPath(); x.arc(58, 56, 8, 0, 7); x.fill(); x.beginPath(); x.arc(104, 50, 6, 0, 7); x.fill();
-    x.lineWidth = 6; x.lineCap = 'round'; x.beginPath(); x.moveTo(50, 92); x.quadraticCurveTo(82, 110, 116, 86); x.stroke();
-    x.fillStyle = '#ff6b8a'; x.beginPath(); x.ellipse(90, 104, 11, 14, 0.2, 0, 7); x.fill(); x.stroke();
-    x.fillStyle = 'rgba(255,90,130,.55)'; x.beginPath(); x.ellipse(24, 84, 12, 7, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(136, 84, 12, 7, 0, 0, 7); x.fill();
+  // a royal GOLDEN CHAMBER POT (황금 요강), modelled in Blender (tools/pot_bl.py): fluted belly, pearl-bead chain,
+  // jewelled band of rubies and sapphires, domed lid with a little crown, scroll handle. Real metal shading via a
+  // small studio environment map that only this item uses.
+  const envTex = canvasTex(256, 128, (x, w, h) => {
+    const gr = x.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#9fd2ff'); gr.addColorStop(0.45, '#ffffff'); gr.addColorStop(0.55, '#f3d9a0'); gr.addColorStop(1, '#3b2a10');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff'; for (const [cx, cy, rw, rh] of [[40, 30, 26, 14], [150, 22, 34, 10], [215, 48, 16, 20], [95, 60, 12, 6]]) { x.beginPath(); x.ellipse(cx, cy, rw, rh, 0, 0, 7); x.fill(); }
+    x.fillStyle = '#5a3c12'; x.fillRect(0, 100, w, 28);
+  });
+  envTex.mapping = THREE.EquirectangularReflectionMapping;
+  const pmrem = new THREE.PMREMGenerator(renderer), env = pmrem.fromEquirectangular(envTex).texture; pmrem.dispose(); superItem.env = env;
+  const potGeo = d => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); q.setIndex(d.idx); return q; };
+  const potM = {
+    gold: new THREE.MeshStandardMaterial({ color: 0xffbf3a, metalness: 1, roughness: 0.2, envMap: env, envMapIntensity: 1.35, emissive: 0x2a1800 }),
+    ruby: new THREE.MeshStandardMaterial({ color: 0xe0102e, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x3a0008, flatShading: true }),
+    sapphire: new THREE.MeshStandardMaterial({ color: 0x1846e0, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x020a30, flatShading: true }),
+    pearl: new THREE.MeshStandardMaterial({ color: 0xfff8ee, metalness: 0, roughness: 0.25, envMap: env, envMapIntensity: 0.9 }),
+    velvet: new THREE.MeshStandardMaterial({ color: 0x9a0a22, metalness: 0, roughness: 0.9 }),
+  };
+  const pot = new THREE.Group(); pot.scale.setScalar(0.8); pot.rotation.y = Math.PI; g.add(pot);
+  for (const k in potM) { const m = new THREE.Mesh(potGeo(POT[k]), potM[k]); m.castShadow = true; pot.add(m); }
+  // twinkling star sparkles orbiting the pot
+  const starTex = canvasTex(64, 64, (x) => {
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(0.25, 'rgba(255,230,140,.8)'); gr.addColorStop(1, 'rgba(255,200,60,0)');
+    x.fillStyle = gr; x.beginPath(); x.moveTo(32, 0); x.quadraticCurveTo(36, 28, 64, 32); x.quadraticCurveTo(36, 36, 32, 64); x.quadraticCurveTo(28, 36, 0, 32); x.quadraticCurveTo(28, 28, 32, 0); x.fill();
+  });
+  superItem.sparks = [];
+  for (let i = 0; i < 7; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.userData.ph = i / 7; g.add(s); superItem.sparks.push(s); }
+  // soft golden glow on the ground under it
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(2.2, 32), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTex(128, 128, (x) => {
+    const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,210,80,.75)'); gr.addColorStop(1, 'rgba(255,180,40,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
   }) }));
-  face.position.set(0, 0.05, 1.07); g.add(face);
-  // wavy "aroma" lines floating above it
-  const stinkTex = canvasTex(64, 128, (x) => { x.strokeStyle = '#9be36a'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); for (let y = 120; y > 8; y -= 4) x.lineTo(32 + Math.sin(y / 14) * 14, y); x.stroke(); });
-  superItem.stink = [];
-  for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: stinkTex, transparent: true, depthWrite: false })); s.scale.set(0.45, 0.9, 1); s.position.set((i - 1) * 0.55, 1.9, 0); g.add(s); superItem.stink.push(s); }
-  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, map: canvasTex(256, 96, (x, w, h) => {
-    x.fillStyle = '#b8860b'; x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 30); x.fill(); x.strokeStyle = '#fff3a0'; x.lineWidth = 6; x.stroke();
-    x.fillStyle = '#fff'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('황금 요강', w / 2, h / 2 + 3);
+  glow.rotation.x = -Math.PI / 2; glow.position.y = -0.85; g.add(glow); superItem.glow = glow;
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, map: canvasTex(320, 110, (x, w, h) => {
+    x.fillStyle = '#1a1208'; x.beginPath(); x.roundRect(8, 8, w - 16, h - 16, 18); x.fill();
+    const gb = x.createLinearGradient(0, 0, w, h); gb.addColorStop(0, '#fff3b0'); gb.addColorStop(0.5, '#d4a017'); gb.addColorStop(1, '#fff3b0');
+    x.strokeStyle = gb; x.lineWidth = 6; x.stroke(); x.lineWidth = 2; x.beginPath(); x.roundRect(17, 17, w - 34, h - 34, 12); x.stroke();
+    const gt = x.createLinearGradient(0, 25, 0, 85); gt.addColorStop(0, '#fff6c8'); gt.addColorStop(0.5, '#ffd34d'); gt.addColorStop(1, '#b8860b');
+    x.fillStyle = gt; x.font = 'bold 50px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('✦ 황금 요강 ✦', w / 2, h / 2 + 3);
   }) }));
-  badge.scale.set(2.6, 0.98, 1); badge.position.y = 2.7; badge.renderOrder = 5; g.add(badge);
+  badge.scale.set(3.0, 1.03, 1); badge.position.y = 2.75; badge.renderOrder = 5; g.add(badge);
   // sparkly ring around it while it waits to be picked up
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.07, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffe34d })); ring.rotation.x = Math.PI / 2; g.add(ring); superItem.ring = ring;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 48), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); ring.position.y = -0.8; ring.rotation.x = Math.PI / 2; g.add(ring); superItem.ring = ring;
   g.traverse(o => { o.userData.dyn = true; });
 }
 const SPOUT_TOP = new THREE.Vector3(0, 6.3, 0);
@@ -1775,6 +1784,7 @@ function updateSuperItem(dt) {
   }
   I.t += dt;
   const g = I.g;
+  if (g.visible) I.sparks.forEach(sp => { const k = (time * 0.35 + sp.userData.ph) % 1, a = sp.userData.ph * 6.283 + time * 0.8; sp.position.set(Math.cos(a) * 1.35, -0.6 + k * 2.6, Math.sin(a) * 1.35); sp.scale.setScalar(0.55 * Math.sin(k * Math.PI) * (0.7 + 0.3 * Math.sin(time * 9 + a))); });
   if (I.state === 'rumble') {
     // the spout bulges and wobbles, then spits the item out
     const k = Math.min(1, I.t / 2);
@@ -1804,10 +1814,10 @@ function updateSuperItem(dt) {
   if (I.state === 'wait') {
     g.position.y = I.baseY + Math.sin(time * 2.4) * 0.3; g.rotation.y += dt * 1.6;
     I.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.12); I.ring.rotation.z += dt * 2;
-    I.stink.forEach((s, i) => { const k = (time * 0.6 + i / 3) % 1; s.position.y = 1.5 + k * 1.1; s.material.opacity = Math.sin(k * Math.PI); });
+    I.glow.material.opacity = 0.75 + Math.sin(time * 3) * 0.25;
     const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
     if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
-      I.state = 'got'; I.t = 0; superPee = true;
+      I.state = 'got'; I.t = 0; superPee = true; streamMesh.material = goldPeeMat;
       [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
       sayMe('요이 황금 요강 획득!!! 골든 파워 충전 줴줴이야', 3.5);
       peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '황금싸기';
@@ -1849,6 +1859,8 @@ const sIdx = new Uint32Array((PEE_N - 1) * RING * 6);
 streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDrawUsage));
 const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
+// after the golden pot, the player's stream turns into the same polished metallic gold as the pot
+const goldPeeMat = new THREE.MeshPhongMaterial({ color: 0xffc400, emissive: 0x9a6400, specular: 0xfff4c0, shininess: 90, envMap: superItem.env, combine: THREE.MixOperation, reflectivity: 0.15, side: THREE.DoubleSide });
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
 // a second tube for villagers peeing back at the player
