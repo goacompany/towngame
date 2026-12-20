@@ -1738,9 +1738,31 @@ let superPee = false;
   });
   envTex.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer), env = pmrem.fromEquirectangular(envTex).texture; pmrem.dispose(); superItem.env = env;
+  // high-contrast "studio" env for a mirror (도금) finish: deep sky, hard bright horizon, dark floor, softbox strips
+  const chromeTex = canvasTex(512, 256, (x, w, h) => {
+    const sky = x.createLinearGradient(0, 0, 0, h * 0.5); sky.addColorStop(0, '#1a140c'); sky.addColorStop(0.6, '#8a7a60'); sky.addColorStop(1, '#ffffff');
+    x.fillStyle = sky; x.fillRect(0, 0, w, h * 0.5);
+    const gnd = x.createLinearGradient(0, h * 0.5, 0, h); gnd.addColorStop(0, '#6b5a40'); gnd.addColorStop(0.15, '#1c140a'); gnd.addColorStop(1, '#050302');
+    x.fillStyle = gnd; x.fillRect(0, h * 0.5, w, h * 0.5);
+    x.fillStyle = '#fff'; x.fillRect(0, h * 0.49, w, 4);
+    for (const [cx, cy, rw, rh] of [[60, 40, 40, 9], [200, 30, 14, 40], [330, 50, 50, 7], [440, 36, 10, 30], [120, 88, 30, 4], [390, 92, 22, 4]]) { x.fillRect(cx - rw, cy - rh, rw * 2, rh * 2); }
+  });
+  chromeTex.mapping = THREE.EquirectangularReflectionMapping;
+  // pre-tinted gold studio for the stream: every reflection is already a shade of gold, so the tube reads as plated gold from any angle
+  const goldTex = canvasTex(512, 256, (x, w, h) => {
+    const sky = x.createLinearGradient(0, 0, 0, h * 0.5); sky.addColorStop(0, '#3a2200'); sky.addColorStop(0.55, '#d08f12'); sky.addColorStop(1, '#fff4c0');
+    x.fillStyle = sky; x.fillRect(0, 0, w, h * 0.5);
+    const gnd = x.createLinearGradient(0, h * 0.5, 0, h); gnd.addColorStop(0, '#e0a020'); gnd.addColorStop(0.25, '#6a3e00'); gnd.addColorStop(1, '#140a00');
+    x.fillStyle = gnd; x.fillRect(0, h * 0.5, w, h * 0.5);
+    x.fillStyle = '#fffbe6'; x.fillRect(0, h * 0.49, w, 4);
+    for (const [cx, cy, rw, rh] of [[60, 40, 40, 9], [200, 30, 14, 40], [330, 50, 50, 7], [440, 36, 10, 30], [120, 88, 30, 4], [390, 92, 22, 4]]) x.fillRect(cx - rw, cy - rh, rw * 2, rh * 2);
+  });
+  goldTex.mapping = THREE.EquirectangularReflectionMapping;
+  { const pm = new THREE.PMREMGenerator(renderer); superItem.goldEnv = pm.fromEquirectangular(goldTex).texture; pm.dispose(); }
+  { const pm = new THREE.PMREMGenerator(renderer); superItem.chromeEnv = pm.fromEquirectangular(chromeTex).texture; pm.dispose(); }
   const potGeo = d => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); q.setIndex(d.idx); return q; };
   const potM = {
-    gold: new THREE.MeshStandardMaterial({ color: 0xffbf3a, metalness: 1, roughness: 0.2, envMap: env, envMapIntensity: 1.35, emissive: 0x2a1800 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xffcc55, metalness: 1, roughness: 0.1, envMap: superItem.chromeEnv, envMapIntensity: 1.5 }),
     ruby: new THREE.MeshStandardMaterial({ color: 0xe0102e, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x3a0008, flatShading: true }),
     sapphire: new THREE.MeshStandardMaterial({ color: 0x1846e0, metalness: 0.1, roughness: 0.05, envMap: env, envMapIntensity: 1.6, emissive: 0x020a30, flatShading: true }),
     pearl: new THREE.MeshStandardMaterial({ color: 0xfff8ee, metalness: 0, roughness: 0.25, envMap: env, envMapIntensity: 0.9 }),
@@ -1860,7 +1882,7 @@ streamGeo.setIndex(new THREE.BufferAttribute(sIdx, 1).setUsage(THREE.DynamicDraw
 const peeMat = new THREE.MeshPhongMaterial({ color: 0xffd21f, emissive: 0x4a3600, specular: 0xffffff, shininess: 160, transparent: true, opacity: 0.88, side: THREE.DoubleSide });
 const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 // after the golden pot, the player's stream turns into the same polished metallic gold as the pot
-const goldPeeMat = new THREE.MeshPhongMaterial({ color: 0xffc400, emissive: 0x9a6400, specular: 0xfff4c0, shininess: 90, envMap: superItem.env, combine: THREE.MixOperation, reflectivity: 0.15, side: THREE.DoubleSide });
+const goldPeeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.1, envMap: superItem.goldEnv, envMapIntensity: 1.15, side: THREE.DoubleSide });
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
 // a second tube for villagers peeing back at the player
