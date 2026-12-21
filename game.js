@@ -465,7 +465,7 @@ let chiefFlag = null;
   const stone = mat(0xb8b0a2), cap = mat(0x8f877a);
   const wall = (x0, z0, x1, z1) => {
     const w = Math.abs(x1 - x0) || 0.8, d = Math.abs(z1 - z0) || 0.8, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    box(w, 1.5, d, stone, cx, 0.75, cz); box(w + 0.2, 0.25, d + 0.2, cap, cx, 1.62, cz); addCol(cx, cz, w, d, 12); // not climbable: no hopping over or through
+    box(w, 1.5, d, stone, cx, 0.75, cz); box(w + 0.2, 0.25, d + 0.2, cap, cx, 1.62, cz); addCol(cx, cz, w + 0.2, d + 0.2, 1.75); // jump up and walk along the top
   };
   const W0 = X - 17, W1 = X + 17, S0 = Z - 17, N1 = Z + 17;
   wall(W0, S0, X - 3.2, S0); wall(X + 3.2, S0, W1, S0);   // front, gap for the gate
