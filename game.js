@@ -3188,14 +3188,17 @@ function updatePee(dt) {
     pee.on = true; pee.t = 0; pee.puddle = null; pee.last = null; peeSound(true);
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  // waist-deep in a pool: the stream comes out at the surface instead of drowning at the nozzle
+  const pq0 = poolAt(player.pos.x + fx * NOZ, player.pos.z + fz * NOZ), noseY = Math.max(player.pos.y + 2.05, pq0 ? pq0.water + 0.3 : -99);
   if (pee.on) {
     // ramps up, pulses a little, and the aim wobbles slightly like a real stream
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
     // long airtime (aiming up, peeing off a roof): space the drops out a bit so the whole arc fits
     // in the drop budget instead of the stream running dry and stuttering
     const el0 = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3), vy0 = 2.2 + (superPee ? 52 : 34) * Math.max(0.3, power) * Math.sin(el0);
-    const air = (Math.max(0, vy0) + Math.sqrt(vy0 * vy0 + 2 * PEE_G * (player.pos.y + 2.05 + 1))) / PEE_G;
+    const air = (Math.max(0, vy0) + Math.sqrt(Math.max(0, vy0 * vy0 + 2 * PEE_G * Math.max(0, noseY + 1)))) / PEE_G;
     pee.t += dt; pee.emit += dt * Math.min(superPee ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
+    if (!Number.isFinite(pee.emit)) pee.emit = 0; // never let a bad frame stop the stream for good
     const nNew = Math.floor(pee.emit);
     const wob = Math.sin(pee.t * 3.1) * 0.025 + Math.sin(pee.t * 11.3) * 0.008;
     const wx = fx * Math.cos(wob) + fz * Math.sin(wob), wz = fz * Math.cos(wob) - fx * Math.sin(wob);
@@ -3211,7 +3214,7 @@ function updatePee(dt) {
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
       const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = (superPee ? 52 : 34) * pw * Math.cos(e);
       const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + (superPee ? 52 : 34) * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
-      drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: player.pos.y - player.vy * age + 2.05 + vy * age - PEE_G / 2 * age * age,
+      drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - PEE_G / 2 * age * age,
         z: player.pos.z + fz * NOZ - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
     pee.emit -= nNew;
@@ -3387,7 +3390,7 @@ function updatePee(dt) {
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
-  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: player.pos.y + 2.05, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
+  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: noseY, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
   fillTube(PLAYER_TUBE, [drops], superPee ? 1.7 : 1);
   if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
   // splashes
