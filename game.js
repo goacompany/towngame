@@ -540,7 +540,7 @@ const bathSteam = [], bathWalk = [];
   for (const sx of [W0 + T / 2, W1 - T / 2]) { box(T, TOP, F1 - B0, outer, sx, TOP / 2, (B0 + F1) / 2, g); addCol(sx, (B0 + F1) / 2, T, F1 - B0, TOP + 1); }
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? W0 : W1, w = Math.abs(b - a), cx = (a + b) / 2;
     box(w, TOP, T, outer, cx, TOP / 2, F1 - T / 2, g); addCol(cx, F1 - T / 2, w, T, TOP + 1); }
-  box(DW, TOP - DH, T, outer, X, DH + (TOP - DH) / 2, F1 - T / 2, g);
+  box(DW, TOP - DH, T, outer, X, DH + (TOP - DH) / 2, F1 - T / 2, g); addCol(X, F1 - T / 2, DW, T, TOP + 1); colliders[colliders.length - 1].y0 = DH; // the wall over the door (solid upstairs)
   // brick skirting, blue bands at each floor line and under the roof
   for (const s2 of [-1, 1]) { const a = X + s2 * (DW / 2 + 0.35), b = X + s2 * 20.15; box(Math.abs(b - a), 2.2, 0.15, brick, (a + b) / 2, 1.1, F1 + 0.08, g); } // not across the doorway
   box(40.3, 2.2, 0.15, brick, X, 1.1, B0 - 0.08, g);
@@ -614,9 +614,9 @@ const bathSteam = [], bathWalk = [];
     for (let k = 0; k < n; k++) { const x1 = S1 - (S1 - S0) * k / n, x0 = S1 - (S1 - S0) * (k + 1) / n, y = rampH((x0 + x1) / 2);
       box(x1 - x0, y, sw, stairM, (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g);
       box(x1 - x0 + 0.08, 0.14, sw + 0.08, treadM, (x0 + x1) / 2 + 0.04, y - 0.05, (SZa + SZb) / 2 - 0.04, g); }
-    bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa, z1: SZb, h: x => rampH(x) });
+    bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa - 1, z1: SZb, h: x => rampH(x), up: 1.3 }); // step on from the open side too
     // a sloped wall under the open side so you walk up them, not under them
-    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 0.6;
+    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 1.2;
     const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.2, g, false); rail.rotation.z = -Math.atan2(H, S1 - S0);
     for (let k = 1; k < 6; k++) { const px = S1 - (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.2, g, 6); }
     signBoard('2층 찜질방 ↑', 4.6, 1, S1 - 1, 4.2, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
@@ -649,12 +649,12 @@ const bathSteam = [], bathWalk = [];
     signBoard('바나나우유', 3, 0.7, fx, 4.75, fz - 0.72, Math.PI, '#ffe066', '#7a4b00', {}, g);
   }
   // lockers along the right wall (short of the stairs)
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 3; k++) {
     const lz = PZ + 1 + k * 1.1;
     box(0.9, 5.6, 1.05, lit(0x7fb3d5), IX1 - 0.5, 2.8, lz, g);
     for (let r = 0; r < 3; r++) { box(0.06, 0.12, 0.3, 0xffd23f, IX1 - 0.97, 1.4 + r * 1.8, lz + 0.25, g, false); box(0.05, 0.25, 0.6, lit(0x5e8fb0), IX1 - 0.97, 1.9 + r * 1.8, lz - 0.05, g, false); }
   }
-  wallC(IX1 - 0.5, PZ + 0.5 + 2.75, 1, 5.5, 5.6);
+  wallC(IX1 - 0.5, PZ + 0.5 + 1.65, 1, 3.3, 5.6);
   // a TV between the doors, a scale
   box(3.4, 2, 0.2, 0x15171c, X, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X, 6.5, PZ + 0.47, g, false);
   box(1.2, 0.2, 1.2, lit(0xeeeeee), X + 1.8, 0.2, PZ + 1.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X + 1.8, 0.4, PZ + 0.75, g, false);
@@ -2943,7 +2943,7 @@ function playerGround(x, z, y) {
   }
   for (const w of waterPark.walk.concat(bathWalk)) {
     if (x < w.x0 - 0.3 || x > w.x1 + 0.3 || z < w.z0 - 0.3 || z > w.z1 + 0.3) continue;
-    const h = w.h(x, z); if (h > g && y >= h - 0.8) g = h;
+    const h = w.h(x, z); if (h > g && y >= h - (w.up || 0.8)) g = h;
   }
   return g;
 }
@@ -3821,9 +3821,9 @@ function step(dt) {
   for (const n of npcs) {
     if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
     const p = n.c.root.position;
-    // up in the 찜질방 you can't see who's chatting downstairs (and vice versa)
+    // inside the bathhouse you can't see who's chatting outside or on the other floor (and vice versa)
     const U = BATH.up, inB = q => q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
-    if ((inB(p) && p.y > 8) !== (inB(player.pos) && player.pos.y > 8)) { n.el.style.visibility = 'hidden'; continue; }
+    if (inB(p) !== inB(player.pos) || (p.y > 8) !== (player.pos.y > 8) && (inB(p) || inB(player.pos))) { n.el.style.visibility = 'hidden'; continue; }
     tmpV.set(p.x, n.d.fixed ? p.y + (n.d.lie && !n.up ? 3 : 6.4) : 6.4, p.z).project(camera);
     if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.3) { n.el.style.visibility = 'hidden'; continue; }
     cand.push({ el: n.el, x: clamp((tmpV.x * 0.5 + 0.5) * W, 110, W - 110), y: clamp((-tmpV.y * 0.5 + 0.5) * H, 90, H - 40), d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
