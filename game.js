@@ -4099,7 +4099,8 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 }
 // reel-style menu: share the game for real (system share sheet, else copy the link)
 {
-  const URL_ = 'https://claude.ai/artifact/DVX4W4driQWZco6pU6SHjZ';
+  // on itch.io the game runs in an iframe: share the itch page it sits on
+  const URL_ = /^https:\/\/[^/]*itch\.io\//.test(document.referrer) ? document.referrer : 'https://claude.ai/artifact/DVX4W4driQWZco6pU6SHjZ';
   const box = $('shareBox'), tst = $('shareToast'), cpb = $('shareCopy');
   let tT = 0;
   const toastS = t => { tst.textContent = t; tst.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => tst.classList.remove('on'), 1800); };
