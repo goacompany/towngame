@@ -600,8 +600,9 @@ const bathSteam = [], bathWalk = [];
   // ---- inside, ground floor ----
   const IX0 = W0 + T, IX1 = W1 - T, IZ0 = B0 + T, IZ1 = F1 - T, PZ = Z + 4;   // lobby is PZ..IZ1, the baths IZ0..PZ
   // the stairs up: along the front wall, bottom by the right wall, top near the door
-  const S0 = X + 4, S1 = X + 19, SZa = F1 - 3, SZb = IZ1, rampH = x => clamp((S1 - x) / (S1 - S0), 0, 1) * (H + 0.2);
-  const hole = { x0: S0, x1: IX1, z0: SZa - 0.1, z1: IZ1 };
+  // bottom step by the door (S0), climbing toward the right wall, a landing upstairs past S1
+  const S0 = X + 4, S1 = X + 17, SZa = F1 - 3, SZb = IZ1, rampH = x => clamp((x - S0) / (S1 - S0), 0, 1) * (H + 0.2);
+  const hole = { x0: S0, x1: S1, z0: SZa - 0.1, z1: IZ1 };
   // ceiling of the ground floor (lit panels), with the stairwell left open
   for (const f of cut([{ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1 }], hole)) box(f.x1 - f.x0, 0.3, f.z1 - f.z0, mat(0xf4f1ea, { emissive: 0xbcb8ae }), (f.x0 + f.x1) / 2, H - 0.25, (f.z0 + f.z1) / 2, g);
   // lobby: wooden floor, cream walls
@@ -611,15 +612,15 @@ const bathSteam = [], bathWalk = [];
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.08, g, false); }
   // the stairs: steps, a solid block under them, a rail on the open side
   { const n = 18, sw = SZb - SZa, stairM = lit(0xa86c3a), treadM = lit(0xe0b07a);
-    for (let k = 0; k < n; k++) { const x1 = S1 - (S1 - S0) * k / n, x0 = S1 - (S1 - S0) * (k + 1) / n, y = rampH((x0 + x1) / 2);
+    for (let k = 0; k < n; k++) { const x0 = S0 + (S1 - S0) * k / n, x1 = S0 + (S1 - S0) * (k + 1) / n, y = (H + 0.2) * (k + 0.5) / n;
       box(x1 - x0, y, sw, stairM, (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g);
-      box(x1 - x0 + 0.08, 0.14, sw + 0.08, treadM, (x0 + x1) / 2 + 0.04, y - 0.05, (SZa + SZb) / 2 - 0.04, g); }
-    bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa - 1, z1: SZb, h: x => rampH(x), up: 1.3 }); // step on from the open side too
+      box(x1 - x0 + 0.08, 0.14, sw + 0.08, treadM, (x0 + x1) / 2 - 0.04, y - 0.05, (SZa + SZb) / 2 - 0.04, g); }
+    bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa - 0.2, z1: SZb, h: x => rampH(x) });
     // a sloped wall under the open side so you walk up them, not under them
-    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 1.2;
-    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.2, g, false); rail.rotation.z = -Math.atan2(H, S1 - S0);
-    for (let k = 1; k < 6; k++) { const px = S1 - (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.2, g, 6); }
-    signBoard('2층 찜질방 ↑', 4.6, 1, S1 - 1, 4.2, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
+    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S0) - 1.2;
+    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.2, g, false); rail.rotation.z = Math.atan2(H, S1 - S0);
+    for (let k = 1; k < 6; k++) { const px = S0 + (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.2, g, 6); }
+    signBoard('2층 찜질방 ↑', 4.6, 1, S0 + 2.6, 7.6, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   }
   // partition with a doorway into each 남탕, 남탕 curtains
   const PD = 5.2, PH = 7, DOORS = [X - 10, X + 10];
@@ -728,8 +729,9 @@ const bathSteam = [], bathWalk = [];
     bathWalk.push({ ...f, h: () => FY });
   }
   // a rail round the stairwell
-  box(S1 - S0 + 1, 1.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2 + 0.5, FY + 0.6, SZa - 0.2, g, false); col2((S0 + S1) / 2 + 0.5, SZa - 0.2, S1 - S0 + 1, 0.3, 1.6);
-  signBoard('찜질방', 4, 1.1, S0 - 0.6, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g);
+  box(S1 - S0 + 0.2, 1.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2 - 0.1, FY + 0.6, SZa - 0.2, g, false); col2((S0 + S1) / 2 - 0.1, SZa - 0.2, S1 - S0 + 0.2, 0.3, 1.6);
+  box(0.2, 1.2, IZ1 - SZa + 0.1, lit(0x8a5a3c), S0 - 0.1, FY + 0.6, (SZa - 0.1 + IZ1) / 2, g, false); col2(S0 - 0.1, (SZa - 0.1 + IZ1) / 2, 0.3, IZ1 - SZa + 0.1, 1.6);
+  signBoard('찜질방', 4, 1.1, (S0 + S1) / 2, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   // warm wood walls and a lit ceiling
   const woodW = lit(0xd9a066);
   for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0 - 0.04, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
@@ -760,7 +762,7 @@ const bathSteam = [], bathWalk = [];
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   // one room for the lines when you walk in; not a house footprint, so villagers come and go like customers
   houseRooms.push({ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, door: [X, F1 + 3], face: 0, bath: true });
-  BATH.up = { x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, hx: S0, hz: SZa - 0.1, y: FY };
+  BATH.up = { x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, hx: S0, hx1: S1, hz: SZa - 0.1, y: FY };
   footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true });
 }
 // rising puffs of steam: over the hot tubs inside and out of the chimney
@@ -1829,7 +1831,7 @@ function npcFloor(n, x, z) { return n.up ? n.d.floorY : groundAt(x, z); }
 function upBlocked(x, z, r = 0) {
   const U = BATH.up;
   if (x < U.x0 + r || x > U.x1 - r || z < U.z0 + r || z > U.z1 - r) return true;
-  if (x > U.hx - r && z > U.hz - r) return true; // the stairwell
+  if (x > U.hx - r && x < U.hx1 + r && z > U.hz - r) return true; // the stairwell
   for (const c of colliders) if (c.y0 && x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true;
   return false;
 }
@@ -2687,7 +2689,7 @@ function resolveNPC(n, p) {
         if (m === dl) p.x = c.x0 - r; else if (m === dr) p.x = c.x1 + r; else if (m === dn) p.z = c.z0 - r; else p.z = c.z1 + r;
       }
     }
-    if (p.x > U.hx - r && p.z > U.hz - r) { if (p.x - (U.hx - r) < p.z - (U.hz - r)) p.x = U.hx - r; else p.z = U.hz - r; } // don't fall down the stairwell
+    if (p.x > U.hx - r && p.x < U.hx1 + r && p.z > U.hz - r) { const a = p.x - (U.hx - r), b = U.hx1 + r - p.x, c = p.z - (U.hz - r), m = Math.min(a, b, c); if (m === a) p.x = U.hx - r; else if (m === b) p.x = U.hx1 + r; else p.z = U.hz - r; } // don't fall down the stairwell
     p.x = clamp(p.x, U.x0 + r, U.x1 - r); p.z = clamp(p.z, U.z0 + r, U.z1 - r);
     return;
   }
