@@ -1588,7 +1588,7 @@ function animChar(c, dt, speed, air) {
 }
 
 // ---------- player ----------
-const P = makeChar({ skin: '#f1c79a', shirt: '#f7c825', pants: '#26336b', hair: '#7a4520', brow: '#4a2a14', style: 'shirt', mouth: 'smile', shoes: 0xdedede });
+const P = makeChar({ skin: '#f1c79a', shirt: '#2f7de1', pants: '#1c1c1f', hair: '#141416', brow: '#141416', style: 'shirt', mouth: 'smile', shoes: 0xdedede });
 scene.add(P.root);
 const player = { pos: new THREE.Vector3(0, 0, 18), vy: 0, ground: true, face: Math.PI, speed: 0 };
 P.root.position.copy(player.pos);
