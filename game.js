@@ -616,7 +616,8 @@ const bathSteam = [], bathWalk = [];
     bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa, z1: SZb, h: x => rampH(x) });
     // a sloped wall under the open side so you walk up them, not under them
     addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 0.6;
-    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.1, g, false); rail.rotation.z = Math.atan2(H, S1 - S0);
+    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.2, g, false); rail.rotation.z = -Math.atan2(H, S1 - S0);
+    for (let k = 1; k < 6; k++) { const px = S1 - (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.2, g, 6); }
     signBoard('2층 찜질방 ↑', 4.6, 1, S1 - 1, 4.2, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   }
   // partition with a doorway into each 남탕, 남탕 curtains
@@ -731,7 +732,7 @@ const bathSteam = [], bathWalk = [];
   signBoard('찜질방', 4, 1.1, S0 - 0.6, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   // warm wood walls and a lit ceiling
   const woodW = lit(0xd9a066);
-  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
+  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0 - 0.04, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
   for (const z of [IZ0 + 0.08, IZ1 - 0.08]) box(IX1 - IX0 - 0.3, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g, false);
   box(IX1 - IX0, 0.3, IZ1 - IZ0, mat(0xfff1dc, { emissive: 0xc8b8a0 }), X, TOP - 0.25, (IZ0 + IZ1) / 2, g);
   // 불가마: a clay kiln dome with a glowing doorway
@@ -743,22 +744,23 @@ const bathSteam = [], bathWalk = [];
   // the snack bar: 식혜, 맥반석 계란
   { const cx = X + 11, cz = Z - 14;
     box(10, 2.4, 1.6, lit(0x8a5a3c), cx, FY + 1.2, cz + 2.6, g); box(10.4, 0.2, 2, lit(0xd9a066), cx, FY + 2.5, cz + 2.6, g); col2(cx, cz + 2.6, 10, 1.6, 2.6);
-    signBoard('매점 · 식혜 · 맥반석계란', 9, 1.2, cx, FY + 6, IZ0 + 0.1, 0, '#ffffff', '#c0392b', { border: '#c0392b' }, g);
+    signBoard('매점 · 식혜 · 맥반석계란', 9, 1.2, cx, FY + 6, IZ0 + 0.35, 0, '#ffffff', '#c0392b', { border: '#c0392b' }, g);
     for (let k = 0; k < 9; k++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), lit(k % 3 ? 0xc68642 : 0xe8c49a)); e.scale.y = 1.25; e.position.set(cx - 3.5 + (k % 3) * 0.5, FY + 2.9, cz + 2.4 + Math.floor(k / 3) * 0.4); g.add(e); }
     cyl(1, 0.8, 0.4, lit(0x8a5a3c), cx - 3, FY + 2.7, cz + 2.8, g, 12);
     for (let k = 0; k < 4; k++) cyl(0.3, 0.25, 0.6, lit(0xf3e2b8), cx + 1 + k * 0.8, FY + 2.9, cz + 2.6, g, 10);
     box(8, 3.2, 0.6, lit(0xffffff), cx, FY + 3.4, IZ0 + 0.5, g); }
   // massage chairs by the windows
   for (const k of [0, 1]) { const mx = IX1 - 1.4, mz = Z - 2 + k * 3.4;
-    box(2.2, 1.2, 2.2, lit(0x2b2b38), mx, FY + 0.6, mz, g); box(0.7, 3, 2.2, lit(0x2b2b38), mx + 0.8, FY + 1.6, mz, g);
-    for (const s2 of [-1, 1]) box(2.2, 1.6, 0.4, lit(0xc0392b), mx, FY + 1.4, mz + s2 * 1.1, g); col2(mx, mz, 2.2, 2.4, 2.2); }
+    box(2.2, 1.2, 2.2, lit(0x2b2b38), mx, FY + 0.6, mz, g); box(0.7, 3, 2.9, lit(0x2b2b38), mx + 0.8, FY + 1.6, mz, g);
+    for (const s2 of [-1, 1]) box(1.9, 1.6, 0.4, lit(0xc0392b), mx, FY + 1.4, mz + s2 * 1.1, g); col2(mx, mz, 2.2, 2.4, 2.2); }
   // a big TV on the left wall and mats on the floor
-  box(0.2, 3.2, 5.4, 0x15171c, IX0 + 0.2, FY + 4, Z + 4, g); box(0.05, 2.8, 5, mat(0x3a7bd5, { emissive: 0x1d4f8f }), IX0 + 0.33, FY + 4, Z + 4, g, false);
+  box(0.2, 3.2, 5.4, 0x15171c, IX0 + 0.2, FY + 4, Z + 4, g); box(0.05, 2.8, 5, mat(0x3a7bd5, { emissive: 0x1d4f8f }), IX0 + 0.37, FY + 4, Z + 4, g, false);
   for (const [mx, mz] of [[-15.5, 0], [-15.5, 6], [-9, 0], [-9, 6], [-2.5, -4], [3.5, -4]]) box(3, 0.08, 5.2, lit(mx < -5 ? 0xffd6a5 : 0xbde0fe), X + mx, FY + 0.06, Z + mz, g, false);
 
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   // one room for the lines when you walk in; not a house footprint, so villagers come and go like customers
   houseRooms.push({ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, door: [X, F1 + 3], face: 0, bath: true });
+  BATH.up = { x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, hx: S0, hz: SZa - 0.1, y: FY };
   footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true });
 }
 // rising puffs of steam: over the hot tubs inside and out of the chimney
@@ -1817,10 +1819,61 @@ function updateFx(dt) {
 
 // ---------- villagers peeing back ----------
 const REVENGE_CHANCE = 0.4, GAUGE_PER_DROP = 1 / 450; // a few seconds of solid hits empties their gauge
+const BACK_TO_MAT = ['엄... 다시 눕자 줴줴이야', '요이 잠 다 깼잖아 줴줴이야', '예 찜질이나 마저 해야지 줴줴이야'];
 const AVENGE_START = ['요이 너도 당해봐라 줴줴이야', '엄... 복수다 줴줴이야', '예 받은 만큼 돌려준다 줴줴이야', '요이 이번엔 내 차례야 줴줴이야', '엄... 거기 서 줴줴이야'];
 const AVENGE_MID = ['엄... 시원하지? 줴줴이야', '요이 피하지 마 줴줴이야', '예 맞혀봐라 줴줴이야', '요이 도망가도 소용없어 줴줴이야'];
 const AVENGE_END = ['엄... 졌다... 줴줴이야', '요이 오늘은 이쯤 해둘게 줴줴이야', '예 다음엔 안 진다 줴줴이야', '엄... 게이지 바닥났어 줴줴이야'];
 const PLAYER_WET = ['엄... 뭐야 따뜻해!!! 줴줴이야', '요이 나한테 왜 그래!!! 줴줴이야', '예 냄새!!! 냄새!!! 줴줴이야', '엄... 내 옷!!! 줴줴이야'];
+// 찜질방 guests who got up off their mat: they stay on the upstairs floor
+function npcFloor(n, x, z) { return n.up ? n.d.floorY : groundAt(x, z); }
+function upBlocked(x, z, r = 0) {
+  const U = BATH.up;
+  if (x < U.x0 + r || x > U.x1 - r || z < U.z0 + r || z > U.z1 - r) return true;
+  if (x > U.hx - r && z > U.hz - r) return true; // the stairwell
+  for (const c of colliders) if (c.y0 && x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true;
+  return false;
+}
+function upClear(x0, z0, x1, z1) {
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.5);
+  for (let k = 1; k <= n; k++) { const t = k / n; if (upBlocked(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, NR - 0.3)) return false; }
+  return true;
+}
+// where to head next to get to (tx, tz) upstairs: straight there, or round the corner of whatever's in the way
+function upWay(p, tx, tz) {
+  if (upClear(p.x, p.z, tx, tz)) return [tx, tz];
+  let best = null, bs = 1e9;
+  const e = NR + 0.4;
+  for (const c of colliders) {
+    if (!c.y0) continue;
+    for (const [cx, cz] of [[c.x0 - e, c.z0 - e], [c.x1 + e, c.z0 - e], [c.x0 - e, c.z1 + e], [c.x1 + e, c.z1 + e]]) {
+      if (upBlocked(cx, cz, NR - 0.3) || Math.hypot(cx - p.x, cz - p.z) < 0.3 || !upClear(p.x, p.z, cx, cz)) continue;
+      const sc = Math.hypot(cx - p.x, cz - p.z) + Math.hypot(tx - cx, tz - cz) * (upClear(cx, cz, tx, tz) ? 1 : 1.6);
+      if (sc < bs) { bs = sc; best = [cx, cz]; }
+    }
+  }
+  return best || [tx, tz];
+}
+// running around upstairs: no ground-floor pathfinding, just head for a far-off spot and slide along things
+function upFleeStep(n, p, sp, dt, zig) {
+  const U = BATH.up;
+  n.upT = (n.upT || 0) - dt;
+  const stuck = n.lastX !== undefined && Math.hypot(p.x - n.lastX, p.z - n.lastZ) < sp * dt * 0.2;
+  n.lastX = p.x; n.lastZ = p.z;
+  if (!n.upGoal || n.upT <= 0 || stuck || Math.hypot(n.upGoal[0] - p.x, n.upGoal[1] - p.z) < 1.5) {
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 24; k++) {
+      const cx = rand(U.x0 + 2, U.x1 - 2), cz = rand(U.z0 + 2, U.z1 - 2);
+      if (upBlocked(cx, cz, 1.5)) continue;
+      const sc = Math.hypot(cx - player.pos.x, cz - player.pos.z) - 0.3 * Math.hypot(cx - p.x, cz - p.z) + (stuck ? rand(0, 20) : 0);
+      if (sc > bs) { bs = sc; best = [cx, cz]; }
+    }
+    n.upGoal = best || [p.x, p.z]; n.upT = rand(0.9, 1.6);
+  }
+  let dx = n.upGoal[0] - p.x, dz = n.upGoal[1] - p.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  let rx = dx - dz * zig, rz = dz + dx * zig; const rl = Math.hypot(rx, rz) || 1;
+  stepNPC(n, p, rx / rl, rz / rl, sp * dt);
+  return { rx, rz, rl };
+}
 const newAvenge = () => ({ ammo: 1, drops: [], emit: 0, t: 0, talkT: 3, peeing: false, replan: 0 });
 function startAvenge(n) {
   const c = n.c;
@@ -1845,7 +1898,8 @@ function updateAvenger(n, dt) {
   const c = n.c, p = c.root.position, A = n.avenge;
   A.t += dt; A.talkT -= dt;
   const dx = player.pos.x - p.x, dz = player.pos.z - p.z, dist = Math.hypot(dx, dz);
-  const canSee = dist < 15 && seenFrom(p.x, p.z, player.pos.x, player.pos.z) && !!roomAt(p.x, p.z) === !!roomAt(player.pos.x, player.pos.z);
+  const upstairs = Math.abs(player.pos.y - (n.up ? n.d.floorY : p.y)) < 4;
+  const canSee = dist < 15 && (n.up ? upstairs : seenFrom(p.x, p.z, player.pos.x, player.pos.z) && !!roomAt(p.x, p.z) === !!roomAt(player.pos.x, player.pos.z));
   n.talking = true; n.talkT = 1.5; n.el.style.display = '';
   n.el.querySelector('.gauge u').style.width = (A.ammo * 100).toFixed(0) + '%';
   A.peeing = canSee && dist > 3.5;
@@ -1855,7 +1909,7 @@ function updateAvenger(n, dt) {
     spd = 12;
     let mx = dx / (dist || 1), mz = dz / (dist || 1);
     A.replan -= dt;
-    if (!losClear(p.x, p.z, player.pos.x, player.pos.z, n.indoors)) {
+    if (!n.up && !losClear(p.x, p.z, player.pos.x, player.pos.z, n.indoors)) {
       if (!n.route || A.replan <= 0) { n.route = findPath(p.x, p.z, player.pos.x, player.pos.z, n.indoors) || findPath(p.x, p.z, ...nearestFree(player.pos.x, player.pos.z), n.indoors); n.ri = 0; A.replan = 0.8; }
       const st = followPath(n, p, spd, dt);
       if (st) { mx = st[0]; mz = st[1]; }
@@ -1865,7 +1919,7 @@ function updateAvenger(n, dt) {
   if (A.peeing) n.face = Math.atan2(dx, dz);
   let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
   c.root.rotation.y += df * Math.min(1, dt * 10);
-  p.y = groundAt(p.x, p.z);
+  p.y = npcFloor(n, p.x, p.z);
   animChar(c, dt, spd * (A.peeing ? 0.4 : 1), false);
   if (A.peeing) {
     c.body.rotation.x = -0.12; // lean back and let it fly
@@ -1887,7 +1941,7 @@ function updateAvenger(n, dt) {
   } else c.body.rotation.x = 0;
   if (A.flinch > 0) { A.flinch -= dt; c.body.rotation.z = Math.sin(A.t * 40) * 0.12; } else c.body.rotation.z = 0;
   // lost you: give up after a while
-  A.lostT = dist > 45 ? (A.lostT || 0) + dt : 0;
+  A.lostT = dist > 45 || (n.up && !upstairs) ? (A.lostT || 0) + dt : 0;
   if (A.lostT > 6) endAvenge(n);
 }
 let wetT = 0, wetLineT = 0;
@@ -1913,7 +1967,7 @@ function updateEnemyPee(dt) {
         if (wetLineT <= 0) { sayMe(pickFrom(PLAYER_WET, ''), 1.6); wetLineT = 2.2; beep(700, 1500, 0.2, 'sawtooth', 0.04); }
         L.splice(i, 1); continue;
       }
-      const gy = groundAt(d.x, d.z) + 0.02;
+      const gy = (n.up && oy >= n.d.floorY - 0.1 ? n.d.floorY : groundAt(d.x, d.z)) + 0.02;
       if (d.y <= gy) { if (Math.random() < 0.4) splashAt(d.x, gy, d.z, 1, 1); L.splice(i, 1); continue; }
     }
     // the stream starts right at their body
@@ -2609,6 +2663,20 @@ function pickFleeSpot(n) {
 // shove a villager out of obstacles (and out of houses they weren't in)
 function resolveNPC(n, p) {
   const r = NR - 0.15;
+  if (n.up) {
+    const U = BATH.up;
+    for (const c of colliders) {
+      if (!c.y0) continue; // only the upstairs furniture (the walls are the clamp below)
+      if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
+        const dl = p.x - (c.x0 - r), dr = c.x1 + r - p.x, dn = p.z - (c.z0 - r), df = c.z1 + r - p.z;
+        const m = Math.min(dl, dr, dn, df);
+        if (m === dl) p.x = c.x0 - r; else if (m === dr) p.x = c.x1 + r; else if (m === dn) p.z = c.z0 - r; else p.z = c.z1 + r;
+      }
+    }
+    if (p.x > U.hx - r && p.z > U.hz - r) { if (p.x - (U.hx - r) < p.z - (U.hz - r)) p.x = U.hx - r; else p.z = U.hz - r; } // don't fall down the stairwell
+    p.x = clamp(p.x, U.x0 + r, U.x1 - r); p.z = clamp(p.z, U.z0 + r, U.z1 - r);
+    return;
+  }
   const boxes = n.indoors ? colliders : colliders.concat(footprints.filter(f => !f.open)); // the bathhouse is open to everyone
   for (const c of boxes) {
     if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
@@ -2670,6 +2738,7 @@ function avoidDir(n, p, dx, dz) {
 }
 // one frame of running away along the planned route (replanned as the player moves)
 function fleeStep(n, p, sp, dt, zig) {
+  if (n.up) return upFleeStep(n, p, sp, dt, zig);
   n.replan = (n.replan ?? 0) - dt;
   const stuck = n.lastX !== undefined && Math.hypot(p.x - n.lastX, p.z - n.lastZ) < sp * dt * 0.2;
   n.lastX = p.x; n.lastZ = p.z;
@@ -2700,7 +2769,7 @@ function updateFan(n, p, dPlayer, dt) {
     c.legs[0].rotation.x = Math.sin(t * 9) * 0.5; c.legs[1].rotation.x = -Math.sin(t * 9) * 0.5;
     c.head.rotation.set(-0.35, 0, Math.sin(t * 7) * 0.2); c.head.material[4] = c.faceOpen;
     if (c.butt) { const j = Math.sin(t * 18) * 0.06; c.butt.scale.set(1 - j * 0.5, 1 + j, 1 - j * 0.3); }
-    p.y = groundAt(p.x, p.z);
+    p.y = npcFloor(n, p.x, p.z);
     n.speed = 0; n.talking = true; n.talkT = 2.5; n.el.style.display = '';
     if (n.joy <= 0) { c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); for (const l of c.legs) l.rotation.set(0, 0, 0); }
     return true;
@@ -2724,7 +2793,7 @@ function updateFan(n, p, dPlayer, dt) {
     n.speed += (spd - n.speed) * Math.min(1, dt * 8);
     let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
     c.root.rotation.y += df * Math.min(1, dt * 10);
-    p.y = groundAt(p.x, p.z);
+    p.y = npcFloor(n, p.x, p.z);
     animChar(c, dt, n.speed, false);
     if (spd === 0) { const t = time * 6; c.arms[0].rotation.set(0, 0, -0.5 + Math.sin(t) * 0.4); c.arms[1].rotation.set(0, 0, 0.5 - Math.sin(t) * 0.4); } // clapping-ish
     n.home = true; n.homeT = 0; // afterwards: walk back home around the walls
@@ -2831,7 +2900,7 @@ function updateSlider(n, p, dt) {
       st.phase = -1; st.pathT = 0; n.route = null;
       waterSplash(p.x, POOLS[0].water, p.z, 1.4);
       for (const l of c.legs) l.rotation.set(0, 0, 0);
-      p.y = groundAt(p.x, p.z);
+      p.y = npcFloor(n, p.x, p.z);
     }
     return true;
   }
@@ -2845,7 +2914,7 @@ function updateSlider(n, p, dt) {
   if (step && step[2]) { stepNPC(n, p, step[0], step[1], step[2]); n.face = Math.atan2(step[0], step[1]); }
   else { const s = Math.min(d, spd * dt); p.x += dx / d * s; p.z += dz / d * s; n.face = Math.atan2(dx, dz); }
   let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); c.root.rotation.y += df * Math.min(1, dt * 8);
-  p.y = groundAt(p.x, p.z);
+  p.y = npcFloor(n, p.x, p.z);
   animChar(c, dt, spd, false);
   return true;
 }
@@ -3139,9 +3208,10 @@ function updatePee(dt) {
     const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
     for (const nn of npcs) {
       const q = nn.c.root.position;
-      if (nn.down > 0 && nn.fallP > 0.5) {
+      const napping = nn.d.lie && !nn.up;
+      if ((nn.down > 0 && nn.fallP > 0.5) || napping) {
         // lying flat: the body stretches out behind their feet, low to the ground
-        if (d.y < q.y - 0.3 || d.y > q.y + 2.8) continue;
+        if (d.y < q.y - (napping ? 1.2 : 0.3) || d.y > q.y + 2.8) continue;
         const r = nn.c.root.rotation.y, bx = -Math.sin(r) * 4.6, bz = -Math.cos(r) * 4.6;
         const seg = (x, z) => { const t = Math.max(0, Math.min(1, ((x - q.x) * bx + (z - q.z) * bz) / 21.16)); return Math.hypot(x - q.x - bx * t, z - q.z - bz * t); };
         if (seg(d.x, d.z) < 1.5 || seg(mx, mz) < 1.5) { hit = nn; break; }
@@ -3400,7 +3470,26 @@ function step(dt) {
     const c = n.c, p = c.root.position;
     n.indoors = !!roomAt(p.x, p.z);
     n.hitCool = (n.hitCool || 0) - dt;
-    if (n.d.fixed) {
+    if (n.d.fixed && !n.up && (n.freak > 0 || n.down > 0 || n.avenge)) {
+      // hosed down: up off the mat (or out from behind the counter), and now they freak out / fight back like anyone else
+      n.up = true; n.upGoal = null; c.root.rotation.order = 'XYZ'; c.root.rotation.set(0, n.d.face, 0); p.y = n.d.floorY;
+    }
+    if (n.d.fixed && n.up && !(n.freak > 0) && !(n.down > 0) && !(n.avenge && !n.avenge.over) && !(n.flee > 0)) {
+      // calmed down: walk back to their spot and settle in again
+      const hx = n.d.path[0][0], hz = n.d.path[0][1], dx = hx - p.x, dz = hz - p.z, dd = Math.hypot(dx, dz);
+      p.y = n.d.floorY;
+      if (dd < 0.4) { n.up = false; n.route = null; n.push = null; p.x = hx; p.z = hz; c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); for (const l of c.legs) l.rotation.set(0, 0, 0); n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(BACK_TO_MAT, n.el.lastChild.textContent); }
+      else {
+        const [wx, wz] = upWay(p, hx, hz), ex = wx - p.x, ez = wz - p.z, el = Math.hypot(ex, ez) || 1;
+        stepNPC(n, p, ex / el, ez / el, Math.min(el, 6 * dt));
+        n.face = Math.atan2(ex, ez); let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); c.root.rotation.y += df * Math.min(1, dt * 8);
+        animChar(c, dt, 6, false);
+        if (n.talking && (n.talkT -= dt) < 0) n.talking = false;
+        n.el.style.display = n.talking ? '' : 'none';
+        continue;
+      }
+    }
+    if (n.d.fixed && !n.up) {
       // stays put upstairs (napping on a mat, or behind the snack bar): just chats when you come close
       p.y = n.d.floorY + (n.d.lie ? 0.75 : 0);
       if (n.d.lie) { c.root.rotation.order = 'YXZ'; c.root.rotation.set(-Math.PI / 2, n.d.face, 0); }
@@ -3408,7 +3497,6 @@ function step(dt) {
       const near = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 7 && Math.abs(player.pos.y - n.d.floorY) < 3;
       if (near && !n.talking) { n.talking = true; n.el.lastChild.textContent = pickLine(n); }
       if (near) n.talkT = 2.5; else if (n.talking && (n.talkT -= dt) < 0) n.talking = false;
-      if (n.freak > 0) { n.freak = 0; n.talking = true; n.talkT = 2.5; }
       animChar(c, dt, 0, false);
       n.el.style.display = n.talking ? '' : 'none';
       continue;
@@ -3474,7 +3562,7 @@ function step(dt) {
         c.head.rotation.set(-0.6, Math.sin(t * 13) * 0.3, 0);
         if (bo > 0.97 && !n.boing) { n.boing = true; beep(180, 360, 0.12, 'sine', 0.05); } else if (bo < 0.5) n.boing = false;
       }
-      p.y = groundAt(p.x, p.z);
+      p.y = npcFloor(n, p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
       if (n.hitAcc > 1.2 || n.freak <= 0) {
         if (c.belly) { c.belly.scale.set(1.05, 0.95, 0.85); for (const l of c.legs) l.rotation.set(0, 0, 0); }
@@ -3507,7 +3595,7 @@ function step(dt) {
       const tw = n.downT > 0 && e >= 1 ? Math.sin(n.downTime * 22) * 0.25 : 0;
       c.legs[0].rotation.set(0.25 * e + tw, 0, -0.25 * e); c.legs[1].rotation.set(0.25 * e - tw, 0, 0.25 * e);
       c.head.material[4] = e >= 1 && n.downT > 0 ? c.faceBlink : c.faceOpen;
-      p.y = groundAt(p.x, p.z);
+      p.y = npcFloor(n, p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
       if (n.downT <= 0 && n.fallP <= 0) {
         n.down = 0; c.body.rotation.x = 0; c.body.position.set(0, 0, 0);
@@ -3528,7 +3616,7 @@ function step(dt) {
       n.face = Math.atan2(rx, rz); n.speed = 14;
       let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
       c.root.rotation.y += df * Math.min(1, dt * 10);
-      p.y = groundAt(p.x, p.z);
+      p.y = npcFloor(n, p.x, p.z);
       animChar(c, dt, 14, false);
       continue;
     }
@@ -3575,7 +3663,7 @@ function step(dt) {
     n.speed += (spd - n.speed) * Math.min(1, dt * 8);
     let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
     c.root.rotation.y += df * Math.min(1, dt * 8);
-    p.y = groundAt(p.x, p.z);
+    p.y = npcFloor(n, p.x, p.z);
     animChar(c, dt, n.speed, false);
     if (n.d.dance && n.wait > 0 && n.speed < 0.8) {
       // festival moves: arms up, bouncing, a little hip sway
@@ -3719,7 +3807,10 @@ function step(dt) {
   for (const n of npcs) {
     if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
     const p = n.c.root.position;
-    tmpV.set(p.x, n.d.fixed ? p.y + (n.d.lie ? 3 : 6.4) : 6.4, p.z).project(camera);
+    // up in the 찜질방 you can't see who's chatting downstairs (and vice versa)
+    const U = BATH.up, inB = q => q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
+    if ((inB(p) && p.y > 8) !== (inB(player.pos) && player.pos.y > 8)) { n.el.style.visibility = 'hidden'; continue; }
+    tmpV.set(p.x, n.d.fixed ? p.y + (n.d.lie && !n.up ? 3 : 6.4) : 6.4, p.z).project(camera);
     if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.3) { n.el.style.visibility = 'hidden'; continue; }
     cand.push({ el: n.el, x: clamp((tmpV.x * 0.5 + 0.5) * W, 110, W - 110), y: clamp((-tmpV.y * 0.5 + 0.5) * H, 90, H - 40), d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
   }
