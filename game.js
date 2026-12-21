@@ -562,8 +562,8 @@ const bathSteam = [], bathWalk = [];
   }
   for (const x of [X - 14, X - 8, X + 8, X + 14]) box(3.6, 2, 0.12, gblock, x, 16.5, F1 + 0.08, g, false);
   // entrance: frame, canopy, a glass door slid open, doormat
-  box(DW + 0.8, 0.4, 0.8, trim, X, DH + 0.2, F1, g, false);
-  for (const s2 of [-1, 1]) box(0.35, DH, 0.8, trim, X + s2 * (DW / 2 + 0.17), DH / 2, F1, g, false);
+  box(DW + 0.8, 0.4, 0.8, trim, X, DH + 0.15, F1, g, false);
+  for (const s2 of [-1, 1]) box(0.35, DH, 0.8, trim, X + s2 * (DW / 2 + 0.12), DH / 2, F1, g, false);
   const canopy = box(DW + 5, 0.35, 3.2, mat(0xc0392b), X, DH + 1.2, F1 + 1.6, g); canopy.rotation.x = -0.12;
   { const gp = box(2.6, DH - 0.4, 0.12, mat(0xbfe3f2, { transparent: true, opacity: 0.45 }), X - (DW / 2 + 1.4), (DH - 0.4) / 2, F1 - 0.75, g, false); gp.userData.dyn = true; }
   box(4.5, 0.06, 2.2, 0x7a4b2e, X, 0.17, F1 + 1.6, scene, false);
@@ -605,14 +605,15 @@ const bathSteam = [], bathWalk = [];
   // ceiling of the ground floor (lit panels), with the stairwell left open
   for (const f of cut([{ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1 }], hole)) box(f.x1 - f.x0, 0.3, f.z1 - f.z0, mat(0xf4f1ea, { emissive: 0xbcb8ae }), (f.x0 + f.x1) / 2, H - 0.25, (f.z0 + f.z1) / 2, g);
   // lobby: wooden floor, cream walls
-  box(IX1 - IX0, 0.12, IZ1 - PZ, lit(0xc8955f), X, 0.06, (PZ + IZ1) / 2, g, false);
+  box(IX1 - IX0, 0.12, F1 - PZ + 0.2, lit(0xc8955f), X, 0.06, (PZ - 0.2 + F1) / 2, g, false);
   const cream = lit(0xfff4dc);
   for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.08, g, false); }
   // the stairs: steps, a solid block under them, a rail on the open side
-  { const n = 18, sw = SZb - SZa;
+  { const n = 18, sw = SZb - SZa, stairM = lit(0xa86c3a), treadM = lit(0xe0b07a);
     for (let k = 0; k < n; k++) { const x1 = S1 - (S1 - S0) * k / n, x0 = S1 - (S1 - S0) * (k + 1) / n, y = rampH((x0 + x1) / 2);
-      box(x1 - x0, y, sw, lit(k % 2 ? 0xb8763f : 0xc8864f), (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g); }
+      box(x1 - x0, y, sw, stairM, (x0 + x1) / 2, y / 2, (SZa + SZb) / 2, g);
+      box(x1 - x0 + 0.08, 0.14, sw + 0.08, treadM, (x0 + x1) / 2 + 0.04, y - 0.05, (SZa + SZb) / 2 - 0.04, g); }
     bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa, z1: SZb, h: x => rampH(x) });
     // a sloped wall under the open side so you walk up them, not under them
     addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S1) - 0.6;
@@ -638,7 +639,7 @@ const bathSteam = [], bathWalk = [];
     box(0.08, 1.8, 5.4, mat(0xcfe9f2, { emissive: 0x4a6f7a }), cx + 0.3, 3.5, cz, g, false);
     signBoard('카운터', 3, 0.8, cx + 0.65, 3.3, cz, Math.PI / 2, '#ffffff', '#8a5a3c', { border: '#8a5a3c' }, g);
     box(0.8, 4, 4.4, lit(0x8a5a3c), IX0 + 0.45, 2, cz, g); wallC(IX0 + 0.45, cz, 0.9, 4.4, 4);
-    for (let k = 0; k < 3; k++) for (let j = 0; j < 5; j++) box(0.6, 0.45, 0.7, lit(k === 1 ? 0xff8fb1 : 0xffffff), IX0 + 0.55, 0.9 + k * 1.2, cz - 1.7 + j * 0.85, g, false);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 5; j++) box(0.6, 0.45, 0.7, lit(k === 1 ? 0xff8fb1 : 0xffffff), IX0 + 0.62, 0.9 + k * 1.2, cz - 1.7 + j * 0.85, g, false);
   }
   // banana milk fridge against the front wall
   { const fx = X - 8, fz = IZ1 - 0.75;
@@ -654,8 +655,7 @@ const bathSteam = [], bathWalk = [];
     for (let r = 0; r < 3; r++) { box(0.06, 0.12, 0.3, 0xffd23f, IX1 - 0.97, 1.4 + r * 1.8, lz + 0.25, g, false); box(0.05, 0.25, 0.6, lit(0x5e8fb0), IX1 - 0.97, 1.9 + r * 1.8, lz - 0.05, g, false); }
   }
   wallC(IX1 - 0.5, PZ + 0.5 + 2.75, 1, 5.5, 5.6);
-  // 평상, a TV between the doors, a scale
-  box(6, 0.9, 3.4, lit(0xb8763f), X + 7, 0.45, Z + 7.6, g); box(6.2, 0.15, 3.6, lit(0xd9a066), X + 7, 0.95, Z + 7.6, g); wallC(X + 7, Z + 7.6, 6, 3.4, 1);
+  // a TV between the doors, a scale
   box(3.4, 2, 0.2, 0x15171c, X, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X, 6.5, PZ + 0.47, g, false);
   box(1.2, 0.2, 1.2, lit(0xeeeeee), X + 1.8, 0.2, PZ + 1.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X + 1.8, 0.4, PZ + 0.75, g, false);
 
