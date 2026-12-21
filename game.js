@@ -751,7 +751,7 @@ const bathSteam = [], bathWalk = [];
     const dw = 2 * R * Math.sin(GAP / 2), fz = kz + R * Math.cos(GAP / 2);
     for (const s2 of [-1, 1]) box(0.45, DOORY, 0.6, lit(0x5a2e14), kx + s2 * (dw / 2 + 0.1), FY + DOORY / 2, fz - 0.1, g);
     box(dw + 0.9, 0.5, 0.6, lit(0x5a2e14), kx, FY + DOORY + 0.1, fz - 0.1, g);
-    signBoard('불가마 88℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g);
+    signBoard('불가마 890℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g);
     // inside: glowing hot stones round the wall, straw mats on the floor
     const stone = mat(0x3a1a0e, { emissive: 0xff4a10, flatShading: true });
     for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21, st = new THREE.Mesh(leafG, stone); st.scale.setScalar(0.55); st.position.set(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9)); st.userData.dyn = true; g.add(st); }
@@ -796,9 +796,28 @@ const bathSteam = [], bathWalk = [];
     s.reset(); scene.add(m);
   }
 }
-const KILN_LINES = ['예 앗 뜨거!!! 88도 미쳤다 줴줴이야', '엄... 숨 막혀 근데 좋아 줴줴이야', '요이 땀 쭉쭉 빠진다 줴줴이야', '엄... 10초만 버텨보자 줴줴이야'];
-let inKiln = false, kilnN = 0;
+const KILN_LINES = ['예 앗 뜨거!!! 890도 미쳤다 줴줴이야', '엄... 숨 막혀 근데 좋아 줴줴이야', '요이 땀 쭉쭉 빠진다 줴줴이야', '엄... 10초만 버텨보자 줴줴이야'];
+let inKiln = false, kilnN = 0, sizzleT = 0, steamLineT = 0;
+// 890℃: pee in the kiln flashes straight to steam
+const KILN_STEAM = ['요이 오줌이 바로 증발했어!!! 줴줴이야', '엄... 890도라 닿기도 전에 김 됐어 줴줴이야', '예 치익!!! 사우나 완성 줴줴이야'];
+const kilnSteam = []; let kilnSteamI = 0;
+{
+  const st = canvasTex(64, 64, (x, w, h) => { const gr = x.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
+  for (let k = 0; k < 48; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; scene.add(m); kilnSteam.push({ m, t: 1 }); }
+}
+function kilnPuff(x, y, z) {
+  const s = kilnSteam[kilnSteamI++ % kilnSteam.length];
+  Object.assign(s, { t: 0, x, y, z, vx: rand(-1.2, 1.2), vz: rand(-1.2, 1.2), r: rand(0.5, 0.9) }); s.m.visible = true;
+}
+function inKilnAt(x, y, z) { const K = BATH.kiln, U = BATH.up; return !!K && y > U.y - 0.3 && y < U.y + 7.6 && Math.hypot(x - K.x, z - K.z) < K.r + 0.7; }
 function updateBath(dt) {
+  sizzleT -= dt; steamLineT -= dt;
+  for (const s of kilnSteam) {
+    if (s.t >= 1) continue;
+    s.t += dt / 1.1; if (s.t >= 1) { s.m.visible = false; continue; }
+    s.x += s.vx * dt; s.z += s.vz * dt; s.y += dt * 3.2;
+    const r = s.r * (1 + s.t * 2.2); s.m.position.set(s.x, s.y, s.z); s.m.scale.set(r * 2, r * 2, 1); s.m.material.opacity = Math.sin(s.t * Math.PI) * 0.45;
+  }
   const K = BATH.kiln, U = BATH.up;
   if (K && U) {
     const now = Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && Math.abs(player.pos.y - U.y) < 2;
@@ -3199,6 +3218,13 @@ function updatePee(dt) {
     d.vy -= PEE_G * dt;
     const ox = d.x, oy = d.y, oz = d.z;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    if (d.age > 0.05 && inKilnAt(d.x, d.y, d.z)) {
+      // 890℃: gone in a puff of steam before it lands
+      if (Math.random() < 0.2) kilnPuff(d.x, d.y, d.z);
+      if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
+      if (steamLineT <= 0) { steamLineT = 6; sayMe(pickFrom(KILN_STEAM, ''), 2.2); }
+      drops.splice(i, 1); continue;
+    }
     let boomed = false;
     for (const car of cars) {
       if (car.dead > 0) continue;
