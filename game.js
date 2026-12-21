@@ -2367,7 +2367,7 @@ function showToast(t, secs = 2.2) { toast.textContent = t; toast.classList.add('
 const input = { x: 0, y: 0, run: false, jump: false, pee: false };
 
 // ---------- pee ----------
-const PEE_N = 1200, RING = 10, PEE_G = 11, NOZ = 0.55;
+const PEE_N = 2000, RING = 10, PEE_G = 11, NOZ = 0.55;
 // continuous stream: a tube rebuilt every frame along the flying drops
 const streamGeo = new THREE.BufferGeometry();
 const sPos = new Float32Array(PEE_N * RING * 3), sNor = new Float32Array(PEE_N * RING * 3);
@@ -3189,10 +3189,14 @@ function updatePee(dt) {
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (pee.on) {
-    pee.t += dt; pee.emit += dt * (superPee ? 420 : 320);
-    const nNew = Math.floor(pee.emit);
     // ramps up, pulses a little, and the aim wobbles slightly like a real stream
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
+    // long airtime (aiming up, peeing off a roof): space the drops out a bit so the whole arc fits
+    // in the drop budget instead of the stream running dry and stuttering
+    const el0 = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3), vy0 = 2.2 + (superPee ? 52 : 34) * Math.max(0.3, power) * Math.sin(el0);
+    const air = (Math.max(0, vy0) + Math.sqrt(vy0 * vy0 + 2 * PEE_G * (player.pos.y + 2.05 + 1))) / PEE_G;
+    pee.t += dt; pee.emit += dt * Math.min(superPee ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
+    const nNew = Math.floor(pee.emit);
     const wob = Math.sin(pee.t * 3.1) * 0.025 + Math.sin(pee.t * 11.3) * 0.008;
     const wx = fx * Math.cos(wob) + fz * Math.sin(wob), wz = fz * Math.cos(wob) - fx * Math.sin(wob);
     // spread this frame's drops evenly over the frame so neighbours never share a spot
@@ -3200,7 +3204,9 @@ function updatePee(dt) {
     // aim follows where you look: look up and it shoots up, look down and it goes down
     const el = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
     const L0 = pee.last || { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
-    for (let k = 0; k < nNew && drops.length < PEE_N; k++) {
+    // still full? let the oldest (far end) go rather than starving the nozzle
+    if (drops.length + nNew > PEE_N - 2) drops.splice(0, drops.length + nNew - (PEE_N - 2));
+    for (let k = 0; k < nNew; k++) {
       const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
       const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = (superPee ? 52 : 34) * pw * Math.cos(e);
