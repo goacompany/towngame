@@ -737,12 +737,34 @@ const bathSteam = [], bathWalk = [];
   for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0 - 0.04, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
   for (const z of [IZ0 + 0.08, IZ1 - 0.08]) box(IX1 - IX0 - 0.3, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g, false);
   box(IX1 - IX0, 0.3, IZ1 - IZ0, mat(0xfff1dc, { emissive: 0xc8b8a0 }), X, TOP - 0.25, (IZ0 + IZ1) / 2, g);
-  // 불가마: a clay kiln dome with a glowing doorway
-  { const kx = X - 12, kz = Z - 11;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(5.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), lit(0xa0522d)); dome.scale.y = 1.15; dome.position.set(kx, FY, kz); dome.castShadow = true; g.add(dome);
-    box(2.6, 3.6, 0.4, mat(0x2a0a00, { emissive: 0xff5a1a }), kx, FY + 1.8, kz + 5.4, g, false);
-    signBoard('불가마 88℃', 4.4, 1, kx, FY + 4.6, kz + 5.6, 0, '#5a1a0a', '#ffb347', {}, g);
-    col2(kx, kz, 9.5, 9.5, 6.4); }
+  // 불가마: a clay kiln dome you can walk into (an arched doorway in front, hot stones inside)
+  { const kx = X - 12, kz = Z - 11, R = 6.6, SY = 1.12, GAP = 0.62, DOORY = 4.9;
+    const th = Math.acos(DOORY / (R * SY)), clay = new THREE.MeshLambertMaterial({ color: 0xa0522d });
+    const inside = new THREE.MeshLambertMaterial({ color: 0x6b2a12, emissive: 0x5a1a06, side: THREE.BackSide });
+    for (const [t0, t1, p0, pl] of [[0, th, 0, Math.PI * 2], [th, Math.PI / 2 - th, Math.PI / 2 + GAP / 2, Math.PI * 2 - GAP]]) {
+      const geo = new THREE.SphereGeometry(R, 28, 14, p0, pl, t0, t1);
+      const outer = new THREE.Mesh(geo, clay), inner = new THREE.Mesh(geo, inside);
+      for (const m of [outer, inner]) { m.scale.y = SY; m.position.set(kx, FY, kz); m.userData.dyn = true; g.add(m); }
+      inner.scale.set(0.985, SY * 0.985, 0.985); outer.castShadow = true;
+    }
+    // a wooden arch round the doorway
+    const dw = 2 * R * Math.sin(GAP / 2), fz = kz + R * Math.cos(GAP / 2);
+    for (const s2 of [-1, 1]) box(0.45, DOORY, 0.6, lit(0x5a2e14), kx + s2 * (dw / 2 + 0.1), FY + DOORY / 2, fz - 0.1, g);
+    box(dw + 0.9, 0.5, 0.6, lit(0x5a2e14), kx, FY + DOORY + 0.1, fz - 0.1, g);
+    signBoard('불가마 88℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g);
+    // inside: glowing hot stones round the wall, straw mats on the floor
+    const stone = mat(0x3a1a0e, { emissive: 0xff4a10, flatShading: true });
+    for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21, st = new THREE.Mesh(leafG, stone); st.scale.setScalar(0.55); st.position.set(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9)); st.userData.dyn = true; g.add(st); }
+    box(2.4, 0.08, 4, lit(0xd9b26f), kx - 1.6, FY + 0.06, kz - 0.5, g, false); box(2.4, 0.08, 4, lit(0xd9b26f), kx + 1.6, FY + 0.06, kz - 0.5, g, false);
+    // the wall: a ring of short blocks, open at the door
+    const N = 20;
+    for (let k = 0; k < N; k++) {
+      const a = (k + 0.5) / N * Math.PI * 2, dA = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2));
+      if (Math.abs(dA) < GAP / 2 + 0.12) continue;
+      col2(kx + Math.cos(a) * (R - 0.15), kz + Math.sin(a) * (R - 0.15), 2.1, 2.1, 7);
+    }
+    BATH.kiln = { x: kx, z: kz, r: R - 1 };
+  }
   // the snack bar: 식혜, 맥반석 계란
   { const cx = X + 11, cz = Z - 14;
     box(10, 2.4, 1.6, lit(0x8a5a3c), cx, FY + 1.2, cz + 2.6, g); box(10.4, 0.2, 2, lit(0xd9a066), cx, FY + 2.5, cz + 2.6, g); col2(cx, cz + 2.6, 10, 1.6, 2.6);
@@ -774,7 +796,15 @@ const bathSteam = [], bathWalk = [];
     s.reset(); scene.add(m);
   }
 }
+const KILN_LINES = ['예 앗 뜨거!!! 88도 미쳤다 줴줴이야', '엄... 숨 막혀 근데 좋아 줴줴이야', '요이 땀 쭉쭉 빠진다 줴줴이야', '엄... 10초만 버텨보자 줴줴이야'];
+let inKiln = false, kilnN = 0;
 function updateBath(dt) {
+  const K = BATH.kiln, U = BATH.up;
+  if (K && U) {
+    const now = Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && Math.abs(player.pos.y - U.y) < 2;
+    if (now && !inKiln) { sayMe(KILN_LINES[kilnN++ % KILN_LINES.length], 2.5); beep(220, 160, 0.3, 'sine', 0.05); }
+    inKiln = now;
+  }
   for (const s of bathSteam) {
     s.t += dt / (s.big ? 4.5 : 3.2); if (s.t >= 1) { s.t -= 1; s.reset(); }
     const t = s.t, r = s.r * (1 + t * (s.big ? 3 : 1.6));
