@@ -3879,8 +3879,8 @@ function step(dt) {
     el.style.visibility = '';
     el.style.transform = `translate(${clamp((tmpV.x * 0.5 + 0.5) * W, 160, W - 160)}px,${clamp((-tmpV.y * 0.5 + 0.5) * H, 120, H - 40)}px) translate(-50%,-100%)`;
   };
-  // villagers' bubbles: nearest first; a bubble that would cover one already shown is lifted above it,
-  // or left out if there's no room, so the text never piles up on top of each other
+  // villagers' bubbles sit right on top of their heads; nearest first, and one that would cover
+  // a nearer one is left out rather than moved off its head
   const cand = [];
   for (const n of npcs) {
     if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
@@ -3888,29 +3888,27 @@ function step(dt) {
     // inside the bathhouse you can't see who's chatting outside or on the other floor (and vice versa)
     const U = BATH.up, inB = q => q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
     if (inB(p) !== inB(player.pos) || (p.y > 8) !== (player.pos.y > 8) && (inB(p) || inB(player.pos))) { n.el.style.visibility = 'hidden'; continue; }
-    tmpV.set(p.x, n.d.fixed ? p.y + (n.d.lie && !n.up ? 3 : 6.4) : 6.4, p.z).project(camera);
-    if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.3) { n.el.style.visibility = 'hidden'; continue; }
-    cand.push({ el: n.el, x: clamp((tmpV.x * 0.5 + 0.5) * W, 110, W - 110), y: clamp((-tmpV.y * 0.5 + 0.5) * H, 90, H - 40), d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
+    const lying = (n.d.lie && !n.up) || (n.down > 0 && n.fallP > 0.5);
+    tmpV.set(p.x, p.y + (lying ? 2.6 : 5.9), p.z).project(camera);
+    if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.05) { n.el.style.visibility = 'hidden'; continue; }
+    cand.push({ el: n.el, x: (tmpV.x * 0.5 + 0.5) * W, y: (-tmpV.y * 0.5 + 0.5) * H, d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
   }
   cand.sort((a, b) => a.d - b.d);
   const taken = [];
   meBubbleT -= dt;
   meBubble.style.display = meBubbleT > 0 ? '' : 'none';
   if (meBubbleT > 0) {
-    if (fpNow) {
-      meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${H - 128}px) translate(-50%,-100%)`;
-      const w = meBubble.offsetWidth, h = meBubble.offsetHeight; taken.push([W / 2 - w / 2, H - 128 - h, W / 2 + w / 2, H - 128]);
-    } else place(meBubble, player.pos.x, player.pos.y + 6.4, player.pos.z);
+    // my own lines: always bottom centre, like subtitles
+    const by = H - Math.max(48, H * 0.07);
+    meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${by}px) translate(-50%,-100%)`;
+    const w = meBubble.offsetWidth, h = meBubble.offsetHeight; taken.push([W / 2 - w / 2, by - h, W / 2 + w / 2, by]);
   }
   for (const c of cand) { c.w = c.el.offsetWidth || 200; c.h = c.el.offsetHeight || 40; }
   let shown = 0;
   for (const c of cand) {
-    let y = c.y, ok = false;
-    for (let tries = 0; tries < 4 && !ok; tries++) {
-      const r = [c.x - c.w / 2, y - c.h, c.x + c.w / 2, y];
-      const hit = taken.find(t => r[0] < t[2] - 4 && r[2] > t[0] + 4 && r[1] < t[3] - 2 && r[3] > t[1] + 2);
-      if (!hit) { ok = r[1] > 4; if (ok) taken.push(r); } else y = hit[1] - 2;
-    }
+    const y = c.y, r = [c.x - c.w / 2, y - c.h, c.x + c.w / 2, y];
+    const ok = !taken.find(t => r[0] < t[2] - 4 && r[2] > t[0] + 4 && r[1] < t[3] - 2 && r[3] > t[1] + 2);
+    if (ok) taken.push(r);
     if (!ok || shown >= 6) { c.el.style.visibility = 'hidden'; continue; }
     shown++;
     c.el.style.visibility = '';
