@@ -156,6 +156,10 @@ body.cmtOpen #gear{display:none}
   width:72px;height:72px;border-radius:50%;background:#fff07a;font-size:18px;display:grid;place-items:center}
 #pee.on{background:#ffb703;font-size:16px}
 #pee.super{background:linear-gradient(135deg,#fff3a0,#ffc81e 45%,#b8860b);color:#5a3a00;box-shadow:0 0 0 4px #fff,0 0 18px 6px rgba(255,200,40,.85);font-size:15px}
+#peeSwap{position:fixed;z-index:6;right:max(140px,calc(env(safe-area-inset-right) + 128px));bottom:max(106px,calc(env(safe-area-inset-bottom) + 94px));
+  width:64px;height:34px;border-radius:17px;padding:0;font-size:13px;background:#fff;color:#5a3a00;display:grid;place-items:center}
+#peeSwap[hidden]{display:none}
+#peeSwap.gold{background:linear-gradient(135deg,#fff3a0,#ffc81e 50%,#d4a017)}
 #gear{position:fixed;z-index:26;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:48px;height:48px;display:grid;place-items:center;padding:0}
 body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
 #set,#ask{display:none;z-index:40;background:rgba(29,36,51,.55)}
@@ -176,7 +180,7 @@ body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
 body:not(.playing) #setExit{display:none}
 #ask p{margin:4px 0 6px;text-align:center;font-size:21px}
 body.desk #jump,body.desk #joyhint{display:none}
-body:not(.playing) :is(#bubbles,#top,#jump,#pee,#joyhint,#help){display:none}
+body:not(.playing) :is(#bubbles,#top,#jump,#pee,#peeSwap,#joyhint,#help){display:none}
 body:not(.desk) .deskonly{display:none}
 body.desk .touchonly{display:none}
 </style>
@@ -196,8 +200,9 @@ body.desk .touchonly{display:none}
 </div>
 <button class="btn" id="jump" aria-label="점프">점프</button>
 <button class="btn" id="pee" aria-label="싸기">싸기</button>
+<button class="btn" id="peeSwap" aria-label="싸기 교체" hidden>⇄ 싸기</button>
 <div id="toast" class="hud"></div>
-<div id="help" class="hud"><span class="touchonly">왼쪽 드래그: 이동 · 오른쪽 드래그: 시점 · 점프/싸기 버튼</span><span class="deskonly">WASD/방향키: 이동 · Shift: 달리기 · 마우스 드래그: 시점 · Space: 점프 · P: 싸기 켜기/끄기</span></div>
+<div id="help" class="hud"><span class="touchonly">왼쪽 드래그: 이동 · 오른쪽 드래그: 시점 · 점프/싸기 버튼</span><span class="deskonly">WASD/방향키: 이동 · Shift: 달리기 · 마우스 드래그: 시점 · Space: 점프 · P: 싸기 켜기/끄기 · G: 황금싸기 교체</span></div>
 
 <div id="wet"></div>
 <div id="start" class="screen">
@@ -224,7 +229,7 @@ body.desk .touchonly{display:none}
   <div class="panel">
     <h2>조작법</h2>
     <ul class="touchonly"><li>왼쪽 화면 끌기: 이동</li><li>오른쪽 화면 끌기: 시점 돌리기</li><li>점프 버튼: 점프 · 싸기 버튼: 오줌 켜기/끄기</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
-    <ul class="deskonly"><li>WASD/방향키: 이동 · Shift: 달리기</li><li>마우스 드래그: 시점 돌리기</li><li>Space: 점프 · P: 오줌 켜기/끄기</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
+    <ul class="deskonly"><li>WASD/방향키: 이동 · Shift: 달리기</li><li>마우스 드래그: 시점 돌리기</li><li>Space: 점프 · P: 오줌 켜기/끄기 · G: 황금싸기 교체</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
     <div class="acts"><button class="btn" id="howClose">알겠어</button></div>
   </div>
 </div>

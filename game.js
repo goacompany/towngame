@@ -2285,10 +2285,9 @@ function updateSuperItem(dt) {
     I.glow.material.opacity = 0.75 + Math.sin(time * 3) * 0.25;
     const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
     if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
-      I.state = 'got'; I.t = 0; superPee = true; streamMesh.material = goldPeeMat; splashMesh.material = goldPeeMat; for (const r of ripples) r.m.material.color.set(0xffc93a);
+      I.state = 'got'; I.t = 0; hasGold = true; setGoldPee(true); swapBtn.hidden = false;
       [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
       sayMe('요이 미다스의 고추 획득!!! 이제 싸는 곳마다 금이다 줴줴이야', 3.5);
-      peeBtn.classList.add('super'); if (!input.pee) peeBtn.textContent = '황금싸기';
     }
     return;
   }
@@ -2495,6 +2494,21 @@ touchLayer.addEventListener('wheel', e => { camDist = clamp(camDist + e.deltaY *
 const peeBtn = $('pee');
 // tap to start, tap again to stop: the stream never cuts out on its own
 const togglePee = () => { input.pee = !input.pee; peeBtn.classList.toggle('on', input.pee); peeBtn.textContent = input.pee ? '멈추기' : superPee ? '황금싸기' : '싸기'; };
+// once you have the golden one you can switch between the plain and the golden stream
+let hasGold = false;
+const swapBtn = $('peeSwap');
+function setGoldPee(on) {
+  superPee = on;
+  streamMesh.material = splashMesh.material = on ? goldPeeMat : peeMat;
+  for (const r of ripples) r.m.material.color.set(on ? 0xffc93a : 0xfff3a0);
+  peeBtn.classList.toggle('super', on);
+  if (!input.pee) peeBtn.textContent = on ? '황금싸기' : '싸기';
+  swapBtn.textContent = on ? '⇄ 싸기' : '⇄ 황금';
+  swapBtn.classList.toggle('gold', !on);
+}
+const swapPee = () => { if (!hasGold) return; setGoldPee(!superPee); beep(superPee ? 880 : 520, superPee ? 1320 : 390, 0.12, 'triangle', 0.05); sayMe(superPee ? '요이 황금 모드 줴줴이야' : '엄... 그냥 싸기로 줴줴이야', 1.4); };
+swapBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapPee(); });
+addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && document.body.classList.contains('playing')) swapPee(); });
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
 addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'KeyP' && !e.repeat) togglePee(); });
 const jumpBtn = $('jump');
