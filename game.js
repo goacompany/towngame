@@ -2094,6 +2094,11 @@ function updateEnemyPee(dt) {
       d.age += dt; d.vy -= PEE_G * dt;
       const ox = d.x, oy = d.y, oz = d.z;
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      if (d.age > 0.07 && inKilnAt(d.x, d.y, d.z)) { // the kiln boils theirs away too, long before it reaches you
+        if (Math.random() < 0.06) kilnPuff(d.x, d.y, d.z);
+        if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
+        L.splice(i, 1); continue;
+      }
       if (streamBlock(ox, oy, oz, d.x, d.y, d.z) >= 0) { if (Math.random() < 0.3) splashAt(d.x, d.y, d.z, 1, 0.8); L.splice(i, 1); continue; }
       // splat on the player
       const q = player.pos;
@@ -3354,9 +3359,9 @@ function updatePee(dt) {
     d.vy -= d.g * dt; splGold = d.gold;
     const ox = d.x, oy = d.y, oz = d.z;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-    if (d.age > 0.05 && inKilnAt(d.x, d.y, d.z)) {
-      // 890℃: gone in a puff of steam before it lands
-      if (Math.random() < 0.2) kilnPuff(d.x, d.y, d.z);
+    if (inKilnAt(d.x, d.y, d.z)) {
+      // 890℃: gone in a puff of steam the moment it's out
+      if (Math.random() < 0.035) kilnPuff(d.x, d.y, d.z);
       if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
       if (steamLineT <= 0) { steamLineT = 6; sayMe(pickFrom(KILN_STEAM, ''), 2.2); }
       d.gone = true; gone = true; continue;
@@ -3524,7 +3529,7 @@ function updatePee(dt) {
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
-  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true, gold: superPee });
+  if (pee.on && drops.length < PEE_N && !inKilnAt(player.pos.x + fx * nz, noseY, player.pos.z + fz * nz)) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true, gold: superPee });
   const runs = [[], []]; // stretches of one colour, plain and golden
   for (let i = 0, a = 0; i < drops.length; i++) if (i + 1 === drops.length || drops[i + 1].gold !== drops[i].gold) { runs[drops[i].gold ? 1 : 0].push(a || i + 1 < drops.length ? drops.slice(a, i + 1) : drops); a = i + 1; }
   fillTube(PLAYER_TUBE, runs[0], giantK(0.55)); fillTube(GOLD_TUBE, runs[1], 1.7 * giantK(0.55));
@@ -3534,7 +3539,7 @@ function updatePee(dt) {
   for (let i = splashes.length - 1; i >= 0; i--) {
     const s3 = splashes[i];
     s3.vy -= 30 * dt; s3.x += s3.vx * dt; s3.y += s3.vy * dt; s3.z += s3.vz * dt;
-    if (s3.y < GROUND_TOP && s3.y < groundAt(s3.x, s3.z)) { splashes[i] = splashes[splashes.length - 1]; splashes.pop(); continue; }
+    if (inKilnAt(s3.x, s3.y, s3.z) || s3.y < GROUND_TOP && s3.y < groundAt(s3.x, s3.z)) { splashes[i] = splashes[splashes.length - 1]; splashes.pop(); continue; }
     dummy.position.set(s3.x, s3.y, s3.z); dummy.scale.setScalar(s3.s * 1.6); dummy.updateMatrix();
     if (s3.gold) goldSplashMesh.setMatrixAt(ng++, dummy.matrix); else splashMesh.setMatrixAt(n++, dummy.matrix);
   }
@@ -3627,9 +3632,12 @@ const heatMats = [];
 // wreckage: chunks of wall, roof slabs, bricks and clay thrown out of the bathhouse
 const CHUNK_N = 190, chunks = [], flyers = [];
 const chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), CHUNK_N);
-chunkMesh.count = 0; chunkMesh.visible = false; chunkMesh.frustumCulled = false; chunkMesh.castShadow = true; chunkMesh.userData.dyn = chunkMesh.userData.noGold = true; scene.add(chunkMesh);
+chunkMesh.count = 0; chunkMesh.visible = false; chunkMesh.frustumCulled = false; chunkMesh.castShadow = true; chunkMesh.userData.dyn = true; patchGold(chunkMesh.material); scene.add(chunkMesh);
+// wreckage was made after the town was given its gold, so it gets its own gildable materials
+const gildable = root => { const M = new Map(), one = m => { if (!M.has(m)) { const k = m.clone(); patchGold(k); M.set(m, k); } return M.get(m); }; root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); }); };
 const inBath = (x, z) => x > BATH.fp.x0 && x < BATH.fp.x1 && z > BATH.fp.z0 && z < BATH.fp.z1;
 function updateWreck(dt) {
+  if (ruin.visible) ruin.userData.soot.material.opacity = 1 - 0.8 * (BATH.fp.gold || 0); // gilding covers the soot
   if (chunks.length) {
     let n = 0;
     for (let i = chunks.length - 1; i >= 0; i--) {
@@ -3669,9 +3677,9 @@ const ruin = new THREE.Group();
   for (const x of [F.x0 + 0.25, F.x1 - 0.25]) for (let k = 0; k < 20; k++) stump(x, F.z0 + 1.3 + k * 1.6, 0.49, 1.6, hgt(k, 20));
   for (let k = 0; k < 26; k++) { const a = k / 26 * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.42) continue; const h = rand(0.5, 1.7), b = box(1.6, h, 0.5, pick([0xa0522d, 0x7a3a1c, 0x5a2a14]), K.x + Math.cos(a) * K.R * 0.97, y + h / 2, K.z + Math.sin(a) * K.R * 0.97, ruin); b.rotation.y = Math.PI / 2 - a; }
   for (let k = 0; k < 46; k++) { const x = rand(F.x0 + 1.5, F.x1 - 1.5), z = rand(F.z0 + 1.5, F.z1 - 4.5), q = rand(0.25, 0.8), b = box(q * 1.5, q * 0.6, q, pick([0xf2e6cf, 0xd9d0bf, 0xb5533c, 0x8e3b2a, 0x4a4038, 0xa0522d]), x, y + q * 0.3, z, ruin); b.rotation.y = rand(0, 3); }
-  packNode(ruin);
+  packNode(ruin); gildable(ruin);
   const soot = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-  soot.rotation.x = -Math.PI / 2; soot.position.set(K.x + 5, y + 0.08, K.z + 5); soot.scale.setScalar(0.8); ruin.add(soot);
+  soot.rotation.x = -Math.PI / 2; soot.position.set(K.x + 5, y + 0.08, K.z + 5); soot.scale.setScalar(0.8); ruin.add(soot); ruin.userData.soot = soot;
   ruin.visible = false; ruin.traverse(o => { o.userData.dyn = true; }); scene.add(ruin);
 }
 const RUIN_LINES = ['엄... 자다가 하늘 날았어 줴줴이야', '요이 찜질방 지붕 어디 갔어?! 줴줴이야', '예 불가마 온도 좀 낮추라고 했잖아 줴줴이야', '엄... 식혜 아직 남았는데 줴줴이야', '요이 2층이 옥상 됐네 줴줴이야'];
@@ -3701,7 +3709,7 @@ function blowBathhouse() {
     chunks.push({ x, y: U.y + rand(1, 9), z, vx: dx / d * o + rand(-5, 5), vy: rand(12, 40), vz: dz / d * o + rand(-5, 5), sx: big ? rand(3, 6) : rand(0.6, 1.8), sy: big ? rand(0.5, 0.8) : rand(0.4, 1), sz: big ? rand(2.5, 5) : rand(0.6, 1.6),
       rx: 0, ry: rand(0, 6), rz: 0, w: rand(-7, 7), t: 0, life: rand(7, 12), still: false, c: C[big ? k % 4 : k % C.length] });
   }
-  const fly = (o, a, b, T, up, r) => { o.position.set(...a); o.traverse(q => { q.userData.dyn = true; if (q.isMesh) q.castShadow = true; }); scene.add(o); flyers.push({ o, a, b, T, up, r, t: 0 }); };
+  const fly = (o, a, b, T, up, r) => { o.position.set(...a); if (o !== sign) gildable(o); o.traverse(q => { q.userData.dyn = true; if (q.isMesh) q.castShadow = true; }); scene.add(o); flyers.push({ o, a, b, T, up, r, t: 0 }); };
   const ch = new THREE.Group(); cyl(1.35, 1.8, 22, 0xb5533c, 0, 0, 0, ch, 14); for (const y of [9.8, 7]) cyl(1.45, 1.45, 0.7, 0xffffff, 0, y, 0, ch, 14); cyl(1.55, 1.55, 0.6, 0x8e3b2a, 0, 11, 0, ch, 14);
   fly(ch, [cx + 15, 31.5, F.z0 + 4], [cx + 22, 1.7, -31], 2.6, 26, [Math.PI * 2, 0.4, -Math.PI / 2]); // ends up lying along the road
   const tank = new THREE.Group(); cyl(2, 2, 3, 0x3f9bff, 0, 0, 0, tank, 16); cyl(2.1, 2.1, 0.3, 0x2f6f8f, 0, 1.6, 0, tank, 16);
