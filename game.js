@@ -12,7 +12,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- renderer / scene ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { window.gameFail?.('gl'); throw e; } // no 3D on this device: say so instead of loading forever
+{ // the graphics driver gave up mid-game: it usually comes back by itself, if not offer a reload
+  let lostT = 0;
+  canvas.addEventListener('webglcontextlost', () => { clearTimeout(lostT); lostT = setTimeout(() => window.gameFail?.('lost'), 4000); });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostT); window.gameFail?.(null); });
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.6 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; // redrawn every other frame, see frame()
 renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -1702,8 +1709,8 @@ scene.add(P.root);
 const player = { pos: new THREE.Vector3(0, 0, 18), vy: 0, ground: true, face: Math.PI, speed: 0 };
 P.root.position.copy(player.pos);
 let yaw = 0, pitch = 0.32, camDist = 16, fp = true, paused = false;
-const opts = { vol: 80, sens: 1, gfx: 'hi', view: '1' };
-try { Object.assign(opts, JSON.parse(localStorage.getItem('golden-opts') || '{}')); } catch (_) {}
+const opts = { mus: 80, sfx: 80, sens: 1, gfx: 'hi', view: '1' };
+try { const o = JSON.parse(localStorage.getItem('golden-opts') || '{}'); if ('vol' in o) { o.mus ??= o.vol; o.sfx ??= o.vol; delete o.vol; } Object.assign(opts, o); } catch (_) {} // (there used to be one volume for everything)
 const saveOpts = () => { try { localStorage.setItem('golden-opts', JSON.stringify(opts)); } catch (_) {} };
 const pitchRange = () => fp && started ? [-1.2, 1.2] : [0.05, 1.25];
 
@@ -4634,13 +4641,19 @@ requestAnimationFrame(frame);
 
 // ---------- settings (top-right gear) and in-game exit ----------
 function dprCap() { return opts.gfx === 'lo' ? Math.min(DPR_MAX, 1) : DPR_MAX; }
-function applyVol() { if (master) master.gain.value = (opts.vol / 100) ** 1.5 * 1.4; menuMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.9); gameMusic.volume = Math.min(1, (opts.vol / 100) ** 1.5 * 0.5); }
+function applyVol() {
+  if (master) master.gain.value = (opts.sfx / 100) ** 1.5 * 1.4;
+  const m = (opts.mus / 100) ** 1.5;
+  menuMusic.volume = Math.min(1, m * 0.9); gameMusic.volume = Math.min(1, m * 0.5);
+  menuMusic.muted = gameMusic.muted = !m; // iPhones ignore .volume, but they do mute
+}
 function applyGfx() {
   sun.castShadow = opts.gfx !== 'lo';
   const c = dprCap(); if (Math.abs(dpr - c) > 0.01 && (dpr > c || opts.gfx !== 'lo')) { dpr = c; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
 }
 function syncSet() {
-  $('sVol').value = opts.vol; $('oVol').textContent = opts.vol;
+  $('sMus').value = opts.mus; $('oMus').textContent = opts.mus || '끔';
+  $('sSfx').value = opts.sfx; $('oSfx').textContent = opts.sfx || '끔';
   $('sSens').value = Math.round(opts.sens * 100); $('oSens').textContent = opts.sens.toFixed(1);
   for (const b of $('sGfx').children) b.classList.toggle('sel', b.dataset.v === opts.gfx);
   for (const b of $('sView').children) b.classList.toggle('sel', b.dataset.v === opts.view);
@@ -4653,7 +4666,8 @@ function stopMove() { keys.clear(); joyId = lookId = null; joy.style.display = '
 tap($('gear'), () => openSet(!setPanel.classList.contains('on')));
 $('setClose').addEventListener('click', () => openSet(false));
 setPanel.addEventListener('pointerdown', e => { if (e.target === setPanel) openSet(false); });
-$('sVol').addEventListener('input', e => { opts.vol = +e.target.value; applyVol(); syncSet(); saveOpts(); });
+for (const [id, k] of [['sMus', 'mus'], ['sSfx', 'sfx']]) $(id).addEventListener('input', e => { opts[k] = +e.target.value; applyVol(); syncSet(); saveOpts(); });
+$('sSfx').addEventListener('change', () => beep(660, 990, 0.12, 'triangle', 0.08)); // hear how loud that is
 $('sSens').addEventListener('input', e => { opts.sens = e.target.value / 100; syncSet(); saveOpts(); });
 $('sGfx').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v) return; opts.gfx = v; applyGfx(); syncSet(); saveOpts(); });
 $('sView').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) setView(v === '1'); });

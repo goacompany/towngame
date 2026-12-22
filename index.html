@@ -177,12 +177,16 @@ body.cmtOpen #gear{display:none}
 body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
 #set,#ask{display:none;z-index:40;background:rgba(29,36,51,.55)}
 #set.on,#ask.on{display:grid}
+#fail{display:none;z-index:60;background:#1d2433}
+#fail.on{display:grid}
+#fail p{line-height:1.5;word-break:keep-all}
 .panel{background:#fff;border:4px solid var(--ink);border-radius:22px;box-shadow:0 6px 0 var(--ink);padding:18px 26px 20px;min-width:min(440px,90vw);max-height:92vh;overflow:auto;text-align:left}
 .panel h2{margin:0 0 12px;text-align:center;font:30px "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
 .row{display:flex;align-items:center;gap:14px;margin:10px 0;font-size:19px}
 .row>span{width:96px;flex:none}
 .row input[type=range]{flex:1;accent-color:#f2b705;height:30px}
 .row output{width:46px;text-align:right}
+@media (max-height:440px){#set .panel{padding-top:10px;padding-bottom:12px}#set h2{margin:0 0 2px;font-size:23px}#set .row{margin:4px 0;font-size:17px}#set .row input[type=range]{height:26px}#set .seg .btn{height:36px;font-size:16px}#set .acts{margin-top:8px}#set .acts .btn{height:42px}}
 .seg{display:flex;gap:8px;flex:1}
 .seg .btn{flex:1;height:44px;font-size:17px}
 .seg .btn.sel{background:var(--sun)}
@@ -315,7 +319,8 @@ body.desk .touchonly{display:none}
 <div id="set" class="screen">
   <div class="panel">
     <h2>설정</h2>
-    <div class="row"><span>음량</span><input type="range" id="sVol" min="0" max="100" step="5"><output id="oVol"></output></div>
+    <div class="row"><span>배경음</span><input type="range" id="sMus" min="0" max="100" step="5" aria-label="배경음 크기"><output id="oMus"></output></div>
+    <div class="row"><span>효과음</span><input type="range" id="sSfx" min="0" max="100" step="5" aria-label="효과음 크기"><output id="oSfx"></output></div>
     <div class="row"><span>시점 감도</span><input type="range" id="sSens" min="40" max="200" step="10"><output id="oSens"></output></div>
     <div class="row"><span>그래픽</span><div class="seg" id="sGfx"><button class="btn" data-v="hi">좋게</button><button class="btn" data-v="lo">빠르게</button></div></div>
     <div class="row"><span>시점</span><div class="seg" id="sView"><button class="btn" data-v="1">1인칭</button><button class="btn" data-v="3">3인칭</button></div></div>
@@ -338,6 +343,29 @@ body.desk .touchonly{display:none}
   </div>
 </div>
 
+<div id="fail" class="screen" role="alert">
+  <div class="panel">
+    <h2 id="failT"></h2>
+    <p id="failP"></p>
+    <div class="acts"><button class="btn" id="failGo">다시 시도</button></div>
+  </div>
+</div>
+<script>
+// if the game can't run here, say why (kept out of game.js so it works even when that never loads)
+{
+  const el = id => document.getElementById(id), T = {
+    gl: ['이 기기에서는 3D를 켤 수 없어요', '브라우저를 최신 버전으로 업데이트하거나 크롬, 사파리, 엣지로 열어 주세요. 컴퓨터라면 브라우저 설정에서 "하드웨어 가속"을 켜 보세요.'],
+    load: ['게임을 불러오지 못했어요', '인터넷 연결을 확인하고 다시 시도해 주세요. 계속 안 되면 브라우저를 최신 버전으로 업데이트해 주세요.'],
+    lost: ['3D 화면이 멈췄어요', '다른 앱이나 탭을 닫고 다시 시도해 주세요. 설정에서 그래픽을 "빠르게"로 바꾸면 덜 멈춰요.'],
+  };
+  window.gameFail = k => { if (k && el('fail').classList.contains('on')) return; if (k) { el('failT').textContent = T[k][0]; el('failP').textContent = T[k][1]; } el('fail').classList.toggle('on', !!k); };
+  el('failGo').addEventListener('click', () => location.reload());
+  addEventListener('error', e => {
+    if (el('loading').classList.contains('done')) return; // it did start: not our business
+    if (e.target?.tagName === 'SCRIPT' || /game\.js|three|model\.js/.test(e.filename || '')) gameFail('load');
+  }, true);
+}
+</script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 <script type="module" src="game.js"></script>
 </body>
