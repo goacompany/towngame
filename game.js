@@ -14,7 +14,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.6 : 2));
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; // redrawn every other frame, see frame()
 renderer.shadowMap.type = isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
@@ -44,6 +44,7 @@ Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, n
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
 const SUN_OFF = new THREE.Vector3(50, 90, 35);
+const SUN_D = SUN_OFF.clone().normalize(), SUN_R = new THREE.Vector3(0, 1, 0).cross(SUN_D).normalize(), SUN_U = SUN_D.clone().cross(SUN_R);
 
 // ---------- helpers ----------
 const mats = new Map();
@@ -132,6 +133,7 @@ const POOLS = [
   { x0: -116, x1: -112, z0: -5, z1: -0.5, floor: -2.2, water: -0.35, kind: 'bath', bath: '열탕' },
   { x0: -108, x1: -102, z0: -5, z1: -0.5, floor: -2.2, water: -0.35, kind: 'bath', bath: '냉탕' },
 ];
+const GROUND_TOP = Math.max(0.35, ...POOLS.map(q => q.floor + 0.05)); // groundAt never returns more than this
 const poolAt = (x, z) => POOLS.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || null;
 // roads that stop at the park: the cross streets z = ±30 between x 96 and 144
 const roadCut = (axis, r) => axis === 'z' && Math.abs(r) === 30 ? [WP.cut] : [];
@@ -397,20 +399,20 @@ for (const r of ROADS) for (const axis of ['x', 'z']) {
 }
 scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wirePts), wireM));
 // traffic lights at each crossing corner
-const trafficLights = [];
+const trafficLights = [], lampG = new THREE.CircleGeometry(0.38, 16);
+const lamps = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial(), ROADS.length * ROADS.length * 3); let lampN = 0;
+lamps.userData.dyn = true; lamps.frustumCulled = false; scene.add(lamps);
 for (const x of ROADS) for (const z of ROADS) {
   const px = x + Math.sign(x) * (RW / 2 + 1.2), pz = z - Math.sign(z) * (RW / 2 + 1.2);
   const g = new THREE.Group();
   cyl(0.22, 0.25, 7, 0x2f3540, 0, 3.5, 0, g, 8);
   box(1.2, 3.2, 1, 0x1f242c, 0, 7.6, 0, g);
-  const lights = [0xff3b30, 0xffcc00, 0x34c759].map((c, i) => {
-    const m = new THREE.MeshBasicMaterial({ color: 0x333333 });
-    const s = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), m); s.position.set(0, 8.6 - i * 1, 0.52); g.add(s);
-    return { m, c };
-  });
   g.position.set(px, 0, pz); g.rotation.y = Math.atan2(-Math.sign(x), -Math.sign(z)) ; scene.add(g);
   addCol(px, pz, 0.6, 0.6);
-  trafficLights.push({ lights, off: (x > 0) === (z > 0) ? 0 : 5 });
+  g.updateMatrixWorld();
+  const lm = new THREE.Matrix4();
+  for (let i = 0; i < 3; i++) lamps.setMatrixAt(lampN + i, lm.makeTranslation(0, 8.6 - i, 0.52).premultiply(g.matrixWorld));
+  trafficLights.push({ i0: lampN, on: -1, off: (x > 0) === (z > 0) ? 0 : 5 }); lampN += 3;
 }
 
 // trees in the yards between houses and at the back
@@ -809,7 +811,7 @@ function kilnPuff(x, y, z) {
   const s = kilnSteam[kilnSteamI++ % kilnSteam.length];
   Object.assign(s, { t: 0, x, y, z, vx: rand(-1.2, 1.2), vz: rand(-1.2, 1.2), r: rand(0.5, 0.9) }); s.m.visible = true;
 }
-function inKilnAt(x, y, z) { const K = BATH.kiln, U = BATH.up; return !!K && y > U.y - 0.3 && y < U.y + 7.6 && Math.hypot(x - K.x, z - K.z) < K.r + 0.7; }
+function inKilnAt(x, y, z) { const K = BATH.kiln, U = BATH.up; return !!K && y > U.y - 0.3 && y < U.y + 7.6 && (x - K.x) ** 2 + (z - K.z) ** 2 < (K.r + 0.7) ** 2; }
 function updateBath(dt) {
   sizzleT -= dt; steamLineT -= dt;
   for (const s of kilnSteam) {
@@ -1289,6 +1291,58 @@ function palm(x, z, s = 1, parent = scene) {
   }
 }
 
+// Merge a node's child meshes into as few draws as possible. Plain-coloured ones all share one vertex-coloured material.
+// `base` is an optional 6-material box (head / torso): its children's geometry is folded in and its painted front (slot 4) stays a separate group.
+const bakeM = new THREE.Matrix4(), bakeN = new THREE.Matrix3(), bakeV = new THREE.Vector3();
+const charVC = new THREE.MeshLambertMaterial({ vertexColors: true });
+const bakePlain = m => m.isMeshLambertMaterial && !m.map && !m.vertexColors && !m.transparent && !m.flatShading && m.side === THREE.FrontSide && m.emissive.getHex() === 0;
+function bakeParts(parts) { // [{ g, mx (Matrix4 | null), i0, n, color }], in the order they should land in the index buffer
+  let nv = 0, ni = 0; for (const p of parts) { nv += p.g.attributes.position.count; ni += p.n; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3).fill(1), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let vo = 0, io = 0; const v = bakeV;
+  for (const { g, mx, i0, n, color } of parts) {
+    const Q = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
+    if (mx) bakeN.getNormalMatrix(mx);
+    for (let i = 0; i < Q.count; i++) {
+      const k = (vo + i) * 3;
+      v.fromBufferAttribute(Q, i); if (mx) v.applyMatrix4(mx); pos[k] = v.x; pos[k + 1] = v.y; pos[k + 2] = v.z;
+      v.fromBufferAttribute(N, i); if (mx) v.applyMatrix3(bakeN).normalize(); nor[k] = v.x; nor[k + 1] = v.y; nor[k + 2] = v.z;
+      if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+      if (color) { col[k] = color.r; col[k + 1] = color.g; col[k + 2] = color.b; }
+    }
+    for (let i = 0; i < n; i++) idx[io + i] = I.getX(i0 + i) + vo;
+    vo += Q.count; io += n;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  return g;
+}
+function packNode(node, base = null, keep = []) {
+  const groups = new Map(), put = (material, part) => { const key = bakePlain(material) ? charVC : material; if (key === charVC) part.color = material.color; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(part); };
+  if (base) put(base.material[0], { g: base.geometry, mx: base === node ? null : (base.updateMatrix(), base.matrix.clone()), i0: 0, n: 24 });
+  const gone = [];
+  for (const m of node.children) {
+    if (m === base || !m.isMesh || m.children.length || Array.isArray(m.material) || keep.includes(m) || !m.geometry.index) continue;
+    if (base && !bakePlain(m.material) && m.material !== base.material[0]) continue;
+    m.updateMatrix(); put(m.material, { g: m.geometry, mx: m.matrix.clone(), i0: 0, n: m.geometry.index.count }); gone.push(m);
+  }
+  if (base) {
+    // box faces go +x -x +y -y +z -z, six indices each; +z is the painted front
+    const F = base.geometry, mx = base === node ? null : base.matrix.clone(), first = [...groups.values()][0];
+    first.push({ g: F, mx, i0: 30, n: 6, color: first[0].color });
+    const parts = [], list = [...groups], mats6 = Array(6).fill(list[0][0]), spans = []; let at = 0;
+    list.forEach(([m, ps], k) => { let n = 0; for (const p of ps) { parts.push(p); n += p.n; } spans.push([at, n, k]); mats6[k] = m; at += n; });
+    parts.push({ g: F, mx, i0: 24, n: 6 }); spans.push([at, 6, 4]); mats6[4] = base.material[4];
+    base.geometry = bakeParts(parts); for (const [a, n, k] of spans) base.geometry.addGroup(a, n, k);
+    base.material = mats6; base.castShadow = base.receiveShadow = true;
+    if (base !== node) { base.position.set(0, 0, 0); base.rotation.set(0, 0, 0); base.scale.set(1, 1, 1); }
+  } else for (const [material, parts] of groups) {
+    const m = new THREE.Mesh(bakeParts(parts), material); m.castShadow = m.receiveShadow = true; node.add(m);
+  }
+  for (const m of gone) node.remove(m);
+}
 // clouds
 const clouds = [];
 {
@@ -1301,6 +1355,7 @@ const clouds = [];
       const s = new THREE.Mesh(sg, cm); const r = rand(5, 9);
       s.scale.set(r, r * 0.7, r); s.position.set(k * 7 - n * 3.5, rand(-1, 2), rand(-3, 3)); g.add(s);
     }
+    packNode(g); for (const o of g.children) o.castShadow = o.receiveShadow = false;
     g.position.set(rand(-320, 320), rand(70, 110), rand(-320, 320));
     g.traverse(o => o.userData.dyn = true);
     scene.add(g); clouds.push(g);
@@ -1339,45 +1394,68 @@ const peeBoxes = new Map(), PBG = 8;
 }
 
 // ---------- merge static scenery (far fewer draw calls on phones) ----------
-// Everything plain-coloured is merged per 60x60 patch of town into a few vertex-coloured meshes,
-// so patches out of view (or out of the shadow camera) are skipped entirely.
+// Everything plain-coloured is merged per patch of town into a few meshes: colour AND glow are baked per vertex and
+// flat shading into the normals, so the only things that split a patch are side / shadow flags. Patches out of view
+// (or out of the shadow camera) are skipped entirely; tiny bits go in their own meshes that fade out of the draw list far away.
+const detailCells = [];
 {
+  const CELL = 80, TINY = 0.6;
   scene.updateMatrixWorld(true);
-  const buckets = new Map(), victims = [], sph = new THREE.Sphere(), col = new THREE.Color();
+  const buckets = new Map(), victims = [], sph = new THREE.Sphere();
   scene.traverse(o => {
     if (!o.isMesh || o.userData.dyn || Array.isArray(o.material) || o.isInstancedMesh) return;
     const m = o.material;
     if (!m.isMeshLambertMaterial || m.map || m.vertexColors || m.transparent) return;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     sph.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
-    const cell = sph.radius > 80 ? 'big' : Math.floor((sph.center.x + 60) / 120) + ',' + Math.floor((sph.center.z + 60) / 120);
-    const key = [cell, m.emissive.getHexString(), m.side, m.flatShading ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0].join('|');
-    if (!buckets.has(key)) buckets.set(key, { m, cast: o.castShadow, recv: o.receiveShadow, parts: [] });
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const tiny = sph.radius < TINY;
+    const cell = sph.radius > 60 ? 'big' : Math.floor(sph.center.x / CELL + 0.5) + ',' + Math.floor(sph.center.z / CELL + 0.5);
+    const cast = o.castShadow && !(tiny && sph.radius < 0.25);
+    const key = [cell, m.side, cast ? 1 : 0, o.receiveShadow ? 1 : 0, tiny ? 1 : 0].join('|');
+    if (!buckets.has(key)) buckets.set(key, { side: m.side, cast, recv: o.receiveShadow, tiny, parts: [] });
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    buckets.get(key).parts.push([g, m.color]);
+    if (m.flatShading) g.computeVertexNormals(); // unshared vertices: one normal per face
+    buckets.get(key).parts.push([g, m]);
     victims.push(o);
   });
-  for (const { m, cast, recv, parts } of buckets.values()) {
+  const mats2 = new Map();
+  const staticMat = (side, recv) => {
+    const k = side + '|' + recv; if (mats2.has(k)) return mats2.get(k);
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'attribute vec3 aGlow;\nvarying vec3 vGlow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow;');
+      sh.fragmentShader = 'varying vec3 vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
+    };
+    mats2.set(k, m); return m;
+  };
+  for (const { side, cast, recv, tiny, parts } of buckets.values()) {
     let n = 0; for (const [g] of parts) n += g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cs = new Float32Array(n * 3);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cs = new Float32Array(n * 3), em = new Uint16Array(n * 3);
     let k = 0;
-    for (const [g, c] of parts) {
-      const cnt = g.attributes.position.count;
+    for (const [g, m] of parts) {
+      const cnt = g.attributes.position.count, c = m.color, e = m.emissive, ei = m.emissiveIntensity * 65535;
       pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3);
-      for (let i = 0; i < cnt; i++) { cs[(k + i) * 3] = c.r; cs[(k + i) * 3 + 1] = c.g; cs[(k + i) * 3 + 2] = c.b; }
+      for (let i = k * 3; i < (k + cnt) * 3; i += 3) {
+        cs[i] = c.r; cs[i + 1] = c.g; cs[i + 2] = c.b;
+        em[i] = Math.min(65535, e.r * ei); em[i + 1] = Math.min(65535, e.g * ei); em[i + 2] = Math.min(65535, e.b * ei);
+      }
       k += cnt; g.dispose();
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(cs, 3));
+    geo.setAttribute('aGlow', new THREE.BufferAttribute(em, 3, true));
     geo.computeBoundingSphere();
-    const mm = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: m.emissive, side: m.side, flatShading: m.flatShading });
-    const mesh = new THREE.Mesh(geo, mm); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
+    const mesh = new THREE.Mesh(geo, staticMat(side, recv)); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
     scene.add(mesh);
+    if (tiny) detailCells.push({ m: mesh, x: geo.boundingSphere.center.x, z: geo.boundingSphere.center.z, r: geo.boundingSphere.radius });
   }
   for (const o of victims) o.parent.remove(o);   // removed meshes keep their matrixWorld, so camera raycasts still work
+  // the groups those meshes lived in are empty now: drop them, or three.js walks them all every frame
+  const prune = o => { for (const c of [...o.children]) prune(c); if (o.type === 'Group' && !o.children.length && !o.userData.dyn && o.parent) o.parent.remove(o); };
+  for (const o of [...scene.children]) prune(o);
 }
 
 // ---------- blocky characters ----------
@@ -1461,38 +1539,6 @@ function torsoFront(o) {
   });
 }
 const charHeadG = new THREE.BoxGeometry(1.3, 1.3, 1.3);
-// merge a node's plain child meshes that share a material into one mesh (fewer draw calls per villager)
-const bakeM = new THREE.Matrix4(), bakeN = new THREE.Matrix3();
-function bakeChildren(node, keep) {
-  const groups = new Map();
-  for (const m of node.children) {
-    if (!m.isMesh || m.children.length || Array.isArray(m.material) || keep.includes(m) || !m.geometry.index) continue;
-    if (!groups.has(m.material)) groups.set(m.material, []);
-    groups.get(m.material).push(m);
-  }
-  for (const [material, list] of groups) {
-    if (list.length < 2) continue;
-    let nv = 0, ni = 0;
-    for (const m of list) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
-    let vo = 0, io = 0; const v = new THREE.Vector3();
-    for (const m of list) {
-      m.updateMatrix(); bakeM.copy(m.matrix); bakeN.getNormalMatrix(bakeM);
-      const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
-      for (let i = 0; i < P.count; i++) {
-        v.fromBufferAttribute(P, i).applyMatrix4(bakeM); pos.set([v.x, v.y, v.z], (vo + i) * 3);
-        v.fromBufferAttribute(N, i).applyMatrix3(bakeN).normalize(); nor.set([v.x, v.y, v.z], (vo + i) * 3);
-        if (U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
-      }
-      for (let i = 0; i < I.count; i++) idx[io + i] = I.getX(i) + vo;
-      vo += P.count; io += I.count; node.remove(m);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-    const merged = new THREE.Mesh(g, material); merged.castShadow = true; node.add(merged);
-  }
-}
 function makeChar(o) {
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -1566,7 +1612,8 @@ function makeChar(o) {
     for (const s of [-1, 1]) { const m = new THREE.Mesh(bg, pantsM); m.scale.set(0.92, 1.0, 0.85); m.position.set(s * 0.5, 0, 0); m.castShadow = true; butt.add(m); }
     const mid = new THREE.Mesh(bg, pantsM); mid.scale.set(1.0, 0.8, 0.6); mid.position.set(0, 0.1, 0.3); mid.castShadow = true; butt.add(mid);
   }
-  for (const node of [body, head, ...arms, ...legs, butt]) if (node) bakeChildren(node, [torso, head, belly]);
+  packNode(body, torso, [head, belly]); packNode(head, head);
+  for (const node of [...arms, ...legs, butt]) if (node) packNode(node);
   return { o, root, body, head, arms, legs, butt, belly, faceOpen, faceBlink, phase: Math.random() * 6, blinkT: rand(1, 4) };
 }
 function animChar(c, dt, speed, air) {
@@ -1694,6 +1741,8 @@ const NPCS = [
     lines: ['요이 식혜 시원한 거 있어 줴줴이야', '엄... 맥반석 계란 세 개 천 원 줴줴이야', '예 미역국 라면도 돼 줴줴이야'], path: [[-109, -14.6]] },
 ];
 const bubbleBox = $('bubbles');
+// a hidden villager or car doesn't need its bones recomputed
+const skipHidden = o => { const up = o.updateMatrixWorld; o.updateMatrixWorld = function (f) { if (this.visible) up.call(this, f); }; };
 const npcs = NPCS.map((d, i) => {
   if (d.pj) { d.o.pattern = starPattern('#9cc9f0', '#ffffff'); d.o.pantsPattern = d.o.pattern; }
   const c = makeChar(d.o);
@@ -1701,7 +1750,9 @@ const npcs = NPCS.map((d, i) => {
     const tw = mat(0xfff8f0);
     box(1.5, 0.35, 1.5, tw, 0, 0.78, 0, c.head);
     for (const sx of [-1, 1]) { const e = cyl(0.3, 0.3, 0.5, tw, sx * 0.62, 0.72, 0.1, c.head, 10); e.rotation.z = Math.PI / 2; }
+    packNode(c.head);
   }
+  skipHidden(c.root);
   const start = d.path[0];
   c.root.position.set(start[0], 0, start[1]); scene.add(c.root);
   const el = document.createElement('div'); el.className = 'bub' + (i % 2 ? ' red' : '');
@@ -1727,7 +1778,7 @@ function makeCar(color) {
     box(0.7, 0.4, 0.1, 0xff3b30, s * 1.2, 1.4, -3.52, k, false);
     for (const z of [-2.2, 2.2]) { const w = cyl(0.75, 0.75, 0.6, 0x1b1b1b, s * 1.7, 0.75, z, k, 14); w.rotation.z = Math.PI / 2; }
   }
-  bakeChildren(k, []);
+  packNode(k);
   // the driver: a proper villager, sitting, leaning out of the window with an arm on the sill
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const hat = Math.random() < 0.3;
@@ -1750,7 +1801,7 @@ function makeCar(color) {
   for (const l of ch.legs) l.visible = false; ch.arms[0].visible = false; if (ch.butt) ch.butt.visible = false; // hidden inside the car anyway
   g.add(dr);
   g.drv = { root: dr, head: ch.head, ch }; // plain property: Object3D.clone() JSON-copies userData
-  scene.add(g); return g;
+  skipHidden(g); scene.add(g); return g;
 }
 const CAR_SHIRTS = [0xffffff, 0x2f80ed, 0xe53935, 0x41b883, 0xffc93c, 0x8e5aa8];
 function loopPath(half, r, cw) {
@@ -2055,7 +2106,8 @@ const calyx = new THREE.InstancedMesh(flowerGeo(FLOWER.base), vcMat, BLOOM_MAX);
 const centers = new THREE.InstancedMesh(flowerGeo(FLOWER.disc), vcMat, BLOOM_MAX);
 const stems = new THREE.InstancedMesh(flowerGeo(FLOWER.stem), vcMat, BLOOM_MAX);
 const FLOWER_MESHES = [blooms, calyx, centers, stems];
-for (const m of FLOWER_MESHES) { m.count = 0; m.userData.dyn = true; m.castShadow = m === blooms; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+const FLOWER_SPH = new THREE.Sphere(); { const b = new THREE.Box3(); for (const q of flowerBeds) b.expandByPoint(new THREE.Vector3(q.x, 1, q.z)); b.getBoundingSphere(FLOWER_SPH); FLOWER_SPH.radius += 7; }
+for (const m of FLOWER_MESHES) { m.count = 0; m.userData.dyn = true; m.castShadow = m === blooms; m.receiveShadow = true; m.boundingSphere = FLOWER_SPH; scene.add(m); }
 // per-instance open amount: size the morph texture for every slot up front
 const morphProxy = { morphTargetInfluences: [0] };
 blooms.count = BLOOM_MAX; for (let i = 0; i < BLOOM_MAX; i++) blooms.setMorphAt(i, morphProxy); blooms.count = 0;
@@ -2380,8 +2432,9 @@ const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 // after the golden pot, the player's stream turns into the same polished metallic gold as the pot
 const goldPeeMat = brightMatcap(new THREE.MeshMatcapMaterial({ matcap: goldCap, side: THREE.DoubleSide })); goldPeeMat.color.setRGB(1.3, 1.1, 0.55);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
-const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N };
+const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N, mesh: streamMesh };
 // a second tube for villagers peeing back at the player
+const RCOS = Array.from({ length: RING }, (_, j) => Math.cos(j / RING * Math.PI * 2)), RSIN = Array.from({ length: RING }, (_, j) => Math.sin(j / RING * Math.PI * 2));
 const ENEMY_N = 700;
 const ENEMY_TUBE = (() => {
   const geo = new THREE.BufferGeometry(), pos = new Float32Array(ENEMY_N * RING * 3), nor = new Float32Array(ENEMY_N * RING * 3), idx = new Uint32Array(ENEMY_N * RING * 6);
@@ -2389,28 +2442,32 @@ const ENEMY_TUBE = (() => {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.Mesh(geo, peeMat); m.frustumCulled = false; m.userData.dyn = true; m.renderOrder = 2; scene.add(m);
-  return { geo, pos, nor, idx, max: ENEMY_N };
+  return { geo, pos, nor, idx, max: ENEMY_N, mesh: m };
 })();
 // build a tube along each list of drops (each list is one stream, in emission order)
+const near4 = (p, d) => (p.x - d.x) ** 2 + (p.y - d.y) ** 2 + (p.z - d.z) ** 2 < 16;
+// only send the part of a dynamic buffer that's in use
+const sendN = (attr, n) => { attr.clearUpdateRanges(); attr.addUpdateRange(0, n); attr.needsUpdate = true; };
 function fillTube(T, lists, thick) {
+  let any = false; for (const L of lists) if (L.length > 1) any = true;
+  T.mesh.visible = any; if (!any) return; // nothing in the air: nothing to build, upload or draw
   const sPos = T.pos, sNor = T.nor, sIdx = T.idx;
   let rings = 0, vi = 0, ii = 0;
   for (const L of lists) {
     let prevDrawn = false;
     for (let i = 0; i < L.length && rings < T.max; i++) {
-      const d = L[i], prev = L[i - 1], next = L[i + 1];
-      const a = prev && Math.hypot(prev.x - d.x, prev.y - d.y, prev.z - d.z) < 4 ? prev : null;
-      const b = next && Math.hypot(next.x - d.x, next.y - d.y, next.z - d.z) < 4 ? next : null;
+      const d = L[i], prev = i > 0 ? L[i - 1] : null, next = i + 1 < L.length ? L[i + 1] : null;
+      const a = prev && near4(prev, d) ? prev : null, b = next && near4(next, d) ? next : null;
       if (!a && !b) { prevDrawn = false; continue; }
-      const p0 = (a && L[i - 3]) || a || d, p1 = (b && L[i + 3]) || b || d;
-      tA.set(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z).normalize();
-      nA.crossVectors(tA, UP); if (nA.lengthSq() < 1e-6) nA.set(1, 0, 0); nA.normalize();
-      bA.crossVectors(nA, tA);
+      const p0 = (a && i > 2 && L[i - 3]) || a || d, p1 = (b && i + 3 < L.length && L[i + 3]) || b || d;
+      // t: along the stream, n = t x up, m = n x t
+      let tx = p0.x - p1.x, ty = p0.y - p1.y, tz = p0.z - p1.z; const tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      let ax = -tz, az = tx; const al = Math.sqrt(ax * ax + az * az); if (al < 1e-3) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+      const mx = -az * ty, my = az * tx - ax * tz, mz = ax * ty;
       // thin at the source, swelling and rippling as it travels, pinched at the ends
       const r = thick * (0.2 + Math.min(d.age, 0.8) * 0.45) * (1 + Math.sin(d.age * 30 + i * 0.4) * 0.06) * (b ? 1 : 0.6) * (a ? 1 : 0.6);
       for (let j = 0; j < RING; j++) {
-        const ang = j / RING * Math.PI * 2, c = Math.cos(ang), s2 = Math.sin(ang);
-        const nx = nA.x * c + bA.x * s2, ny = nA.y * c + bA.y * s2, nz = nA.z * c + bA.z * s2;
+        const c = RCOS[j], s2 = RSIN[j], nx = ax * c + mx * s2, ny = my * s2, nz = az * c + mz * s2;
         sPos[vi] = d.x + nx * r; sPos[vi + 1] = d.y + ny * r; sPos[vi + 2] = d.z + nz * r;
         sNor[vi] = nx; sNor[vi + 1] = ny; sNor[vi + 2] = nz; vi += 3;
       }
@@ -2425,8 +2482,8 @@ function fillTube(T, lists, thick) {
     }
   }
   T.geo.setDrawRange(0, ii);
-  T.geo.index.needsUpdate = true;
-  T.geo.attributes.position.needsUpdate = true; T.geo.attributes.normal.needsUpdate = true;
+  if (!ii) { T.mesh.visible = false; return; }
+  sendN(T.geo.index, ii); sendN(T.geo.attributes.position, vi); sendN(T.geo.attributes.normal, vi);
 }
 // splash droplets
 const SPL_N = 450;
@@ -2725,6 +2782,16 @@ function pickFleeSpot(n) {
   }
   n.route = null; return false;
 }
+// walls (and house footprints) around a spot, from a padded grid
+const wallGrid = new Map(), WG = 8, NO_WALLS = [];
+function wallsNear(x, z) {
+  if (!wallGrid.size) {
+    const pad = NR + 1, put = c => { for (let i = Math.floor((c.x0 - pad) / WG); i <= Math.floor((c.x1 + pad) / WG); i++) for (let j = Math.floor((c.z0 - pad) / WG); j <= Math.floor((c.z1 + pad) / WG); j++) { const k = i * 1000 + j; if (!wallGrid.has(k)) wallGrid.set(k, []); wallGrid.get(k).push(c); } };
+    for (const c of colliders) put(c);
+    for (const f of footprints) if (!f.open) put({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, house: true }); // the bathhouse is open to everyone
+  }
+  return wallGrid.get(Math.floor(x / WG) * 1000 + Math.floor(z / WG)) || NO_WALLS;
+}
 // shove a villager out of obstacles (and out of houses they weren't in)
 function resolveNPC(n, p) {
   const r = NR - 0.15;
@@ -2742,8 +2809,8 @@ function resolveNPC(n, p) {
     p.x = clamp(p.x, U.x0 + r, U.x1 - r); p.z = clamp(p.z, U.z0 + r, U.z1 - r);
     return;
   }
-  const boxes = n.indoors ? colliders : colliders.concat(footprints.filter(f => !f.open)); // the bathhouse is open to everyone
-  for (const c of boxes) {
+  for (const c of wallsNear(p.x, p.z)) {
+    if (c.house && n.indoors) continue;
     if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
       const dl = p.x - (c.x0 - r), dr = c.x1 + r - p.x, dn = p.z - (c.z0 - r), df = c.z1 + r - p.z;
       const m = Math.min(dl, dr, dn, df);
@@ -3112,61 +3179,64 @@ const pv = new THREE.Vector3(), lastPos = new THREE.Vector3();
 const tA = new THREE.Vector3(), nA = new THREE.Vector3(), bA = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 // static obstacles in a coarse grid so the stream can test against them cheaply
 const GRID = 8, grid = new Map();
-let gridBuilt = false;
+let gridBuilt = false, hitStamp = 0; // hitStamp: marks what this query has already looked at (no Set per drop)
 function buildGrid() {
   for (const c of colliders) for (let gx = Math.floor(c.x0 / GRID); gx <= Math.floor(c.x1 / GRID); gx++) for (let gz = Math.floor(c.z0 / GRID); gz <= Math.floor(c.z1 / GRID); gz++) {
     const k = gx * 1000 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c);
   }
+  // tallest thing in each cell: a drop flying above it skips the whole cell
+  for (const l of grid.values()) { l.top = -Infinity; for (const c of l) l.top = Math.max(l.top, c.h); }
+  for (const l of peeBoxes.values()) { l.top = -Infinity; for (const b of l) l.top = Math.max(l.top, b.y1); }
   gridBuilt = true;
 }
 // first hit (0..1 along the step) of a segment against solid things, or -1
 let blockCar = null;
 function streamBlock(x0, y0, z0, x1, y1, z1) {
   if (!gridBuilt) buildGrid();
-  let best = -1; blockCar = null;
-  const seen = new Set();
-  for (let gx = Math.floor(Math.min(x0, x1) / GRID); gx <= Math.floor(Math.max(x0, x1) / GRID); gx++)
-    for (let gz = Math.floor(Math.min(z0, z1) / GRID); gz <= Math.floor(Math.max(z0, z1) / GRID); gz++) {
-      const list = grid.get(gx * 1000 + gz); if (!list) continue;
-      for (const c of list) {
-        if (seen.has(c)) continue; seen.add(c);
-        if (c.chute && ride.on) continue; // riding it: the stream goes out over the chute
-        // slab test in x/z
-        let t0 = 0, t1 = 1;
-        const dx = x1 - x0, dz = z1 - z0;
-        if (Math.abs(dx) < 1e-9) { if (x0 < c.x0 || x0 > c.x1) continue; }
-        else { let a = (c.x0 - x0) / dx, b = (c.x1 - x0) / dx; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) continue; }
-        if (Math.abs(dz) < 1e-9) { if (z0 < c.z0 || z0 > c.z1) continue; }
-        else { let a = (c.z0 - z0) / dz, b = (c.z1 - z0) / dz; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) continue; }
-        if (y0 + (y1 - y0) * t0 > c.h) continue;
-        if (c.y0 && Math.max(y0 + (y1 - y0) * t0, y0 + (y1 - y0) * t1) < c.y0) continue; // passes underneath
-        if (best < 0 || t0 < best) best = t0;
-      }
+  let best = -1; blockCar = null; hitStamp++;
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, ylo = Math.min(y0, y1), yhi = Math.max(y0, y1);
+  const gx0 = Math.floor(Math.min(x0, x1) / GRID), gx1 = Math.floor(Math.max(x0, x1) / GRID), gz0 = Math.floor(Math.min(z0, z1) / GRID), gz1 = Math.floor(Math.max(z0, z1) / GRID);
+  for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+    const list = grid.get(gx * 1000 + gz); if (!list || ylo > list.top) continue;
+    for (let k = 0; k < list.length; k++) {
+      const c = list[k];
+      if (c.seen === hitStamp) continue; c.seen = hitStamp;
+      if (ylo > c.h || (c.chute && ride.on)) continue; // riding it: the stream goes out over the chute
+      // slab test in x/z
+      let t0 = 0, t1 = 1;
+      if (Math.abs(dx) < 1e-9) { if (x0 < c.x0 || x0 > c.x1) continue; }
+      else { const a = (c.x0 - x0) / dx, b = (c.x1 - x0) / dx; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 > t1) continue; }
+      if (Math.abs(dz) < 1e-9) { if (z0 < c.z0 || z0 > c.z1) continue; }
+      else { const a = (c.z0 - z0) / dz, b = (c.z1 - z0) / dz; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 > t1) continue; }
+      if (y0 + dy * t0 > c.h) continue;
+      if (c.y0 && Math.max(y0 + dy * t0, y0 + dy * t1) < c.y0) continue; // passes underneath
+      if (best < 0 || t0 < best) best = t0;
     }
-  // real scenery shapes
-  const ylo = Math.min(y0, y1), yhi = Math.max(y0, y1), seenB = new Set();
-  for (let gx = Math.floor(Math.min(x0, x1) / PBG); gx <= Math.floor(Math.max(x0, x1) / PBG); gx++)
-    for (let gz = Math.floor(Math.min(z0, z1) / PBG); gz <= Math.floor(Math.max(z0, z1) / PBG); gz++) {
-      const list = peeBoxes.get(gx * 1000 + gz); if (!list) continue;
-      for (const b of list) {
-        if (yhi < b.y0 || ylo > b.y1 || seenB.has(b)) continue; seenB.add(b);
-        const E = b.i;
-        const ax = E[0] * x0 + E[4] * y0 + E[8] * z0 + E[12], ay = E[1] * x0 + E[5] * y0 + E[9] * z0 + E[13], az = E[2] * x0 + E[6] * y0 + E[10] * z0 + E[14];
-        const bx = E[0] * x1 + E[4] * y1 + E[8] * z1 + E[12], by = E[1] * x1 + E[5] * y1 + E[9] * z1 + E[13], bz = E[2] * x1 + E[6] * y1 + E[10] * z1 + E[14];
-        let t0 = 0, t1 = best >= 0 ? best : 1, ok = true;
-        for (const [a, d, mn, mx] of [[ax, bx - ax, b.mn[0], b.mx[0]], [ay, by - ay, b.mn[1], b.mx[1]], [az, bz - az, b.mn[2], b.mx[2]]]) {
-          if (Math.abs(d) < 1e-9) { if (a < mn || a > mx) { ok = false; break; } continue; }
-          let u = (mn - a) / d, v = (mx - a) / d; if (u > v) [u, v] = [v, u];
-          if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) { ok = false; break; }
-        }
-        if (ok && (best < 0 || t0 < best)) best = t0;
+  }
+  // real scenery shapes (same cell size as the grid above)
+  for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+    const list = peeBoxes.get(gx * 1000 + gz); if (!list || ylo > list.top) continue;
+    for (let k = 0; k < list.length; k++) {
+      const b = list[k];
+      if (yhi < b.y0 || ylo > b.y1 || b.seen === hitStamp) continue; b.seen = hitStamp;
+      const E = b.i;
+      let t0 = 0, t1 = best >= 0 ? best : 1, ok = true;
+      for (let q = 0; q < 3; q++) {
+        const a = E[q] * x0 + E[q + 4] * y0 + E[q + 8] * z0 + E[q + 12], d = E[q] * dx + E[q + 4] * dy + E[q + 8] * dz, mn = b.mn[q], mx = b.mx[q];
+        if (Math.abs(d) < 1e-9) { if (a < mn || a > mx) { ok = false; break; } continue; }
+        const u = (mn - a) / d, v = (mx - a) / d;
+        t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 > t1) { ok = false; break; }
       }
+      if (ok && (best < 0 || t0 < best)) best = t0;
     }
+  }
   // cars
-  for (const car of cars) {
+  if (y1 < 4.6) for (const car of cars) {
     if (car.dead > 0) continue;
-    const q = car.g.position, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (Math.hypot(x1 - q.x, z1 - q.z) < 3.4 || Math.hypot(cx - q.x, cz - q.z) < 3.4) if (y1 < 4.6) { const t = Math.hypot(x1 - q.x, z1 - q.z) < 3.4 ? 1 : 0.5; if (best < 0 || t < best) { best = t; blockCar = car; } }
+    const q = car.g.position, ex = x1 - q.x, ez = z1 - q.z;
+    if (ex > 12 || ex < -12 || ez > 12 || ez < -12) continue;
+    const end = ex * ex + ez * ez < 3.4 * 3.4, hx = ex - dx / 2, hz = ez - dz / 2;
+    if (end || hx * hx + hz * hz < 3.4 * 3.4) { const t = end ? 1 : 0.5; if (best < 0 || t < best) { best = t; blockCar = car; } }
   }
   return best;
 }
@@ -3176,6 +3246,7 @@ function splashAt(x, y, z, n, power) {
     splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) });
   }
 }
+const npcX = [], npcZ = [];
 function updatePee(dt) {
   if (dt > 0) {
     tA.subVectors(player.pos, lastPos).divideScalar(dt); tA.y = 0;
@@ -3221,6 +3292,9 @@ function updatePee(dt) {
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
   }
   rippleCool -= dt;
+  let gone = false, npcTop = -99, poolTop = -99;
+  const NN = npcs.length; for (let k = 0; k < NN; k++) { const q = npcs[k].c.root.position; npcX[k] = q.x; npcZ[k] = q.z; if (q.y > npcTop) npcTop = q.y; }
+  for (const q of POOLS) if (q.water > poolTop) poolTop = q.water;
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.age += dt;
@@ -3232,13 +3306,14 @@ function updatePee(dt) {
       if (Math.random() < 0.2) kilnPuff(d.x, d.y, d.z);
       if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
       if (steamLineT <= 0) { steamLineT = 6; sayMe(pickFrom(KILN_STEAM, ''), 2.2); }
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
     let boomed = false;
     for (const car of cars) {
       if (car.dead > 0) continue;
       // closest point of this step to the driver's head
       if (!car.hit) continue;
+      if (d.y > 14 && oy > 14) break; // way above any car
       const sx = d.x - ox, sy = d.y - oy, sz = d.z - oz, sl = sx * sx + sy * sy + sz * sz || 1;
       for (const h of car.hit) {
         const t = clamp(((h.x - ox) * sx + (h.y - oy) * sy + (h.z - oz) * sz) / sl, 0, 1);
@@ -3246,7 +3321,7 @@ function updatePee(dt) {
       }
       if (boomed) { if (superPee) gildCar(car); explodeCar(car); break; }
     }
-    if (boomed) { peeHit('hard', d.x, d.y, d.z); drops.splice(i, 1); continue; }
+    if (boomed) { peeHit('hard', d.x, d.y, d.z); d.gone = true; gone = true; continue; }
     // into a flower bed: flowers pop up where it lands
     if (d.y < 1.7) {
       const bed = flowerBeds.find(b => Math.abs(d.x - b.x) < 4.1 && Math.abs(d.z - b.z) < 4.1);
@@ -3255,7 +3330,7 @@ function updatePee(dt) {
         const now = performance.now();
         if (now - (bed.lastBloom || 0) > 40) { bed.lastBloom = now; bloom(bed, d.x + rand(-1, 1), d.z + rand(-1, 1)); }
         if (superPee) gildAt(d.x, d.z);
-        if (d.y < 0.8) { peeHit('soft', d.x, d.y, d.z); if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); drops.splice(i, 1); continue; }
+        if (d.y < 0.8) { peeHit('soft', d.x, d.y, d.z); if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); d.gone = true; gone = true; continue; }
       }
     }
     // into the fountain: the water slowly turns yellow
@@ -3266,7 +3341,7 @@ function updatePee(dt) {
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
       peeHit((d.y < 1.6 && fr < 4.3) || (d.y > 3.45 && fr < 2.25) ? 'water' : 'hard', d.x, d.y, d.z); // into the basins vs on the stone rim / column
       if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
     const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
     if (tb >= 0) {
@@ -3282,13 +3357,15 @@ function updatePee(dt) {
         splashes.push({ x: hx + bx * 0.08, y: hy, z: hz + bz * 0.08,
           vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) });
       }
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
     // a fast jet: also test the midpoint of this step so it can't skip through someone
     let hit = null;
     const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
-    for (const nn of npcs) {
-      const q = nn.c.root.position;
+    if (d.y < npcTop + 5.6) for (let k = 0; k < NN; k++) {
+      const ddx = d.x - npcX[k], ddz = d.z - npcZ[k];
+      if (ddx > 8 || ddx < -8 || ddz > 8 || ddz < -8) continue; // nowhere near (lying down they reach about 6)
+      const nn = npcs[k], q = nn.c.root.position;
       const napping = nn.d.lie && !nn.up;
       if ((nn.down > 0 && nn.fallP > 0.5) || napping) {
         // lying flat: the body stretches out behind their feet, low to the ground
@@ -3310,14 +3387,14 @@ function updatePee(dt) {
       hit.push = hit.push || { x: 0, z: 0 };
       hit.push.x += d.vx / L * 0.35; hit.push.z += d.vz / L * 0.35;
       const pl = Math.hypot(hit.push.x, hit.push.z); if (pl > 14) { hit.push.x *= 14 / pl; hit.push.z *= 14 / pl; }
-      if (hit.sl && hit.sl.phase >= 0) { drops.splice(i, 1); continue; } // mid-ride: can't be knocked off
+      if (hit.sl && hit.sl.phase >= 0) { d.gone = true; gone = true; continue; } // mid-ride: can't be knocked off
       if (hit.d.peeFan) {
         const fresh = !(hit.joy > 0);
         hit.joy = 1.4; hit.joyN = (hit.joyN || 0) + 1;
         if (fresh || !(hit.joyLineT > 0)) { hit.joyLineT = 2.2; hit.talking = true; hit.talkT = 3; hit.el.lastChild.textContent = pickFrom(FAN_JOY, hit.el.lastChild.textContent); beep(600, 1200, 0.15, 'sine', 0.05); }
         hit.push.x *= 0.85; hit.push.z *= 0.85; // he plants his feet and soaks it up
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
-        drops.splice(i, 1); continue;
+        d.gone = true; gone = true; continue;
       }
       if ((hit.avenge && !hit.avenge.over) || (hit.revenge && hit.down > 0)) {
         // fighting back (or about to, lying there plotting it): every drop that lands knocks their pee gauge down
@@ -3326,7 +3403,7 @@ function updatePee(dt) {
         if (hit.down > 0) { hit.el.classList.add('angry'); hit.el.querySelector('.gauge u').style.width = (Math.max(0, A.ammo) * 100).toFixed(0) + '%'; hit.downT = Math.max(hit.downT, 1.2); }
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
         if (A.ammo <= 0) { A.ammo = 0; hit.revenge = false; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
-        drops.splice(i, 1); continue;
+        d.gone = true; gone = true; continue;
       }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
@@ -3336,9 +3413,9 @@ function updatePee(dt) {
       }
       if (!(hit.down > 0)) { hit.freak = Math.max(hit.freak || 0, 2.6); hit.hitAcc = (hit.hitAcc || 0) + 1 / 320; }
       if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
-    const pq = poolAt(d.x, d.z);
+    const pq = d.y <= poolTop ? poolAt(d.x, d.z) : null;
     if (pq && d.y <= pq.water) {
       peeHit('water', d.x, d.y, d.z);
       pq.stain = Math.min(1, pq.stain + (pq.bath ? 0.0008 : 0.00035)); if (!pq.bath) waterPark.stain = Math.max(waterPark.stain, pq.stain);
@@ -3346,8 +3423,9 @@ function updatePee(dt) {
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
       if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
       if (pq.stain > 0.08 && time - (pq.sayT || -99) > 9) { pq.sayT = time; poolGossip(pq); }
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
+    if (d.y > GROUND_TOP + 0.02) continue;
     const gy = groundAt(d.x, d.z) + 0.02;
     if (d.y <= gy) {
       if (Math.random() < 0.45) splashAt(d.x, gy, d.z, 1 + (Math.random() < 0.3), 1);
@@ -3356,7 +3434,7 @@ function updatePee(dt) {
         peeHit('water', d.x, d.y, d.z);
         if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
         if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(SEA_LINES, ''), 2.8); }
-        drops.splice(i, 1); continue;
+        d.gone = true; gone = true; continue;
       }
       if (superPee) gildAt(d.x, d.z);
       if (rippleCool <= 0) {
@@ -3384,9 +3462,10 @@ function updatePee(dt) {
       p.r = Math.min(3.2, p.r + 0.006); p.life = 25;
       p.m.position.x += (d.x - p.m.position.x) * 0.01; p.m.position.z += (d.z - p.m.position.z) * 0.01;
       p.m.scale.setScalar(p.r);
-      drops.splice(i, 1); continue;
+      d.gone = true; gone = true; continue;
     }
   }
+  if (gone) { let w = 0; for (let i = 0; i < drops.length; i++) if (!drops[i].gone) drops[w++] = drops[i]; drops.length = w; }
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
@@ -3398,11 +3477,11 @@ function updatePee(dt) {
   for (let i = splashes.length - 1; i >= 0; i--) {
     const s3 = splashes[i];
     s3.vy -= 30 * dt; s3.x += s3.vx * dt; s3.y += s3.vy * dt; s3.z += s3.vz * dt;
-    if (s3.y < groundAt(s3.x, s3.z)) { splashes.splice(i, 1); continue; }
+    if (s3.y < GROUND_TOP && s3.y < groundAt(s3.x, s3.z)) { splashes[i] = splashes[splashes.length - 1]; splashes.pop(); continue; }
     dummy.position.set(s3.x, s3.y, s3.z); dummy.scale.setScalar(s3.s * 1.6); dummy.updateMatrix();
     splashMesh.setMatrixAt(n++, dummy.matrix);
   }
-  splashMesh.count = n; splashMesh.instanceMatrix.needsUpdate = true;
+  splashMesh.count = n; splashMesh.visible = n > 0; if (n) sendN(splashMesh.instanceMatrix, n * 16);
   for (const r of ripples) {
     if (!r.m.visible) continue;
     r.t += dt * 2.2;
@@ -3468,6 +3547,7 @@ function menuCam(dt) {
   if (menuFill) menuFill.style.width = (u * 100).toFixed(1) + '%';
 }
 
+const LAMP_C = [0xff3b30, 0xffcc00, 0x34c759], lampC = new THREE.Color();
 function step(dt) {
   time += dt;
   // --- input ---
@@ -3843,7 +3923,9 @@ function step(dt) {
   }
   for (const t of trafficLights) {
     const ph = (time + t.off) % 10, on = ph < 4.2 ? 2 : ph < 5 ? 1 : 0;
-    t.lights.forEach((l, i) => l.m.color.setHex(i === on ? l.c : 0x333333));
+    if (on === t.on) continue; t.on = on;
+    for (let i = 0; i < 3; i++) lamps.setColorAt(t.i0 + i, lampC.setHex(i === on ? LAMP_C[i] : 0x333333));
+    lamps.instanceColor.needsUpdate = true;
   }
 
   // --- camera ---
@@ -3872,7 +3954,10 @@ function step(dt) {
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; camera.position.z += rand(-1, 1) * shake; }
   scene.userData.sky.position.copy(camera.position);
   const sunAt = started ? player.pos : menuFocus;
-  sun.position.copy(sunAt).add(SUN_OFF); sun.target.position.copy(sunAt);
+  // move the shadow window in whole texels, so shadow edges don't crawl while walking
+  { const tx = SC * 2 / sun.shadow.mapSize.x, a = Math.round(sunAt.dot(SUN_R) / tx) * tx, b = Math.round(sunAt.dot(SUN_U) / tx) * tx;
+    sun.target.position.copy(SUN_R).multiplyScalar(a).addScaledVector(SUN_U, b).addScaledVector(SUN_D, sunAt.dot(SUN_D));
+    sun.position.copy(sun.target.position).add(SUN_OFF); }
 
   // --- bubbles ---
   const W = innerWidth, H = innerHeight;
@@ -3904,9 +3989,16 @@ function step(dt) {
     // my own lines: always bottom centre, like subtitles
     const by = H - Math.max(48, H * 0.07);
     meBubble.style.visibility = ''; meBubble.style.transform = `translate(${W / 2}px,${by}px) translate(-50%,-100%)`;
-    const w = meBubble.offsetWidth, h = meBubble.offsetHeight; taken.push([W / 2 - w / 2, by - h, W / 2 + w / 2, by]);
+    const key = meBubble.lastChild.textContent + '|' + W;
+    if (meBubble.sizeKey !== key || !meBubble.sizeW) { meBubble.sizeKey = key; meBubble.sizeW = meBubble.offsetWidth; meBubble.sizeH = meBubble.offsetHeight; }
+    const w = meBubble.sizeW, h = meBubble.sizeH; taken.push([W / 2 - w / 2, by - h, W / 2 + w / 2, by]);
   }
-  for (const c of cand) { c.w = c.el.offsetWidth || 200; c.h = c.el.offsetHeight || 40; }
+  for (const c of cand) {
+    // reading sizes makes the browser redo its layout, so only when the bubble actually changed
+    const el = c.el, key = el.lastChild.textContent + '|' + el.className + '|' + W;
+    if (el.sizeKey !== key || !el.sizeW) { el.sizeKey = key; el.sizeW = el.offsetWidth; el.sizeH = el.offsetHeight; }
+    c.w = el.sizeW || 200; c.h = el.sizeH || 40;
+  }
   let shown = 0;
   for (const c of cand) {
     const y = c.y, r = [c.x - c.w / 2, y - c.h, c.x + c.w / 2, y];
@@ -3921,9 +4013,10 @@ function step(dt) {
 }
 
 // hide villagers, drivers and their shadows when they're too far to matter
-const FAR2 = 135 * 135, SHADOW2 = 60 * 60;
+const FAR2 = 135 * 135, DETAIL = 120;
 function cullFar() {
   const cx = camera.position.x, cz = camera.position.z;
+  for (const d of detailCells) d.m.visible = Math.hypot(d.x - cx, d.z - cz) - d.r < DETAIL;
   for (const n of npcs) {
     const p = n.c.root.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
     n.c.root.visible = d2 < FAR2;
@@ -3949,11 +4042,13 @@ function adaptQuality(now) {
   if (nd > dprCap()) nd = dprCap();
   if (Math.abs(nd - dpr) > 0.01) { dpr = nd; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); qCool = 1000; }
 }
+let shadowTick = false;
 function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   if (!started) step(dt); // the menu films the live town
   else if (!paused) step(dt);
   cullFar();
+  if (shadowTick = !shadowTick) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   adaptQuality(now);
   requestAnimationFrame(frame);
