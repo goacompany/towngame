@@ -1215,11 +1215,28 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
 }
 
 // ---------- the sea around the island ----------
-const sea = { mat: null, foam: null, boat: null };
+const SEA_N = 128, SEA_C = 10, SEA_R = 390; // stain map: cells and their size; how far out a giant can wade
+const sea = { mat: null, foam: null, boat: null, map: new Uint8Array(SEA_N * SEA_N), tex: null, need: 0, got: 0, all: 0, done: false, dirty: false, t: 0 };
+sea.tex = new THREE.DataTexture(sea.map, SEA_N, SEA_N, THREE.RedFormat); sea.tex.magFilter = sea.tex.minFilter = THREE.LinearFilter; sea.tex.needsUpdate = true;
+const seaCell = i => (i - SEA_N / 2 + 0.5) * SEA_C;
+const seaCounts = new Uint8Array(SEA_N * SEA_N); // the cells that make up "the whole sea"
+for (let j = 0; j < SEA_N; j++) for (let i = 0; i < SEA_N; i++) { const x = seaCell(i), z = seaCell(j); if (shoreDist(x, z) > 4 && Math.hypot(x, z) < SEA_R + 10) { seaCounts[j * SEA_N + i] = 1; sea.need++; } }
+function stainSea(x, z, R, k) {
+  const c = SEA_N / 2, i0 = Math.max(1, Math.floor((x - R) / SEA_C + c)), i1 = Math.min(SEA_N - 2, Math.ceil((x + R) / SEA_C + c)), j0 = Math.max(1, Math.floor((z - R) / SEA_C + c)), j1 = Math.min(SEA_N - 2, Math.ceil((z + R) / SEA_C + c));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const d = Math.hypot(seaCell(i) - x, seaCell(j) - z); if (d > R) continue;
+    const n = j * SEA_N + i, was = sea.map[n], v = Math.min(255, was + k * Math.min(1, (1 - d / R) * 2.2)); if (v === was) continue;
+    sea.map[n] = v; sea.dirty = true; if (seaCounts[n] && was < 110 && sea.map[n] >= 110) sea.got++;
+  }
+}
 {
   // gently waving water, turquoise in the shallows and deep blue further out
   const N = 100, S = 1800, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+  // the outermost cells are stretched far out, so there's no edge to see even from out at sea
+  const far = v => Math.abs(v) > 720 ? Math.sign(v) * (720 + (Math.abs(v) - 720) * 5) : v;
+  for (let i = 0; i < pos.count; i++) { pos.setX(i, far(pos.getX(i))); pos.setZ(i, far(pos.getZ(i))); }
+  g.computeBoundingSphere();
   const shallow = new THREE.Color(0x46d6cf), mid = new THREE.Color(0x2a9be0), deep = new THREE.Color(0x1d6fc4);
   for (let i = 0; i < pos.count; i++) {
     const d = shoreDist(pos.getX(i), pos.getZ(i));
@@ -1230,12 +1247,18 @@ const sea = { mat: null, foam: null, boat: null };
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x9fd8ff, transparent: true, opacity: 0.9 });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uT = { value: 0 }; sea.mat = sh;
-    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n transformed.y += sin(position.x * 0.045 + uT * 1.1) * 0.22 + cos(position.z * 0.06 + uT * 0.8) * 0.18 + sin((position.x + position.z) * 0.12 + uT * 2.0) * 0.06;');
+    sh.uniforms.uT = { value: 0 }; sh.uniforms.uStain = { value: sea.tex }; sh.uniforms.uAll = { value: 0 }; sea.mat = sh;
+    // where a giant has been at it the water turns yellow (still darker where it's deep)
+    sh.fragmentShader = 'uniform sampler2D uStain; uniform float uAll, uT; varying vec2 vSea;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+      `#include <color_fragment>
+      vec2 sw = vSea + vec2(sin(vSea.y * 0.11 + uT * 0.7), cos(vSea.x * 0.13 + uT * 0.6)) * 3.0;
+      float st = max(smoothstep(0.2, 0.6, texture2D(uStain, sw / ${(SEA_N * SEA_C).toFixed(1)} + 0.5).r), uAll);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.015) * (0.72 + 0.7 * diffuseColor.g), st * 0.96); diffuseColor.a = mix(diffuseColor.a, 0.97, st);`);
+    sh.vertexShader = 'uniform float uT; varying vec2 vSea;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vSea = position.xz;\n transformed.y += sin(position.x * 0.045 + uT * 1.1) * 0.22 + cos(position.z * 0.06 + uT * 0.8) * 0.18 + sin((position.x + position.z) * 0.12 + uT * 2.0) * 0.06;');
   };
   const w = new THREE.Mesh(g, m); w.position.y = -0.62; w.receiveShadow = true; w.userData.dyn = true; w.userData.noGold = true; w.renderOrder = 1; scene.add(w);
-  const bed = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x1b5f8f })); bed.rotation.x = -Math.PI / 2; bed.position.y = -7; bed.userData.noGold = true; scene.add(bed);
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial({ color: 0x1b5f8f })); bed.rotation.x = -Math.PI / 2; bed.position.y = -10; bed.userData.noGold = true; scene.add(bed);
   // white foam where the waves meet the sand
   const fs = roundRect(BEACH + 4.6, 48.6); fs.holes.push(roundRect(BEACH + 1.4, 45.4));
   const fg = new THREE.ShapeGeometry(fs, 16); fg.rotateX(-Math.PI / 2);
@@ -2446,6 +2469,15 @@ const streamMesh = new THREE.Mesh(streamGeo, peeMat);
 const goldPeeMat = brightMatcap(new THREE.MeshMatcapMaterial({ matcap: goldCap, side: THREE.DoubleSide })); goldPeeMat.color.setRGB(1.3, 1.1, 0.55);
 streamMesh.frustumCulled = false; streamMesh.userData.dyn = true; streamMesh.renderOrder = 2; scene.add(streamMesh);
 const PLAYER_TUBE = { geo: streamGeo, pos: sPos, nor: sNor, idx: sIdx, max: PEE_N, mesh: streamMesh };
+// drops keep the colour they left with: golden ones get their own tube, so switching never recolours what's already in the air
+const GOLD_TUBE = (() => {
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(PEE_N * RING * 3), nor = new Float32Array(PEE_N * RING * 3), idx = new Uint32Array(PEE_N * RING * 6);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Mesh(geo, goldPeeMat); m.frustumCulled = false; m.userData.dyn = true; m.renderOrder = 2; scene.add(m);
+  return { geo, pos, nor, idx, max: PEE_N, mesh: m };
+})();
 // a second tube for villagers peeing back at the player
 const RCOS = Array.from({ length: RING }, (_, j) => Math.cos(j / RING * Math.PI * 2)), RSIN = Array.from({ length: RING }, (_, j) => Math.sin(j / RING * Math.PI * 2));
 const ENEMY_N = 700;
@@ -2502,13 +2534,17 @@ function fillTube(T, lists, thick) {
 const SPL_N = 450;
 const splashMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), peeMat, SPL_N);
 splashMesh.frustumCulled = false; splashMesh.count = 0; splashMesh.userData.dyn = true; scene.add(splashMesh);
+const goldSplashMesh = new THREE.InstancedMesh(splashMesh.geometry, goldPeeMat, SPL_N);
+goldSplashMesh.frustumCulled = false; goldSplashMesh.count = 0; goldSplashMesh.userData.dyn = true; scene.add(goldSplashMesh);
 const splashes = [];
+let splGold = false; // are the splashes being made right now golden?
 // ripple rings where the stream lands
 const rippleG = new THREE.RingGeometry(0.82, 1, 28); rippleG.rotateX(-Math.PI / 2);
 const ripples = Array.from({ length: 14 }, () => {
   const m = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0, depthWrite: false }));
   m.visible = false; m.renderOrder = 3; m.userData.dyn = true; scene.add(m); return { m, t: 1 };
 });
+const tintRipple = (r, gold) => r.m.material.color.set(gold ? 0xffc93a : 0xfff3a0);
 let rippleI = 0, rippleCool = 0;
 const drops = [];
 const puddles = [];
@@ -2530,7 +2566,7 @@ const puddleTex = Array.from({ length: 3 }, () => canvasTex(128, 128, x => {
   x.filter = 'none'; x.fillStyle = 'rgba(255,255,255,0.35)';
   x.beginPath(); x.ellipse(50, 48, 16, 7, -0.5, 0, 7); x.fill();
 }));
-const pee = { on: false, min: 0, t: 0, puddle: null, emit: 0, noise: null };
+const pee = { on: false, min: 0, t: 0, pud: [null, null], emit: 0, noise: null };
 const HIT = ['아야!!! 차에 치였어!!! 줴줴이야', '요이 나 날아간다아아!!! 줴줴이야', '엄... 운전 똑바로 해!!! 줴줴이야', '예 사람을 왜 쳐!!! 줴줴이야', '아이고 내 허리!!! 줴줴이야', '요이 번호판 외웠어!!! 줴줴이야'];
 const DOWN = ['엄... 나 잠깐 누워있을게 줴줴이야', '요이 바닥 생각보다 차갑네 줴줴이야', '예 오늘은 여기까지인가 봐 줴줴이야', '요이 하늘 예쁘다(누움) 줴줴이야', '엄... 일어날 힘이 없어 줴줴이야', '예 이거 꿈이지? 줴줴이야'];
 const FREAK = ['으악!!! 뭐야 이거!!! 줴줴이야', '요이 따뜻해!!! 왜 따뜻해!!! 줴줴이야', '엄... 이거 새 옷인데!!! 줴줴이야', '예 살려줘어어!!! 줴줴이야', '요이 저리 가!!! 진심이야!!! 줴줴이야', '엄마아아!!! 줴줴이야', '엄... 냄새!!! 냄새!!! 줴줴이야', '예 왜 나한테 그래!!! 줴줴이야'];
@@ -2620,8 +2656,6 @@ let hasGold = false;
 const swapBtn = $('peeSwap');
 function setGoldPee(on) {
   superPee = on;
-  streamMesh.material = splashMesh.material = on ? goldPeeMat : peeMat;
-  for (const r of ripples) r.m.material.color.set(on ? 0xffc93a : 0xfff3a0);
   peeBtn.classList.toggle('super', on);
   if (!input.pee) peeBtn.textContent = on ? '황금싸기' : '싸기';
   swapBtn.textContent = on ? '⇄ 싸기' : '⇄ 황금';
@@ -2671,6 +2705,7 @@ function resolve(p, big = false) {
     }
   }
   let hit = false;
+  if (big) { const d = Math.hypot(p.x, p.z); if (d > SEA_R) { p.x *= SEA_R / d; p.z *= SEA_R / d; hit = true; } return hit; } // a giant can wade out to sea
   if (Math.abs(p.x) > PBOUND) { p.x = Math.sign(p.x) * PBOUND; hit = true; }
   if (Math.abs(p.z) > PBOUND) { p.z = Math.sign(p.z) * PBOUND; hit = true; }
   if (shoreDist(p.x, p.z) > -3) { // rounded corners of the beach
@@ -3257,7 +3292,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
 function splashAt(x, y, z, n, power) {
   for (let k = 0; k < n && splashes.length < SPL_N; k++) {
     const a = rand(0, Math.PI * 2), o = rand(0.8, 3) * power;
-    splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) * splK });
+    splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) * splK, gold: splGold });
   }
 }
 const npcX = [], npcZ = [];
@@ -3271,11 +3306,11 @@ function updatePee(dt) {
   lastPos.copy(player.pos);
   const want = input.pee;
   if (want && !pee.on) {
-    pee.on = true; pee.t = 0; pee.puddle = null; pee.last = null; peeSound(true);
+    pee.on = true; pee.t = 0; pee.pud = [null, null]; pee.last = null; peeSound(true);
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   // waist-deep in a pool: the stream comes out at the surface instead of drowning at the nozzle
-  const big = isBig(), nz = NOZ * giant.s, SP = (superPee ? 52 : 34) * giantK(0.17);
+  const big = isBig(), nz = NOZ * giant.s, SP = (superPee ? 52 : 34) * giantK(0.25), GR = PEE_G * giantK(0.25);
   const pq0 = poolAt(player.pos.x + fx * nz, player.pos.z + fz * nz), noseY = Math.max(player.pos.y + 2.05 * giant.s, pq0 ? pq0.water + 0.3 : -99);
   splK = big ? 2.8 : 1;
   if (pee.on) {
@@ -3283,8 +3318,8 @@ function updatePee(dt) {
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
     // long airtime (aiming up, peeing off a roof): space the drops out a bit so the whole arc fits
     // in the drop budget instead of the stream running dry and stuttering
-    const el0 = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3), vy0 = 2.2 + (superPee ? 52 : 34) * Math.max(0.3, power) * Math.sin(el0);
-    const air = (Math.max(0, vy0) + Math.sqrt(Math.max(0, vy0 * vy0 + 2 * PEE_G * Math.max(0, noseY + 1)))) / PEE_G;
+    const el0 = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3), vy0 = 2.2 + SP * Math.max(0.3, power) * Math.sin(el0);
+    const air = (Math.max(0, vy0) + Math.sqrt(Math.max(0, vy0 * vy0 + 2 * GR * Math.max(0, noseY + 1)))) / GR;
     pee.t += dt; pee.emit += dt * Math.min(superPee ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
     if (!Number.isFinite(pee.emit)) pee.emit = 0; // never let a bad frame stop the stream for good
     const nNew = Math.floor(pee.emit);
@@ -3300,10 +3335,10 @@ function updatePee(dt) {
     for (let k = 0; k < nNew; k++) {
       const f = (k + 1) / nNew, age = dt * (nNew - k - 1) / nNew;
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-      const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = (superPee ? 52 : 34) * pw * Math.cos(e);
-      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + (superPee ? 52 : 34) * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
-      drops.push({ x: player.pos.x + fx * nz - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - PEE_G / 2 * age * age,
-        z: player.pos.z + fz * nz - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
+      const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = SP * pw * Math.cos(e);
+      const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + SP * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
+      drops.push({ x: player.pos.x + fx * nz - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - GR / 2 * age * age,
+        z: player.pos.z + fz * nz - pv.z * age + vz * age, vx, vy: vy - GR * age, vz, age, g: GR, gold: superPee });
     }
     pee.emit -= nNew;
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
@@ -3316,7 +3351,7 @@ function updatePee(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.age += dt;
-    d.vy -= PEE_G * dt;
+    d.vy -= d.g * dt; splGold = d.gold;
     const ox = d.x, oy = d.y, oz = d.z;
     d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
     if (d.age > 0.05 && inKilnAt(d.x, d.y, d.z)) {
@@ -3337,7 +3372,7 @@ function updatePee(dt) {
         const t = clamp(((h.x - ox) * sx + (h.y - oy) * sy + (h.z - oz) * sz) / sl, 0, 1);
         if (Math.hypot(ox + sx * t - h.x, oy + sy * t - h.y, oz + sz * t - h.z) < 1.1) { boomed = true; break; }
       }
-      if (boomed) { if (superPee) gildCar(car); explodeCar(car); break; }
+      if (boomed) { if (d.gold) gildCar(car); explodeCar(car); break; }
     }
     if (boomed) { peeHit('hard', d.x, d.y, d.z); d.gone = true; gone = true; continue; }
     // into a flower bed: flowers pop up where it lands
@@ -3347,7 +3382,7 @@ function updatePee(dt) {
         // only where the stream actually lands on the bed (the soil or the flowers on it)
         const now = performance.now();
         if (now - (bed.lastBloom || 0) > 40) { bed.lastBloom = now; bloom(bed, d.x + rand(-1, 1), d.z + rand(-1, 1)); }
-        if (superPee) gildAt(d.x, d.z);
+        if (d.gold) gildAt(d.x, d.z);
         if (d.y < 0.8) { peeHit('soft', d.x, d.y, d.z); if (Math.random() < 0.3) splashAt(d.x, 0.62, d.z, 1, 0.7); d.gone = true; gone = true; continue; }
       }
     }
@@ -3355,17 +3390,17 @@ function updatePee(dt) {
     const fr = Math.hypot(d.x, d.z);
     if (((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) && !fountain.gone) {
       fountain.stain = Math.min(1, fountain.stain + 0.0007);
-      if (superPee) gildAt(d.x, d.z);
+      if (d.gold) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
       peeHit((d.y < 1.6 && fr < 4.3) || (d.y > 3.45 && fr < 2.25) ? 'water' : 'hard', d.x, d.y, d.z); // into the basins vs on the stone rim / column
-      if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
+      if (rippleCool <= 0 && Math.hypot(d.x, d.z) < 4.3) { const r = ripples[rippleI++ % ripples.length]; tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, 1.52, d.z); r.m.visible = true; rippleCool = 0.07; }
       d.gone = true; gone = true; continue;
     }
     const tb = streamBlock(ox, oy, oz, d.x, d.y, d.z);
     if (tb >= 0) {
       // smack into the obstacle: splash back off it and stop
       const hx = ox + (d.x - ox) * tb, hy = oy + (d.y - oy) * tb, hz = oz + (d.z - oz) * tb;
-      if (superPee) { if (blockCar) gildCar(blockCar); else gildAt(hx, hz); }
+      if (d.gold) { if (blockCar) gildCar(blockCar); else gildAt(hx, hz); }
       peeHit('hard', hx, hy, hz);
       // a little splash bouncing back off the surface
       const L = Math.hypot(d.vx, d.vz) || 1, bx = -d.vx / L, bz = -d.vz / L;
@@ -3373,7 +3408,7 @@ function updatePee(dt) {
       for (let k = 0; k < n && splashes.length < SPL_N; k++) {
         const back = rand(1.5, 4.5), side = rand(-2.5, 2.5);
         splashes.push({ x: hx + bx * 0.08, y: hy, z: hz + bz * 0.08,
-          vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) * splK });
+          vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) * splK, gold: splGold });
       }
       d.gone = true; gone = true; continue;
     }
@@ -3396,9 +3431,9 @@ function updatePee(dt) {
       if (d.y > q.y && d.y < q.y + 5.6 && ((Math.abs(d.x - q.x) < hitR && Math.abs(d.z - q.z) < hitR) || (Math.abs(mx - q.x) < hitR && Math.abs(mz - q.z) < hitR))) { hit = nn; break; }
     }
     // spray peeling off the jet
-    if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08) });
+    if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08), gold: splGold });
     if (hit) {
-      if (superPee) gildNpc(hit);
+      if (d.gold) gildNpc(hit);
       peeHit('soft', d.x, d.y, d.z, 0.6); peeHit('hard', d.x, d.y, d.z, 0.4); // a wet slap on clothes
       // the jet shoves them along
       const L = Math.hypot(d.vx, d.vz) || 1;
@@ -3437,9 +3472,9 @@ function updatePee(dt) {
     if (pq && d.y <= pq.water) {
       peeHit('water', d.x, d.y, d.z);
       pq.stain = Math.min(1, pq.stain + (pq.bath ? 0.0008 : 0.00035)); if (!pq.bath) waterPark.stain = Math.max(waterPark.stain, pq.stain);
-      if (superPee) gildAt(d.x, d.z);
+      if (d.gold) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
-      if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
+      if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
       if (pq.stain > 0.08 && time - (pq.sayT || -99) > 9) { pq.sayT = time; poolGossip(pq); }
       d.gone = true; gone = true; continue;
     }
@@ -3450,30 +3485,31 @@ function updatePee(dt) {
       // into the sea: just ripples (no puddle on water), and a reminder that the sea is a bit big for this
       if (shoreDist(d.x, d.z) > 2.5) {
         peeHit('water', d.x, d.y, d.z);
-        if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
-        if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(big ? GIANT_SEA : SEA_LINES, ''), 2.8); }
+        if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
+        if (big && !sea.done && time - sea.t > 0.045) { sea.t = time; stainSea(d.x, d.z, 46, 130); }
+        if (time - seaSayT > 5 && !sea.done) { seaSayT = time; sayMe(pickFrom(big ? GIANT_SEA : SEA_LINES, ''), 2.8); }
         d.gone = true; gone = true; continue;
       }
-      if (superPee) gildAt(d.x, d.z);
+      if (d.gold) gildAt(d.x, d.z);
       if (rippleCool <= 0) {
         const r = ripples[rippleI++ % ripples.length];
-        r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07;
+        tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07;
       }
       // what it sounds like: hard paving spatters, grass and sand patter, and once a puddle has grown it starts to sound wet
       {
-        const pd = pee.puddle, inP = pd && Math.hypot(pd.m.position.x - d.x, pd.m.position.z - d.z) < pd.r * 0.9;
+        const pd = pee.pud[d.gold ? 1 : 0], inP = pd && Math.hypot(pd.m.position.x - d.x, pd.m.position.z - d.z) < pd.r * 0.9;
         const wet = inP ? clamp((pd.r - 0.5) / 1.6, 0, 0.7) : 0;
         const paved = inWP(d.x, d.z) || gy > 0.2 || (Math.abs(d.x) < EXT && isRoadAt(d.z)) || (Math.abs(d.z) < EXT && isRoadAt(d.x));
         if (wet) peeHit('water', d.x, d.y, d.z, wet);
         peeHit(paved ? 'hard' : 'soft', d.x, d.y, d.z, 1 - wet);
       }
       // grow (or start) the puddle where the stream lands
-      let p = pee.puddle;
+      let p = pee.pud[d.gold ? 1 : 0];
       if (!p || Math.hypot(p.m.position.x - d.x, p.m.position.z - d.z) > p.r + 1.5) {
-        const m = new THREE.Mesh(puddleG, superPee ? goldPuddleMat() : new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
+        const m = new THREE.Mesh(puddleG, d.gold ? goldPuddleMat() : new THREE.MeshPhongMaterial({ map: pick(puddleTex), color: 0xffffff, specular: 0xffffff, shininess: 180, emissive: 0x2a1f00,
           transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
         m.position.set(d.x, gy + 0.01, d.z); m.rotation.y = rand(0, Math.PI * 2); m.scale.setScalar(0.3); m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
-        p = pee.puddle = { m, r: 0.3, life: 25 };
+        p = pee.pud[d.gold ? 1 : 0] = { m, r: 0.3, life: 25, gold: d.gold };
         puddles.push(p);
         if (puddles.length > 24) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
       }
@@ -3483,23 +3519,27 @@ function updatePee(dt) {
       d.gone = true; gone = true; continue;
     }
   }
+  splGold = false;
   if (gone) { let w = 0; for (let i = 0; i < drops.length; i++) if (!drops[i].gone) drops[w++] = drops[i]; drops.length = w; }
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
-  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true });
-  fillTube(PLAYER_TUBE, [drops], (superPee ? 1.7 : 1) * giantK(0.55));
+  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true, gold: superPee });
+  const runs = [[], []]; // stretches of one colour, plain and golden
+  for (let i = 0, a = 0; i < drops.length; i++) if (i + 1 === drops.length || drops[i + 1].gold !== drops[i].gold) { runs[drops[i].gold ? 1 : 0].push(a || i + 1 < drops.length ? drops.slice(a, i + 1) : drops); a = i + 1; }
+  fillTube(PLAYER_TUBE, runs[0], giantK(0.55)); fillTube(GOLD_TUBE, runs[1], 1.7 * giantK(0.55));
   if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
   // splashes
-  let n = 0;
+  let n = 0, ng = 0;
   for (let i = splashes.length - 1; i >= 0; i--) {
     const s3 = splashes[i];
     s3.vy -= 30 * dt; s3.x += s3.vx * dt; s3.y += s3.vy * dt; s3.z += s3.vz * dt;
     if (s3.y < GROUND_TOP && s3.y < groundAt(s3.x, s3.z)) { splashes[i] = splashes[splashes.length - 1]; splashes.pop(); continue; }
     dummy.position.set(s3.x, s3.y, s3.z); dummy.scale.setScalar(s3.s * 1.6); dummy.updateMatrix();
-    splashMesh.setMatrixAt(n++, dummy.matrix);
+    if (s3.gold) goldSplashMesh.setMatrixAt(ng++, dummy.matrix); else splashMesh.setMatrixAt(n++, dummy.matrix);
   }
   splashMesh.count = n; splashMesh.visible = n > 0; if (n) sendN(splashMesh.instanceMatrix, n * 16);
+  goldSplashMesh.count = ng; goldSplashMesh.visible = ng > 0; if (ng) sendN(goldSplashMesh.instanceMatrix, ng * 16);
   for (const r of ripples) {
     if (!r.m.visible) continue;
     r.t += dt * 2.2;
@@ -3508,7 +3548,7 @@ function updatePee(dt) {
   }
   for (let i = puddles.length - 1; i >= 0; i--) {
     const p = puddles[i];
-    if (p === pee.puddle && pee.on) continue;
+    if (pee.on && p === pee.pud[superPee ? 1 : 0]) continue;
     p.life -= dt;
     p.m.material.opacity = Math.min(0.9, p.life / 6);
     if (p.life <= 0) { scene.remove(p.m); p.m.material.dispose(); puddles.splice(i, 1); }
@@ -3680,11 +3720,34 @@ function blowBathhouse() {
   }
 }
 // what a giant stands on: roofs of houses, the bathhouse and the slide tower (everything smaller just goes between the toes)
-const GIANT_TOPS = [{ x0: 126, x1: 134, z0: 20, z1: 28, top: 22 }, { x0: -1.6, x1: 1.6, z0: -1.6, z1: 1.6, top: 6.6 }];
+const GIANT_TOPS = [{ x0: 126, x1: 134, z0: 20, z1: 28, top: 22 }, { x0: -1.6, x1: 1.6, z0: -1.6, z1: 1.6, top: 6.6 }, { x0: 37.5, x1: 42.5, z0: 204, z1: 244, top: 0.6 }];
 function giantGround(x, z) {
-  const r = giant.s * 0.55; let g = groundAt(x, z);
+  const r = giant.s * 0.55, sd = shoreDist(x, z); let g = groundAt(x, z);
+  if (sd > 2.5) g -= Math.min(8, (sd - 2.5) * 0.2); // the seabed slopes away: shin-deep for a giant
   for (const L of [footprints, GIANT_TOPS]) for (const f of L) if (f.top > g && x > f.x0 - r && x < f.x1 + r && z > f.z0 - r && z < f.z1 + r) g = f.top;
   return g;
+}
+// turning the sea yellow
+const seaEl = $('seaBar'), SEA_SAY = [[25, '요이 바다 색깔이 이상해지는데 줴줴이야'], [50, '예 바다 반이 노래졌어 줴줴이야'], [75, '엄... 물고기들 미안하다 줴줴이야'], [90, '요이 조금만 더!!! 줴줴이야']];
+let seaPct = -1, seaSaid = 0, seaShown = null;
+function updateSea(dt) {
+  if (sea.dirty) { sea.dirty = false; sea.tex.needsUpdate = true; }
+  const pct = sea.done ? 100 : Math.min(99, Math.floor(sea.got / (sea.need * 0.8) * 100));
+  const show = isBig() && !giant.pop && !sea.done && (pct > 0 || shoreDist(player.pos.x, player.pos.z) > -12);
+  if (show !== seaShown) { seaShown = show; seaEl.hidden = !show; }
+  if (pct !== seaPct) {
+    seaPct = pct; seaEl.children[1].firstChild.style.width = pct + '%'; seaEl.lastChild.textContent = pct + '%';
+    const L = SEA_SAY[seaSaid]; if (L && pct >= L[0]) { seaSaid++; if (pct < 100) { seaSayT = time; sayMe(L[1], 3); } }
+  }
+  if (!sea.done && sea.got >= sea.need * 0.8) { // the last few patches fill in by themselves
+    sea.done = true; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4);
+    [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.25, 'square', 0.08), i * 120));
+  }
+  if (sea.done && sea.all < 1) sea.all = Math.min(1, sea.all + dt * 0.35);
+  if (sea.mat) sea.mat.uniforms.uAll.value = sea.all;
+  sea.foam.material.color.setRGB(1, 1 - 0.12 * pct / 100, 1 - 0.75 * pct / 100);
+  // the little boat gets shoved aside
+  if (isBig()) { const b = sea.boat.position, dx = b.x - player.pos.x, dz = b.z - player.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 11) { b.x += dx / d * (11 - d); b.z += dz / d * (11 - d); if (shoreDist(b.x, b.z) < 8) b.z = Math.max(b.z, BEACH + 8); } }
 }
 // a giant foot comes down: thud, dust, and anyone too close gets bounced
 function stomp(big) {
@@ -3710,8 +3773,9 @@ function setGiant(on) {
     // never shrink into a wall: come down on the nearest open ground
     const p = player.pos, f = BATH.up;
     if (p.x > f.x0 - 3 && p.x < f.x1 + 3 && p.z > f.z0 - 3 && p.z < f.z1 + 3) { p.x = BATH.x; p.z = f.z1 + 10; }
-    else if (shoreDist(p.x, p.z) < -6) [p.x, p.z] = nearestFree(p.x, p.z);
-    p.y = Math.min(p.y, 6); player.vy = 0;
+    else if (shoreDist(p.x, p.z) > -6) while (shoreDist(p.x, p.z) > -6) { p.x *= 0.995; p.z *= 0.995; } // out at sea: back to the beach
+    else [p.x, p.z] = nearestFree(p.x, p.z);
+    p.y = clamp(p.y, 0, 6); player.vy = 0;
   }
   giant.to = on ? GIANT : 1; beep(on ? 200 : 700, on ? 900 : 160, 0.5, 'triangle', 0.1);
   sayMe(on ? '요이 다시 거인이다!!! 줴줴이야' : '엄... 원래 크기가 편하네 줴줴이야');
@@ -3777,7 +3841,7 @@ function updateGiant(dt) {
   }
   // --- walking about as a giant ---
   if (isBig() && !G.pop) {
-    if (player.ground && player.speed > 3) { const f = Math.sign(Math.sin(P.phase)); if (f !== G.foot) { G.foot = f; stomp(false); } }
+    if (player.ground && player.speed > 3) { const f = Math.sign(Math.sin(P.phase)); if (f !== G.foot) { G.foot = f; stomp(false); if (shoreDist(player.pos.x, player.pos.z) > 4) waterSplash(player.pos.x + rand(-3, 3), -0.5, player.pos.z + rand(-3, 3), 2); } }
     for (const n of npcs) {
       if (n.d.fixed || n.d.peeFan || n.indoors || n.fly || n.freak > 0 || n.down > 0 || n.avenge || (n.sl && n.sl.phase >= 0)) continue;
       const q = n.c.root.position; if ((q.x - player.pos.x) ** 2 + (q.z - player.pos.z) ** 2 > 32 * 32) continue;
@@ -3786,6 +3850,7 @@ function updateGiant(dt) {
     }
   }
   updateWreck(dt);
+  updateSea(dt);
 }
 const LAMP_C = [0xff3b30, 0xffcc00, 0x34c759], lampC = new THREE.Color();
 function step(dt) {
@@ -3832,7 +3897,7 @@ function step(dt) {
     // a long leg: steps up onto a roof instead of snapping there
     const land = giant.air; giant.air = false;
     player.pos.y = gy - player.pos.y < 0.4 || land ? gy : player.pos.y + (gy - player.pos.y) * Math.min(1, dt * 12); player.vy = 0; player.ground = true;
-    if (land) stomp(true);
+    if (land) { stomp(true); if (shoreDist(player.pos.x, player.pos.z) > 4) waterSplash(player.pos.x, -0.5, player.pos.z, 4); }
   } else if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
   else if (player.ground && player.pos.y - gy < 0.35) player.pos.y = gy;
   else player.ground = false;
@@ -4603,5 +4668,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { giant, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { giant, sea, tubes: [PLAYER_TUBE, GOLD_TUBE], puddles, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }

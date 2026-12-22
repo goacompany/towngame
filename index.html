@@ -162,11 +162,12 @@ body.cmtOpen #gear{display:none}
 #peeSwap[hidden]{display:none}
 #giantBtn{position:fixed;z-index:6;right:max(222px,calc(env(safe-area-inset-right) + 210px));bottom:max(30px,calc(env(safe-area-inset-bottom) + 18px));
   width:60px;height:60px;border-radius:50%;padding:0;font-size:14px;line-height:1.1;background:#ff8f3f;color:#fff;display:grid;place-items:center;word-break:keep-all}
-#giantBtn[hidden],#heat[hidden]{display:none}
-#heat{position:fixed;z-index:5;pointer-events:none;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:8px;color:#fff;font-size:17px;text-shadow:0 2px 0 #000,0 0 4px #000;white-space:nowrap}
-#heat i{display:block;width:min(200px,26vw);height:16px;border:3px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden}
-#heat u{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff8a1f 55%,#ff2a00)}
-#heat span{min-width:3.2em}
+#giantBtn[hidden],#heat[hidden],#seaBar[hidden]{display:none}
+:is(#heat,#seaBar){position:fixed;z-index:5;pointer-events:none;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:8px;color:#fff;font-size:17px;text-shadow:0 2px 0 #000,0 0 4px #000;white-space:nowrap}
+:is(#heat,#seaBar) i{display:block;width:min(200px,26vw);height:16px;border:3px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden}
+:is(#heat,#seaBar) u{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff8a1f 55%,#ff2a00)}
+#seaBar u{background:linear-gradient(90deg,#ffe866,#ffc400)!important}
+:is(#heat,#seaBar) span{min-width:3.2em}
 #hot{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,rgba(255,90,0,.12) 25%,rgba(255,40,0,.72) 100%)}
 #popFlash{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;background:#fffdf0}
 #popFlash.go{animation:popFlash .7s ease-out}
@@ -192,7 +193,7 @@ body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
 body:not(.playing) #setExit{display:none}
 #ask p{margin:4px 0 6px;text-align:center;font-size:21px}
 body.desk #jump,body.desk #joyhint{display:none}
-body:not(.playing) :is(#bubbles,#top,#jump,#pee,#peeSwap,#giantBtn,#heat,#joyhint,#help){display:none}
+body:not(.playing) :is(#bubbles,#top,#jump,#pee,#peeSwap,#giantBtn,#heat,#seaBar,#joyhint,#help){display:none}
 body:not(.desk) .deskonly{display:none}
 body.desk .touchonly{display:none}
 </style>
@@ -217,6 +218,7 @@ body.desk .touchonly{display:none}
 <div id="help" class="hud"><span class="touchonly">왼쪽 드래그: 이동 · 오른쪽 드래그: 시점 · 점프/싸기 버튼</span><span class="deskonly">WASD/방향키: 이동 · Shift: 달리기 · 마우스 드래그: 시점 · Space: 점프 · P: 싸기 켜기/끄기 · G: 황금싸기 교체 · H: 거인 변신</span></div>
 
 <button class="btn" id="giantBtn" aria-label="거인 변신" hidden>작아지기</button>
+<div id="seaBar" hidden><b>바다 물들이기</b><i><u></u></i><span>0%</span></div>
 <div id="heat" hidden><b>몸 온도</b><i><u></u></i><span>36℃</span></div>
 <div id="wet"></div>
 <div id="hot"></div>
