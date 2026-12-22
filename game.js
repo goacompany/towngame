@@ -340,7 +340,17 @@ for (const [x, z, ry] of housePlots) {
 
 // ---------- trees, lamps, poles ----------
 const leafMs = [mat(0x5fb548, { flatShading: true }), mat(0x4aa23f, { flatShading: true }), mat(0x77c457, { flatShading: true })];
+// nothing gets planted in the way of a front door: how far (x, z) has to move sideways to leave the doorway clear, or null
+function doorstep(x, z) {
+  for (const r of houseRooms) {
+    if (r.bath) continue;
+    const ox = -Math.sin(r.face), oz = -Math.cos(r.face), dx = x - r.door[0], dz = z - r.door[1], out = dx * ox + dz * oz, lat = dx * oz - dz * ox;
+    if (out > -3.5 && out < 6 && Math.abs(lat) < 3) { const m = (lat < 0 ? -3 : 3) - lat; return [oz * m, -ox * m]; }
+  }
+  return null;
+}
 function tree(x, z, s = 1) {
+  if (doorstep(x, z)) return;
   if (overlaps(x, z, 2.5 * s, 2.5 * s, 0.3)) return;
   const g = new THREE.Group();
   cyl(0.45 * s, 0.6 * s, 4 * s, 0x8b5e3c, 0, 2 * s, 0, g, 8);
@@ -354,6 +364,7 @@ function tree(x, z, s = 1) {
 }
 const lampHeads = [];
 function lamp(x, z, rot) {
+  const mv = doorstep(x, z); if (mv) { x += mv[0]; z += mv[1]; }
   const g = new THREE.Group();
   cyl(0.18, 0.25, 9, 0x2f3540, 0, 4.5, 0, g, 8);
   box(0.25, 0.25, 2.2, 0x2f3540, 0, 9, 1, g);
@@ -367,7 +378,8 @@ const wireM = new THREE.LineBasicMaterial({ color: 0x2a2a2a });
 const wirePts = [];
 function utilityLine(points) {
   const tops = [];
-  for (const [x, z, rot] of points) {
+  for (let [x, z, rot] of points) {
+    const mv = doorstep(x, z); if (mv) { x += mv[0]; z += mv[1]; }
     const g = new THREE.Group();
     cyl(0.32, 0.4, 13, 0x6b4a33, 0, 6.5, 0, g, 8);
     box(4, 0.3, 0.3, 0x6b4a33, 0, 12, 0, g);
@@ -2052,7 +2064,8 @@ function updateAvenger(n, dt) {
   A.t += dt; A.talkT -= dt;
   const dx = player.pos.x - p.x, dz = player.pos.z - p.z, dist = Math.hypot(dx, dz);
   const upstairs = Math.abs(player.pos.y - (n.up ? n.d.floorY : p.y)) < 4;
-  const canSee = dist < 15 && (n.up ? upstairs : seenFrom(p.x, p.z, player.pos.x, player.pos.z) && !!roomAt(p.x, p.z) === !!roomAt(player.pos.x, player.pos.z));
+  const room = roomAt(p.x, p.z);
+  const canSee = dist < 15 && (n.up ? upstairs : losClear(p.x, p.z, player.pos.x, player.pos.z) || (room === roomAt(player.pos.x, player.pos.z) && ((room && !room.bath) || seenFrom(p.x, p.z, player.pos.x, player.pos.z)))); // (same room, or through an open door)
   n.talking = true; n.talkT = 1.5; n.el.style.display = '';
   n.el.querySelector('.gauge u').style.width = (A.ammo * 100).toFixed(0) + '%';
   A.peeing = canSee && dist > 3.5;
@@ -2062,12 +2075,13 @@ function updateAvenger(n, dt) {
     spd = 12;
     let mx = dx / (dist || 1), mz = dz / (dist || 1);
     A.replan -= dt;
-    if (!n.up && !losClear(p.x, p.z, player.pos.x, player.pos.z, n.indoors)) {
-      if (!n.route || A.replan <= 0) { n.route = findPath(p.x, p.z, player.pos.x, player.pos.z, n.indoors) || findPath(p.x, p.z, ...nearestFree(player.pos.x, player.pos.z), n.indoors); n.ri = 0; A.replan = 0.8; }
+    if (!n.up && !losClear(p.x, p.z, player.pos.x, player.pos.z)) {
+      if (!n.route || A.replan <= 0) { n.route = findPath(p.x, p.z, player.pos.x, player.pos.z); n.ri = 0; A.replan = 0.8; }
       const st = followPath(n, p, spd, dt);
       if (st) { mx = st[0]; mz = st[1]; }
     } else n.route = null;
-    if (dist > 6) { const [ax, az] = avoidDir(n, p, mx, mz); stepNPC(n, p, ax, az, spd * dt * (A.peeing ? 0.4 : 1)); n.face = Math.atan2(ax, az); }
+    if (dist > 6 || (!canSee && dist > 2.6)) { const [ax, az] = avoidDir(n, p, mx, mz); stepNPC(n, p, ax, az, spd * dt * (A.peeing ? 0.4 : 1)); n.face = Math.atan2(ax, az); }
+    else if (canSee) { spd = 5; stepNPC(n, p, -dx / (dist || 1), -dz / (dist || 1), 5 * dt); n.face = Math.atan2(dx, dz); } // too close to aim: back up a little
   } else if (dist < 5) { stepNPC(n, p, -dx / dist, -dz / dist, 4 * dt); }
   if (A.peeing) n.face = Math.atan2(dx, dz);
   let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
@@ -2750,32 +2764,57 @@ function resolve(p, big = false) {
   return hit;
 }
 // ---------- NPC navigation: occupancy grid + A* ----------
-// Villagers are wider than the player (big butts), and they never wander into houses
-// unless they were already inside one.
-const NR = 1.35, NW = 360, NOFF = 180;
-const solid = new Uint8Array(NW * NW), inHouseCell = new Uint8Array(NW * NW);
+// Villagers are wider than the player (big butts). Two grids: a fine one (25cm) that says exactly where a villager
+// fits, and 1m cells for A*. Each cell remembers the best spot to stand in it, so even a gap that falls between
+// two cell centres (a front door, say) can be walked through.
+const NR = 1.35, NW = 360, NOFF = 180, FS = 4, FW = NW * FS;
+const padOf = c => c.slim ? 1 : NR; // furniture inside houses: arms can swing over a table
+const fine = new Uint8Array(FW * FW), solid = new Uint8Array(NW * NW), inHouseCell = new Uint8Array(NW * NW), spotX = new Float32Array(NW * NW), spotZ = new Float32Array(NW * NW), area = new Int16Array(NW * NW);
 const cellOf = (x, z) => { const i = Math.floor(x + NOFF), j = Math.floor(z + NOFF); return (i < 0 || j < 0 || i >= NW || j >= NW) ? -1 : j * NW + i; };
+let mainArea = 0;
 (() => {
-  const mark = (arr, c, pad) => {
-    for (let j = Math.max(0, Math.floor(c.z0 - pad + NOFF)); j <= Math.min(NW - 1, Math.floor(c.z1 + pad + NOFF)); j++)
-      for (let i = Math.max(0, Math.floor(c.x0 - pad + NOFF)); i <= Math.min(NW - 1, Math.floor(c.x1 + pad + NOFF)); i++) {
-        const x = i - NOFF + 0.5, z = j - NOFF + 0.5;
-        if (x > c.x0 - pad && x < c.x1 + pad && z > c.z0 - pad && z < c.z1 + pad) arr[j * NW + i] = 1;
-      }
+  for (const f of footprints) if (!f.open) for (const c of colliders) if (c.h < 5 && c.x0 > f.x0 && c.x1 < f.x1 && c.z0 > f.z0 && c.z1 < f.z1) c.slim = true;
+  const mark = (arr, W, k, c, pad) => { // k: cells per metre
+    const lo = v => Math.max(0, Math.ceil((v - pad + NOFF) * k - 0.5 + 1e-6)), hi = v => Math.min(W - 1, Math.floor((v + pad + NOFF) * k - 0.5 - 1e-6));
+    for (let j = lo(c.z0), j1 = hi(c.z1), i0 = lo(c.x0), i1 = hi(c.x1); j <= j1; j++) if (i1 >= i0) arr.fill(1, j * W + i0, j * W + i1 + 1);
   };
-  for (const c of colliders) if (!(c.y0 > 2)) mark(solid, c, NR);
-  for (const f of footprints) if (!f.open) mark(inHouseCell, f, NR);
+  for (const c of colliders) if (!(c.y0 > 2)) mark(fine, FW, FS, c, padOf(c));
+  for (const f of footprints) if (!f.open) mark(inHouseCell, NW, 1, f, NR);
+  const order = []; for (let a = 0; a < FS; a++) for (let b = 0; b < FS; b++) order.push([a, b]);
+  const off = v => (v + 0.5) / FS - 0.5; order.sort((a, b) => Math.hypot(off(a[0]), off(a[1])) - Math.hypot(off(b[0]), off(b[1])));
   for (let j = 0; j < NW; j++) for (let i = 0; i < NW; i++) {
-    const x = i - NOFF + 0.5, z = j - NOFF + 0.5;
-    if (Math.abs(x) > BOUND - 2 || Math.abs(z) > BOUND - 2) solid[j * NW + i] = 1;
+    const x = i - NOFF + 0.5, z = j - NOFF + 0.5, k = j * NW + i;
+    const s2 = Math.abs(x) > BOUND - 2 || Math.abs(z) > BOUND - 2 ? null : order.find(([a, b]) => !fine[(j * FS + b) * FW + i * FS + a]);
+    if (s2) { spotX[k] = x + off(s2[0]); spotZ[k] = z + off(s2[1]); } else solid[k] = 1;
+  }
+  // which cells hang together? the biggest area is the town; anything else is a pocket (a bath tub, a flower bed...)
+  let id = 0, big = 0; const q = [];
+  for (let k0 = 0; k0 < NW * NW; k0++) {
+    if (solid[k0] || area[k0]) continue;
+    id++; let n = 0; area[k0] = id; q.push(k0);
+    while (q.length) { const k = q.pop(), i = k % NW; n++; for (const m of [i ? k - 1 : -1, i < NW - 1 ? k + 1 : -1, k - NW, k + NW]) if (m >= 0 && m < NW * NW && !solid[m] && !area[m]) { area[m] = id; q.push(m); } }
+    if (n > big) { big = n; mainArea = id; }
   }
 })();
+// the nearest cell a villager can walk to from town
+function nearestCell(x, z, max = 9) {
+  const k0 = cellOf(clamp(x, -NOFF + 1, NOFF - 1), clamp(z, -NOFF + 1, NOFF - 1)); if (area[k0] === mainArea) return k0;
+  const ci = k0 % NW, cj = (k0 / NW) | 0; let best = -1, bd = 1e9;
+  for (let r = 1; r <= max && r - 1 < bd; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+    if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= NW || j >= NW) continue;
+    const k = j * NW + i; if (area[k] !== mainArea) continue;
+    const d = Math.hypot(spotX[k] - x, spotZ[k] - z); if (d < bd) { bd = d; best = k; }
+  }
+  return best;
+}
 const roomAt = (x, z) => houseRooms.find(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) || null;
-// blocked for a villager? house interiors only count as open if they started indoors
-const blockedAt = (x, z, indoors) => { const k = cellOf(x, z); return k < 0 || solid[k] === 1 || (!indoors && inHouseCell[k] === 1); };
-function losClear(x0, z0, x1, z1, indoors) {
-  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.5);
-  for (let s = 1; s <= n; s++) { const t = s / n; if (blockedAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, indoors)) return false; }
+const fitsAt = (x, z) => { const i = Math.floor((x + NOFF) * FS), j = Math.floor((z + NOFF) * FS); return i >= 0 && j >= 0 && i < FW && j < FW && fine[j * FW + i] === 0 && Math.abs(x) < BOUND - 1.5 && Math.abs(z) < BOUND - 1.5; };
+// somewhere a villager shouldn't pick to go: solid, or in someone's house
+const blockedAt = (x, z, indoors) => { const k = cellOf(x, z); return k < 0 || !fitsAt(x, z) || (!indoors && inHouseCell[k] === 1); };
+// can they walk straight there? (front doors are open, walls aren't)
+function losClear(x0, z0, x1, z1) {
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.3);
+  for (let s = 1; s <= n; s++) { const t = s / n; if (!fitsAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false; }
   return true;
 }
 // can the player see this spot? (houses block the view)
@@ -2794,31 +2833,30 @@ function hpop() {
   return top;
 }
 const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
-// returns a list of [x,z] waypoints, or null
-function findPath(sx, sz, tx, tz, indoors) {
-  const start = cellOf(sx, sz), goal = cellOf(tx, tz);
+// returns a list of [x,z] waypoints, or null. If either end is somewhere nobody fits (the player squeezed against
+// a wall, a villager shoved into a hedge) it starts / ends at the closest spot that works.
+function findPath(sx, sz, tx, tz) {
+  const start = nearestCell(sx, sz), goal = nearestCell(tx, tz);
   if (start < 0 || goal < 0) return null;
-  const pass = k => solid[k] === 0 && (indoors || inHouseCell[k] === 0);
-  if (!pass(goal)) return null;
+  const pass = k => solid[k] === 0;
   stampN++; heapK.length = heapF.length = 0;
   const gi = goal % NW, gj = (goal / NW) | 0;
-  const h = (i, j) => { const dx = Math.abs(i - gi), dz = Math.abs(j - gj); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  const h = (i, j) => { const dx = Math.abs(i - gi), dz = Math.abs(j - gj); return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz)) * 1.2; };
   stamp[start] = stampN; gS[start] = 0; par[start] = -1; hpush(start, h(start % NW, (start / NW) | 0));
   let it = 0;
-  while (heapK.length && it++ < 26000) {
+  while (heapK.length && it++ < 130000) {
     const k = hpop();
     if (shut[k] === stampN) continue;
     shut[k] = stampN;
     if (k === goal) {
-      const out = []; for (let c = k; c !== -1; c = par[c]) out.push([c % NW - NOFF + 0.5, ((c / NW) | 0) - NOFF + 0.5]);
-      out.reverse(); out[out.length - 1] = [tx, tz]; return out;
+      const out = []; for (let c = k; c !== -1; c = par[c]) out.push([spotX[c], spotZ[c]]);
+      out.reverse(); if (fitsAt(tx, tz) && goal === cellOf(tx, tz)) out[out.length - 1] = [tx, tz]; return out;
     }
     const i = k % NW, j = (k / NW) | 0;
     for (const [di, dj, w] of NB) {
       const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= NW || nj >= NW) continue;
       const nk = nj * NW + ni;
-      // the start cell may be inside an obstacle (got shoved); let them walk out of it
-      if (!pass(nk) && k !== start) continue;
+      if (!pass(nk)) continue;
       if (di && dj && (!pass(j * NW + ni) || !pass(nj * NW + i))) continue;
       if (shut[nk] === stampN) continue;
       const g = gS[k] + w;
@@ -2831,9 +2869,9 @@ function findPath(sx, sz, tx, tz, indoors) {
 function followPath(n, p, speed, dt) {
   const r = n.route;
   if (!r || n.ri >= r.length) return null;
-  while (n.ri + 1 < r.length && losClear(p.x, p.z, r[n.ri + 1][0], r[n.ri + 1][1], n.indoors)) n.ri++;
+  while (n.ri + 1 < r.length && losClear(p.x, p.z, r[n.ri + 1][0], r[n.ri + 1][1])) n.ri++;
   const [tx, tz] = r[n.ri], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-  if (d < 0.6) { n.ri++; return n.ri >= r.length ? null : [dx / (d || 1), dz / (d || 1)]; }
+  if (d < 0.35) { n.ri++; return followPath(n, p, speed, dt); }
   const s = Math.min(d, speed * dt);
   return [dx / d, dz / d, s];
 }
@@ -2845,8 +2883,8 @@ function pickFleeSpot(n) {
   const away = Math.atan2(p.x - px, p.z - pz);
   const cands = [];
   for (let a = 0; a < 24; a++) for (const R of [14, 24, 36]) {
-    const ang = away + (a / 24) * Math.PI * 2, cx = clamp(p.x + Math.sin(ang) * R, -108, 108), cz = clamp(p.z + Math.cos(ang) * R, -108, 108);
-    if (blockedAt(cx, cz, false)) continue;
+    const ang = away + (a / 24) * Math.PI * 2, cx = clamp(p.x + Math.sin(ang) * R, -BOUND + 6, BOUND - 6), cz = clamp(p.z + Math.cos(ang) * R, -BOUND + 6, BOUND - 6);
+    if (blockedAt(cx, cz, false) || area[cellOf(cx, cz)] !== mainArea) continue;
     const dPl = Math.hypot(cx - px, cz - pz), dMe = Math.hypot(cx - p.x, cz - p.z);
     let sc = dPl - 0.3 * dMe;
     // don't run past the player to get there
@@ -2856,27 +2894,26 @@ function pickFleeSpot(n) {
     // get out of the stream's line of fire
     if (pee.on) { const ox = cx - px, oz = cz - pz, ahead = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx); if (ahead > 0 && side < 7) sc -= 18; }
     if (!seenFrom(px, pz, cx, cz)) sc += 14;
-    if (Math.abs(cx) > 100 || Math.abs(cz) > 100) sc -= 8; // corners are dead ends
+    if (Math.abs(cx) > BOUND - 14 || Math.abs(cz) > BOUND - 14) sc -= 8; // corners are dead ends
     cands.push([sc, cx, cz]);
   }
   cands.sort((a, b) => b[0] - a[0]);
   for (let i = 0; i < Math.min(4, cands.length); i++) {
-    const path = findPath(p.x, p.z, cands[i][1], cands[i][2], n.indoors);
+    const path = findPath(p.x, p.z, cands[i][1], cands[i][2]);
     if (path) { n.route = path; n.ri = 0; n.replan = 1.1; return true; }
   }
   n.route = null; return false;
 }
-// walls (and house footprints) around a spot, from a padded grid
+// walls around a spot, from a padded grid
 const wallGrid = new Map(), WG = 8, NO_WALLS = [];
 function wallsNear(x, z) {
   if (!wallGrid.size) {
     const pad = NR + 1, put = c => { for (let i = Math.floor((c.x0 - pad) / WG); i <= Math.floor((c.x1 + pad) / WG); i++) for (let j = Math.floor((c.z0 - pad) / WG); j <= Math.floor((c.z1 + pad) / WG); j++) { const k = i * 1000 + j; if (!wallGrid.has(k)) wallGrid.set(k, []); wallGrid.get(k).push(c); } };
-    for (const c of colliders) put(c);
-    for (const f of footprints) if (!f.open) put({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, house: true }); // the bathhouse is open to everyone
+    for (const c of colliders) if (!(c.y0 > 2)) put(c); // (what's upstairs or overhead doesn't get in anyone's way down here)
   }
   return wallGrid.get(Math.floor(x / WG) * 1000 + Math.floor(z / WG)) || NO_WALLS;
 }
-// shove a villager out of obstacles (and out of houses they weren't in)
+// shove a villager out of obstacles
 function resolveNPC(n, p) {
   const r = NR - 0.15;
   if (n.up) {
@@ -2893,8 +2930,10 @@ function resolveNPC(n, p) {
     p.x = clamp(p.x, U.x0 + r, U.x1 - r); p.z = clamp(p.z, U.z0 + r, U.z1 - r);
     return;
   }
+  const cell = cellOf(p.x, p.z), hop = !!poolAt(p.x, p.z)?.bath || (cell >= 0 && area[cell] !== mainArea && (n.nook || area[cell] > 0)); // in a tub or fenced in: they can climb over low things
   for (const c of wallsNear(p.x, p.z)) {
-    if (c.house && n.indoors) continue;
+    if (hop && c.h < 3.4) continue;
+    const r = padOf(c) - 0.15;
     if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
       const dl = p.x - (c.x0 - r), dr = c.x1 + r - p.x, dn = p.z - (c.z0 - r), df = c.z1 + r - p.z;
       const m = Math.min(dl, dr, dn, df);
@@ -2903,25 +2942,28 @@ function resolveNPC(n, p) {
   }
   p.x = clamp(p.x, -BOUND + 1, BOUND - 1); p.z = clamp(p.z, -BOUND + 1, BOUND - 1);
 }
-// nearest open spot to a point (for waypoints that sit on a lamp post etc.)
+// nearest open spot to a point, that can be reached from town (for waypoints that sit on a lamp post etc.)
 function nearestFree(x, z) {
-  if (!blockedAt(x, z, false)) return [x, z];
-  for (let r = 1; r < 12; r++) for (let a = 0; a < 16; a++) {
+  const ok = (a, b) => !blockedAt(a, b, false) && area[cellOf(a, b)] === mainArea;
+  if (ok(x, z)) return [x, z];
+  for (let r = 0.5; r < 12; r += 0.5) for (let a = 0; a < 16; a++) {
     const cx = x + Math.sin(a / 16 * Math.PI * 2) * r, cz = z + Math.cos(a / 16 * Math.PI * 2) * r;
-    if (!blockedAt(cx, cz, false)) return [cx, cz];
+    if (ok(cx, cz)) return [cx, cz];
   }
   return [x, z];
 }
 // turn each villager's waypoint loop into a route that walks around obstacles
 function buildPatrol(n) {
-  const P = n.d.path.map(([x, z]) => nearestFree(x, z)), out = [];
+  // some spots are out of reach on purpose (in a tub, behind a counter): leave those where they are
+  n.nook = n.d.soak || n.d.path.some(([x, z]) => { const k = cellOf(x, z); return k >= 0 && area[k] && area[k] !== mainArea; });
+  const P = n.d.path.map(([x, z]) => n.nook ? [x, z] : nearestFree(x, z)), out = [];
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length];
     if (P.length === 1) { out.push({ x: a[0], z: a[1], wp: true }); break; }
-    const path = losClear(a[0], a[1], b[0], b[1], false) ? [a, b] : (findPath(a[0], a[1], b[0], b[1], false) || [a, b]);
+    const path = n.nook || losClear(a[0], a[1], b[0], b[1]) ? [a, b] : (findPath(a[0], a[1], b[0], b[1]) || [a, b]);
     // string-pull: keep only the corners
     let k = 0; const keep = [];
-    while (k < path.length - 1) { let m = path.length - 1; while (m > k + 1 && !losClear(path[k][0], path[k][1], path[m][0], path[m][1], false)) m--; keep.push(path[m]); k = m; }
+    while (k < path.length - 1) { let m = path.length - 1; while (m > k + 1 && !losClear(path[k][0], path[k][1], path[m][0], path[m][1])) m--; keep.push(path[m]); k = m; }
     keep.forEach((q, j) => out.push({ x: q[0], z: q[1], wp: j === keep.length - 1 }));
   }
   n.patrol = out; n.pi = 0;
@@ -2941,14 +2983,14 @@ function avoidDir(n, p, dx, dz) {
     sx += side * dz * w; sz += -side * dx * w; worst = Math.max(worst, w);
   };
   consider(player.pos.x, player.pos.z, 0.6);
-  for (const m of npcs) if (m !== n) consider(m.c.root.position.x, m.c.root.position.z, m.down > 0 ? 2 : 0.8);
+  if (!(n.squeeze > 0)) for (const m of npcs) if (m !== n) consider(m.c.root.position.x, m.c.root.position.z, m.down > 0 ? 2 : 0.8);
   for (const car of cars) if (!(car.dead > 0)) consider(car.g.position.x, car.g.position.z, 3.5);
   if (!worst) return [dx, dz];
   let ex = dx + sx * 0.9, ez = dz + sz * 0.9, l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
   // swerving into a wall? try the other side instead
-  if (blockedAt(p.x + ex * 1.5, p.z + ez * 1.5, n.indoors)) {
+  if (!fitsAt(p.x + ex * 1.5, p.z + ez * 1.5)) {
     ex = dx - sx * 0.9; ez = dz - sz * 0.9; l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
-    if (blockedAt(p.x + ex * 1.5, p.z + ez * 1.5, n.indoors)) return [dx, dz];
+    if (!fitsAt(p.x + ex * 1.5, p.z + ez * 1.5)) return [dx, dz];
   }
   return [ex, ez];
 }
@@ -2965,7 +3007,7 @@ function fleeStep(n, p, sp, dt, zig) {
   else { dx = p.x - player.pos.x; dz = p.z - player.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
   // zig-zag sideways only where there's room for it
   let rx = dx - dz * zig, rz = dz + dx * zig, rl = Math.hypot(rx, rz) || 1;
-  if (zig && blockedAt(p.x + rx / rl * 2, p.z + rz / rl * 2, n.indoors)) { rx = dx; rz = dz; rl = 1; }
+  if (zig && !fitsAt(p.x + rx / rl * 2, p.z + rz / rl * 2)) { rx = dx; rz = dz; rl = 1; }
   stepNPC(n, p, rx / rl, rz / rl, sp * dt);
   return { rx, rz, rl };
 }
@@ -2997,7 +3039,7 @@ function updateFan(n, p, dPlayer, dt) {
     let spd = 0;
     if (dPlayer > 4.5) {
       spd = 9.5; if (dPlayer > 8) n.fanNear = false;
-      if (n.fanPathT <= 0) { n.fanPathT = 0.8; n.route = findPath(p.x, p.z, player.pos.x, player.pos.z, n.indoors); n.ri = 0; }
+      if (n.fanPathT <= 0) { n.fanPathT = 0.8; n.route = findPath(p.x, p.z, player.pos.x, player.pos.z); n.ri = 0; }
       const st = followPath(n, p, spd, dt);
       if (st && st[2]) { const [ax, az] = avoidDir(n, p, st[0], st[1]); stepNPC(n, p, ax, az, st[2]); n.face = Math.atan2(ax, az); }
       else { const dx = player.pos.x - p.x, dz = player.pos.z - p.z, s = Math.min(dPlayer - 4.5, spd * dt); stepNPC(n, p, dx / dPlayer, dz / dPlayer, s); n.face = Math.atan2(dx, dz); }
@@ -3125,7 +3167,7 @@ function updateSlider(n, p, dt) {
   if (d < 1.2) { st.phase = 0; st.s = 0; st.r = st.k++ % 2 ? waterPark.rideB : waterPark.rideA; return true; }
   const spd = poolAt(p.x, p.z) ? 3 : 6;
   st.pathT -= dt;
-  if (st.pathT <= 0) { st.pathT = 1.5; n.route = findPath(p.x, p.z, S.x, S.z, false); n.ri = 0; }
+  if (st.pathT <= 0) { st.pathT = 1.5; n.route = findPath(p.x, p.z, S.x, S.z); n.ri = 0; }
   const step = followPath(n, p, spd, dt);
   if (step && step[2]) { stepNPC(n, p, step[0], step[1], step[2]); n.face = Math.atan2(step[0], step[1]); }
   else { const s = Math.min(d, spd * dt); p.x += dx / d * s; p.z += dz / d * s; n.face = Math.atan2(dx, dz); }
@@ -4316,10 +4358,14 @@ function step(dt) {
       const pt = n.patrol[n.pi], tx = pt.x, tz = pt.z;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       spd = n.d.fast ? 11 : n.d.yard ? 3.6 : n.d.swim || n.d.soak ? 2.6 : 5;
-      if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor || n.d.soak ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
-      else if (n.home || !losClear(p.x, p.z, tx, tz, n.indoors)) {
+      // no headway for a while? plan a new way round, and after that give up on this spot and head for the next one
+      n.wdT = (n.wdT || 0) + dt; n.squeeze = (n.squeeze || 0) - dt; // (squeeze: shoulder past whoever's in the way)
+      if (n.wdT > 1) { const mv = n.wdX === undefined ? 9 : Math.hypot(p.x - n.wdX, p.z - n.wdZ); n.wdN = mv < spd * 0.25 ? (n.wdN || 0) + 1 : 0; n.wdX = p.x; n.wdZ = p.z; n.wdT = 0; if (n.wdN >= 1) n.squeeze = 1.6; if (n.wdN === 2) n.homeT = 0, n.home = true; if (n.wdN >= 4) { n.wdN = 0; n.pi = (n.pi + 1) % n.patrol.length; n.home = true; n.homeT = 0; } }
+      if (n.nook && d > 0.5 && d < 7) { const s = Math.min(d, spd * dt); p.x += dx / d * s; p.z += dz / d * s; n.face = Math.atan2(dx, dz); n.home = null; } // paddling about in the tub (or climbing back in)
+      else if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor || n.d.soak ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
+      else if (n.home || !losClear(p.x, p.z, tx, tz)) {
         // knocked off their route: find a way back around the houses instead of through them
-        if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
+        if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 6; n.route = findPath(p.x, p.z, tx, tz); n.ri = 0; }
         n.homeT -= dt;
         const st = followPath(n, p, spd, dt);
         if (st && st[2]) { const [ax, az] = avoidDir(n, p, st[0], st[1]); stepNPC(n, p, ax, az, st[2]); n.face = Math.atan2(ax, az); }
@@ -4330,7 +4376,7 @@ function step(dt) {
         const moved = stepNPC(n, p, ax, az, s); n.face = Math.atan2(ax, az);
         // still wedged somewhere? plan a fresh way around
         n.slowT = moved < s * 0.35 ? (n.slowT || 0) + dt : 0;
-        if (n.slowT > 0.6) { n.slowT = 0; n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz, n.indoors); n.ri = 0; }
+        if (n.slowT > 0.6) { n.slowT = 0; n.home = true; n.homeT = 3; n.route = findPath(p.x, p.z, tx, tz); n.ri = 0; }
       }
     }
     n.speed += (spd - n.speed) * Math.min(1, dt * 8);
@@ -4354,7 +4400,8 @@ function step(dt) {
     for (let j = i + 1; j < npcs.length; j++) {
       const b = npcs[j], pb = b.c.root.position; if (b.down > 0 || b.fly || b.d.fixed || b.stage) continue;
       const dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz);
-      if (d < 2.4 && d > 0.01) { const k = (2.4 - d) / 2 / d; pa.x -= dx * k; pa.z -= dz * k; pb.x += dx * k; pb.z += dz * k; resolveNPC(a, pa); resolveNPC(b, pb); }
+      const D = a.squeeze > 0 || b.squeeze > 0 ? 1.2 : 2.4;
+      if (d < D && d > 0.01) { const k = (D - d) / 2 / d; pa.x -= dx * k; pa.z -= dz * k; pb.x += dx * k; pb.z += dz * k; resolveNPC(a, pa); resolveNPC(b, pb); }
     }
   }
 
