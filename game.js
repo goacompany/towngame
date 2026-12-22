@@ -3921,9 +3921,6 @@ function endingSpot() {
   for (let x = -120; x <= 10; x += 5) { const n = colliders.filter(c => c.x1 > x - 21 && c.x0 < x + 21 && c.z1 > 186 && c.z0 < 212).length + Math.abs(x + 20) * 0.004; if (n < bn) { bn = n; best = x; } }
   return best;
 }
-// from the menu's test buttons: straight to the ending, and the sea goes back to blue afterwards
-let testEnd = null;
-for (const [id, gold] of [['testY', false], ['testG', true]]) $(id).addEventListener('click', () => { if (started || testEnd) return; testEnd = { gold }; $('go').click(); });
 function startEnding(gold) {
   const x0 = endingSpot(), E = ending = { gold, x: x0, shot: -1, t: 0, all: 0, pee: false, cast: [], sayI: 0, tear: 0, rain: 0, card: false,
     prev: { pos: player.pos.clone(), face: player.face, yaw, pitch, s: giant.s, to: giant.to, near: scene.fog.near, far: scene.fog.far } };
@@ -4027,7 +4024,6 @@ function stagePose(n, dt) {
 }
 function endingOver() {
   const E = ending; if (!E) return; ending = null;
-  if (testEnd) { testEnd = null; sea.done = sea.doneG = false; sea.all = sea.allG = 0; }
   for (const n of E.cast) { const r = n.c.root; r.position.copy(n.stage.back); r.rotation.y = n.stage.rot; n.stage = null; n.talking = false; n.c.head.rotation.x = 0; n.el.style.display = 'none'; n.c.head.material[4] = n.c.faceOpen; }
   const v = E.prev; player.pos.copy(v.pos); player.face = v.face; player.vy = 0; yaw = v.yaw; pitch = v.pitch; giant.s = giant.to = v.to; scene.fog.near = v.near; scene.fog.far = v.far; curDist = 40;
   giantBtn.textContent = v.to > 1 ? '작아지기' : '거인 되기'; drops.length = 0; pee.last = null;
@@ -4851,14 +4847,13 @@ $('go').addEventListener('click', async () => {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
     await ac.resume();
   } catch (_) { ac = null; }
-  if (!testEnd) stopMenuMusic(); // (the ending carries on with the menu's music)
+  stopMenuMusic();
   setTimeout(() => peeSound(true), 60); // build the pee sound layers now, during the switch, not on the first pee
   $('start').style.display = 'none'; howPanel.classList.remove('on');
   document.body.classList.add('playing');
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
-  if (testEnd) { const g = testEnd.gold; sea.done = true; sea.all = 1; if (g) { sea.doneG = true; sea.allG = 1; } startEnding(g); return; }
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
 window.__game = { giant, sea, get ending() { return ending; }, stats, tubes: [PLAYER_TUBE, GOLD_TUBE], puddles, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };

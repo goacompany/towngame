@@ -81,9 +81,6 @@ body.popping #toast{top:max(8px,env(safe-area-inset-top))}
 #go{height:clamp(52px,11vh,66px);padding:0 26px;background:var(--sun);font:clamp(20px,3vw,28px) "Black Han Sans",Jua,sans-serif;animation:goPulse 1.4s ease-in-out infinite}
 @keyframes goPulse{50%{transform:scale(1.06)}}
 #howBtn{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));height:46px;padding:0 16px;white-space:nowrap;font:clamp(16px,2.2vw,20px) "Black Han Sans",Jua,sans-serif}
-#testEnd{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 58px);display:flex;gap:7px;align-items:center;font-size:14px;text-shadow:0 1px 3px #000}
-#testEnd .btn{height:36px;padding:0 11px;font-size:14px;border-radius:12px}
-#testY{background:#fff07a}#testG{background:linear-gradient(135deg,#fff3a0,#ffc81e 50%,#d4a017)}
 #loading.done{display:none}
 #loading{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
 #cmts{position:absolute;inset:0;display:none;background:rgba(0,0,0,.35);z-index:3}
@@ -281,7 +278,7 @@ body.desk .touchonly{display:none}
     <div id="endStats"></div>
     </div>
     <div id="endRollBox"><div id="endRoll"></div></div>
-    <div class="acts"><button class="btn" id="endGo">이어 하기</button><button class="btn" id="endNew">처음부터</button></div>
+    <div class="acts"><button class="btn" id="endGo">이어 하기</button><button class="btn" id="endNew">메뉴로</button></div>
   </div>
   <div id="endFlash"></div>
 </div>
@@ -300,7 +297,6 @@ body.desk .touchonly{display:none}
   </div>
   <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button></div>
   <button class="btn" id="howBtn">? 조작법</button>
-  <div id="testEnd"><span>엔딩 테스트</span><button class="btn" id="testY">노란 바다</button><button class="btn" id="testG">황금 바다</button></div>
   <div class="flash" id="mFlash"></div>
   <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><button class="btn" id="shareX">닫기</button></div></div>
   <div id="shareToast"></div>
