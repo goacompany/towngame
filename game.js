@@ -1216,17 +1216,20 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
 
 // ---------- the sea around the island ----------
 const SEA_N = 128, SEA_C = 10, SEA_R = 390; // stain map: cells and their size; how far out a giant can wade
-const sea = { mat: null, foam: null, boat: null, map: new Uint8Array(SEA_N * SEA_N), tex: null, need: 0, got: 0, all: 0, done: false, dirty: false, t: 0 };
-sea.tex = new THREE.DataTexture(sea.map, SEA_N, SEA_N, THREE.RedFormat); sea.tex.magFilter = sea.tex.minFilter = THREE.LinearFilter; sea.tex.needsUpdate = true;
+const sea = { mat: null, foam: null, boat: null, map: new Uint8Array(SEA_N * SEA_N * 2), gotG: 0, allG: 0, doneG: false, tex: null, need: 0, got: 0, all: 0, done: false, dirty: false, t: 0 };
+sea.tex = new THREE.DataTexture(sea.map, SEA_N, SEA_N, THREE.RGFormat); sea.tex.magFilter = sea.tex.minFilter = THREE.LinearFilter; sea.tex.needsUpdate = true;
 const seaCell = i => (i - SEA_N / 2 + 0.5) * SEA_C;
 const seaCounts = new Uint8Array(SEA_N * SEA_N); // the cells that make up "the whole sea"
 for (let j = 0; j < SEA_N; j++) for (let i = 0; i < SEA_N; i++) { const x = seaCell(i), z = seaCell(j); if (shoreDist(x, z) > 4 && Math.hypot(x, z) < SEA_R + 10) { seaCounts[j * SEA_N + i] = 1; sea.need++; } }
-function stainSea(x, z, R, k) {
+function stainSea(x, z, R, k, gold) {
   const c = SEA_N / 2, i0 = Math.max(1, Math.floor((x - R) / SEA_C + c)), i1 = Math.min(SEA_N - 2, Math.ceil((x + R) / SEA_C + c)), j0 = Math.max(1, Math.floor((z - R) / SEA_C + c)), j1 = Math.min(SEA_N - 2, Math.ceil((z + R) / SEA_C + c));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const d = Math.hypot(seaCell(i) - x, seaCell(j) - z); if (d > R) continue;
-    const n = j * SEA_N + i, was = sea.map[n], v = Math.min(255, was + k * Math.min(1, (1 - d / R) * 2.2)); if (v === was) continue;
-    sea.map[n] = v; sea.dirty = true; if (seaCounts[n] && was < 110 && sea.map[n] >= 110) sea.got++;
+    const n = j * SEA_N + i, add = k * Math.min(1, (1 - d / R) * 2.2);
+    for (let c = 0; c < (gold ? 2 : 1); c++) { // golden pee does both; plain pee leaves gold alone
+      const q = n * 2 + c, was = sea.map[q], v = Math.min(255, was + add); if (v === was) continue;
+      sea.map[q] = v; sea.dirty = true; if (seaCounts[n] && was < 110 && sea.map[q] >= 110) { if (c) sea.gotG++; else sea.got++; }
+    }
   }
 }
 {
@@ -1247,13 +1250,25 @@ function stainSea(x, z, R, k) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x9fd8ff, transparent: true, opacity: 0.9 });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uT = { value: 0 }; sh.uniforms.uStain = { value: sea.tex }; sh.uniforms.uAll = { value: 0 }; sea.mat = sh;
+    sh.uniforms.uT = { value: 0 }; sh.uniforms.uStain = { value: sea.tex }; sh.uniforms.uAll = { value: 0 }; sh.uniforms.uAllG = { value: 0 }; sh.uniforms.uGoldCap = { value: goldCap }; sea.mat = sh;
     // where a giant has been at it the water turns yellow (still darker where it's deep)
-    sh.fragmentShader = 'uniform sampler2D uStain; uniform float uAll, uT; varying vec2 vSea;\n' + sh.fragmentShader.replace('#include <color_fragment>',
+    sh.fragmentShader = 'uniform sampler2D uStain, uGoldCap; uniform float uAll, uAllG, uT; varying vec2 vSea;\n' + sh.fragmentShader.replace('#include <color_fragment>',
       `#include <color_fragment>
       vec2 sw = vSea + vec2(sin(vSea.y * 0.11 + uT * 0.7), cos(vSea.x * 0.13 + uT * 0.6)) * 3.0;
-      float st = max(smoothstep(0.2, 0.6, texture2D(uStain, sw / ${(SEA_N * SEA_C).toFixed(1)} + 0.5).r), uAll);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.015) * (0.72 + 0.7 * diffuseColor.g), st * 0.96); diffuseColor.a = mix(diffuseColor.a, 0.97, st);`);
+      vec2 sm = texture2D(uStain, sw / ${(SEA_N * SEA_C).toFixed(1)} + 0.5).rg;
+      float st = max(smoothstep(0.2, 0.6, sm.r), uAll), sg = max(smoothstep(0.2, 0.6, sm.g), uAllG); st = max(st, smoothstep(0.0, 0.5, sg)); // (yellow leads, so blue never blends to grey)
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.015) * (0.72 + 0.7 * diffuseColor.g), st * 0.96); diffuseColor.a = mix(diffuseColor.a, 0.97, max(st, sg));`).replace('#include <opaque_fragment>',
+      `if (sg > 0.0) { // molten gold: the same metal as gilded houses, with waves rolling through the shine
+        float fd = 1.0 / (1.0 + length(vViewPosition) * 0.006);
+        vec3 wn = vec3(sin(vSea.x * 0.09 + vSea.y * 0.05 + uT * 1.1) * 0.22 + sin(vSea.x * 0.31 - vSea.y * 0.17 + uT * 1.9) * 0.12 * fd, 1.0, cos(vSea.y * 0.08 - vSea.x * 0.04 + uT * 0.9) * 0.22 + cos(vSea.y * 0.27 + vSea.x * 0.21 + uT * 1.6) * 0.12 * fd);
+        vec3 gn = normalize((viewMatrix * vec4(wn, 0.0)).xyz), vd = normalize(vViewPosition), ax = normalize(vec3(vd.z, 0.0, -vd.x)), ay = cross(vd, ax);
+        float gl = dot(texture2D(uGoldCap, vec2(dot(ax, gn), dot(ay, gn)) * 0.495 + 0.5).rgb, vec3(0.3, 0.59, 0.11));
+        float sd = clamp(dot(outgoingLight, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02), 0.6, 1.05);
+        vec3 gc = min(vec3(0.8, 0.5, 0.09) * (0.38 + 1.0 * gl) * sd, vec3(1.0, 0.74, 0.26));
+        gc += pow(max(0.0, sin(vSea.x * 0.05 + vSea.y * 0.075 + sin(vSea.x * 0.09) * 0.8 - uT * 1.3)), 24.0) * vec3(1.0, 0.85, 0.5) * 0.45;
+        outgoingLight = mix(outgoingLight, gc, sg);
+      }
+      #include <opaque_fragment>`);
     sh.vertexShader = 'uniform float uT; varying vec2 vSea;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vSea = position.xz;\n transformed.y += sin(position.x * 0.045 + uT * 1.1) * 0.22 + cos(position.z * 0.06 + uT * 0.8) * 0.18 + sin((position.x + position.z) * 0.12 + uT * 2.0) * 0.06;');
   };
@@ -2360,11 +2375,27 @@ function paintGold(x0, x1, z0, z1, v, soft) {
   goldDirty = true;
 }
 function gildAt(x, z) {
+  if (isBig()) return gildWide(x, z);
   const P = 1.6, f = footprints.find(r => x > r.x0 - P && x < r.x1 + P && z > r.z0 - P && z < r.z1 + P);
   if (f) { f.gold = Math.min(1, (f.gold || 0) + 0.006); paintGold(f.x0 - 1.4, f.x1 + 1.4, f.z0 - 1.4, f.z1 + 1.4, f.gold, false); }
   else paintGold(x - 2.6, x + 2.6, z - 2.6, z + 2.6, 0.05, true);
 }
-function gildObj(holder, root, faces) {
+// a giant's golden stream gilds everything for a good way round: ground, houses, people, cars
+let gildK = 0;
+function gildWide(x, z) {
+  if (gildK++ % 3) return; // the area is big; a third of the drops is plenty
+  const R = 15;
+  paintGold(x - R, x + R, z - R, z + R, 0.16, true);
+  for (const f of footprints) {
+    const dx = Math.max(f.x0 - x, 0, x - f.x1), dz = Math.max(f.z0 - z, 0, z - f.z1); if (dx * dx + dz * dz > R * R * 0.6) continue;
+    if (f.gold >= 1) continue;
+    f.gold = Math.min(1, (f.gold || 0) + 0.025); paintGold(f.x0 - 1.4, f.x1 + 1.4, f.z0 - 1.4, f.z1 + 1.4, f.gold, false);
+  }
+  const near = q => (q.x - x) ** 2 + (q.z - z) ** 2 < R * R * 0.6;
+  for (const n of npcs) if (!(n.goldU?.value >= 1) && near(n.c.root.position)) gildNpc(n, 0.04);
+  for (const c of cars) if (!(c.goldU?.value >= 1) && !(c.dead > 0) && near(c.g.position)) gildCar(c, 0.04);
+}
+function gildObj(holder, root, faces, k = 0.012) {
   // give a moving thing (villager, car) its own copies of its materials, all reading one gold amount
   if (!holder.goldU) {
     holder.goldU = { value: 0 };
@@ -2378,10 +2409,10 @@ function gildObj(holder, root, faces) {
     root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
   }
   for (const f of faces) patchGold(f, holder.goldU);
-  holder.goldU.value = Math.min(1, holder.goldU.value + 0.012);
+  holder.goldU.value = Math.min(1, holder.goldU.value + k);
 }
-const gildCar = car => gildObj(car, car.g, []);
-function gildNpc(n) { const c = n.c; gildObj(n, c.root, [c.faceOpen, c.faceBlink, c.faceCalm, c.faceAngry].filter(Boolean)); }
+const gildCar = (car, k) => gildObj(car, car.g, [], k);
+function gildNpc(n, k) { const c = n.c; gildObj(n, c.root, [c.faceOpen, c.faceBlink, c.faceCalm, c.faceAngry].filter(Boolean), k); }
 const SPOUT_TOP = new THREE.Vector3(0, 6.3, 0);
 function updateSuperItem(dt) {
   const I = superItem;
@@ -3459,7 +3490,8 @@ function updatePee(dt) {
       if ((hit.avenge && !hit.avenge.over) || (hit.revenge && hit.down > 0)) {
         // fighting back (or about to, lying there plotting it): every drop that lands knocks their pee gauge down
         if (!hit.avenge || hit.avenge.over) hit.avenge = newAvenge();
-        const A = hit.avenge; A.ammo -= GAUGE_PER_DROP; A.flinch = 0.15;
+        const A = hit.avenge; A.ammo -= GAUGE_PER_DROP * (big ? 8 : 1); // a giant's stream finishes them almost at once
+        A.flinch = 0.15;
         if (hit.down > 0) { hit.el.classList.add('angry'); hit.el.querySelector('.gauge u').style.width = (Math.max(0, A.ammo) * 100).toFixed(0) + '%'; hit.downT = Math.max(hit.downT, 1.2); }
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
         if (A.ammo <= 0) { A.ammo = 0; hit.revenge = false; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
@@ -3493,8 +3525,8 @@ function updatePee(dt) {
       if (shoreDist(d.x, d.z) > 2.5) {
         peeHit('water', d.x, d.y, d.z);
         if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
-        if (big && !sea.done && time - sea.t > 0.045) { sea.t = time; stainSea(d.x, d.z, 46, 130); }
-        if (time - seaSayT > 5 && !sea.done) { seaSayT = time; sayMe(pickFrom(big ? GIANT_SEA : SEA_LINES, ''), 2.8); }
+        if ((big || d.gold) && time - sea.t > 0.045) { sea.t = time; stainSea(d.x, d.z, big ? 46 : 17, big ? 130 : 60, d.gold); }
+        if (time - seaSayT > 5 && !(d.gold ? sea.doneG || !big : sea.done)) { seaSayT = time; sayMe(pickFrom(big ? GIANT_SEA : SEA_LINES, ''), 2.8); }
         d.gone = true; gone = true; continue;
       }
       if (d.gold) gildAt(d.x, d.z);
@@ -3738,24 +3770,27 @@ function giantGround(x, z) {
   return g;
 }
 // turning the sea yellow
-const seaEl = $('seaBar'), SEA_SAY = [[25, '요이 바다 색깔이 이상해지는데 줴줴이야'], [50, '예 바다 반이 노래졌어 줴줴이야'], [75, '엄... 물고기들 미안하다 줴줴이야'], [90, '요이 조금만 더!!! 줴줴이야']];
-let seaPct = -1, seaSaid = 0, seaShown = null;
+const seaEl = $('seaBar'), SEA_SAY = [[[25, '요이 바다 색깔이 이상해지는데 줴줴이야'], [50, '예 바다 반이 노래졌어 줴줴이야'], [75, '엄... 물고기들 미안하다 줴줴이야'], [90, '요이 조금만 더!!! 줴줴이야']],
+  [[25, '요이 바다가 반짝거린다 줴줴이야'], [50, '예 바다 반이 금이야 줴줴이야'], [75, '엄... 물고기도 금붕어 됐겠다 줴줴이야'], [90, '요이 조금만 더 하면 다 금이다!!! 줴줴이야']]];
+let seaPct = -1, seaSaid = [0, 0], seaShown = null;
 function updateSea(dt) {
   if (sea.dirty) { sea.dirty = false; sea.tex.needsUpdate = true; }
-  const pct = sea.done ? 100 : Math.min(99, Math.floor(sea.got / (sea.need * 0.8) * 100));
-  const show = isBig() && !giant.pop && !sea.done && (pct > 0 || shoreDist(player.pos.x, player.pos.z) > -12);
+  // the bar follows whichever stream you're using: yellow or gold
+  const gold = superPee, done = gold ? sea.doneG : sea.done, pct = done ? 100 : Math.min(99, Math.floor((gold ? sea.gotG : sea.got) / (sea.need * 0.8) * 100)), key = pct + (gold ? 1000 : 0);
+  const show = isBig() && !giant.pop && !done && (pct > 0 || shoreDist(player.pos.x, player.pos.z) > -12);
   if (show !== seaShown) { seaShown = show; seaEl.hidden = !show; }
-  if (pct !== seaPct) {
-    seaPct = pct; seaEl.children[1].firstChild.style.width = pct + '%'; seaEl.lastChild.textContent = pct + '%';
-    const L = SEA_SAY[seaSaid]; if (L && pct >= L[0]) { seaSaid++; if (pct < 100) { seaSayT = time; sayMe(L[1], 3); } }
+  if (key !== seaPct) {
+    seaPct = key; seaEl.children[0].textContent = gold ? '바다 금칠하기' : '바다 물들이기'; seaEl.children[1].firstChild.style.width = pct + '%'; seaEl.lastChild.textContent = pct + '%';
+    const w = gold ? 1 : 0, L = SEA_SAY[w][seaSaid[w]]; if (L && pct >= L[0]) { seaSaid[w]++; if (pct < 100) { seaSayT = time; sayMe(L[1], 3); } }
   }
-  if (!sea.done && sea.got >= sea.need * 0.8) { // the last few patches fill in by themselves
-    sea.done = true; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4);
-    [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.25, 'square', 0.08), i * 120));
-  }
+  const fanfare = () => [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.25, 'square', 0.08), i * 120));
+  // the last few patches fill in by themselves
+  if (!sea.doneG && sea.gotG >= sea.need * 0.8) { sea.doneG = sea.done = true; showToast('바다가 전부 금이 됐다!!!', 3.2); sayMe('요이 이제 나 바다 부자다!!! 줴줴이야', 4); fanfare(); }
+  else if (!sea.done && sea.got >= sea.need * 0.8) { sea.done = true; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4); fanfare(); }
   if (sea.done && sea.all < 1) sea.all = Math.min(1, sea.all + dt * 0.35);
-  if (sea.mat) sea.mat.uniforms.uAll.value = sea.all;
-  sea.foam.material.color.setRGB(1, 1 - 0.12 * pct / 100, 1 - 0.75 * pct / 100);
+  if (sea.doneG && sea.allG < 1) sea.allG = Math.min(1, sea.allG + dt * 0.35);
+  if (sea.mat) { sea.mat.uniforms.uAll.value = sea.all; sea.mat.uniforms.uAllG.value = sea.allG; }
+  { const k = sea.done ? 1 : Math.min(1, sea.got / (sea.need * 0.8)); sea.foam.material.color.setRGB(1, 1 - 0.12 * k, 1 - 0.75 * k); }
   // the little boat gets shoved aside
   if (isBig()) { const b = sea.boat.position, dx = b.x - player.pos.x, dz = b.z - player.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 11) { b.x += dx / d * (11 - d); b.z += dz / d * (11 - d); if (shoreDist(b.x, b.z) < 8) b.z = Math.max(b.z, BEACH + 8); } }
 }
