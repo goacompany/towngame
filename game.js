@@ -3302,6 +3302,8 @@ function splashAt(x, y, z, n, power) {
 }
 const npcX = [], npcZ = [];
 let splK = 1; // splash size (bigger for a giant)
+// up/down aim follows the view; while bursting out of the bathhouse it sprays down over the street
+const peeAim = () => giant.pop ? -0.5 : clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
 function updatePee(dt) {
   if (dt > 0) {
     tA.subVectors(player.pos, lastPos).divideScalar(dt); tA.y = 0;
@@ -3309,13 +3311,13 @@ function updatePee(dt) {
     pv.lerp(tA, Math.min(1, dt * 10));
   }
   lastPos.copy(player.pos);
-  const want = input.pee;
+  const want = input.pee || !!giant.pop || (giant.to > 1 && giant.s < giant.to - 0.3); // growing into a giant: always going, button or not
   if (want && !pee.on) {
     pee.on = true; pee.t = 0; pee.pud = [null, null]; pee.last = null; peeSound(true);
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   // waist-deep in a pool: the stream comes out at the surface instead of drowning at the nozzle
-  const big = isBig(), nz = NOZ * giant.s, SP = (superPee ? 52 : 34) * giantK(0.25), GR = PEE_G * giantK(0.25);
+  const big = isBig(), nz = NOZ * giant.s, SP = giant.pop ? 28 * giantK(0.1) : (superPee ? 52 : 34) * giantK(0.25), GR = PEE_G * giantK(0.25);
   const pq0 = poolAt(player.pos.x + fx * nz, player.pos.z + fz * nz), noseY = Math.max(player.pos.y + 2.05 * giant.s, pq0 ? pq0.water + 0.3 : -99);
   splK = big ? 2.8 : 1;
   if (pee.on) {
@@ -3323,7 +3325,7 @@ function updatePee(dt) {
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
     // long airtime (aiming up, peeing off a roof): space the drops out a bit so the whole arc fits
     // in the drop budget instead of the stream running dry and stuttering
-    const el0 = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3), vy0 = 2.2 + SP * Math.max(0.3, power) * Math.sin(el0);
+    const el0 = peeAim(), vy0 = 2.2 + SP * Math.max(0.3, power) * Math.sin(el0);
     const air = (Math.max(0, vy0) + Math.sqrt(Math.max(0, vy0 * vy0 + 2 * GR * Math.max(0, noseY + 1)))) / GR;
     pee.t += dt; pee.emit += dt * Math.min(superPee ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
     if (!Number.isFinite(pee.emit)) pee.emit = 0; // never let a bad frame stop the stream for good
@@ -3333,7 +3335,7 @@ function updatePee(dt) {
     // spread this frame's drops evenly over the frame so neighbours never share a spot
     // and blend aim/velocity from last frame to this one, so turning bends the stream instead of tearing it
     // aim follows where you look: look up and it shoots up, look down and it goes down
-    const el = clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
+    const el = peeAim();
     const L0 = pee.last || { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
     // still full? let the oldest (far end) go rather than starving the nozzle
     if (drops.length + nNew > PEE_N - 2) drops.splice(0, drops.length + nNew - (PEE_N - 2));
