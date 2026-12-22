@@ -39,7 +39,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb38a, 1.9));
 const sun = new THREE.DirectionalLight(0xfff3df, 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
-const SC = 42;
+let SC = 42;
 Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
@@ -305,7 +305,7 @@ function makeHouse(cx, cz, rotY, opt = {}) {
 
   g.position.set(cx, 0, cz); g.rotation.y = rotY; scene.add(g);
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
-  footprints.push({ x0: cx - (swap ? d : w) / 2, x1: cx + (swap ? d : w) / 2, z0: cz - (swap ? w : d) / 2, z1: cz + (swap ? w : d) / 2 });
+  footprints.push({ x0: cx - (swap ? d : w) / 2, x1: cx + (swap ? d : w) / 2, z0: cz - (swap ? w : d) / 2, z1: cz + (swap ? w : d) / 2, top: hgt + rh + 0.6 });
   houseRooms.push({ x0: cx - (swap ? d : w) / 2 + 0.5, x1: cx + (swap ? d : w) / 2 - 0.5, z0: cz - (swap ? w : d) / 2 + 0.5, z1: cz + (swap ? w : d) / 2 - 0.5,
     door: [cx + dx * cs + (fz + 3) * sn, cz - dx * sn + (fz + 3) * cs], face: rotY + Math.PI });
   return g;
@@ -787,7 +787,7 @@ const bathSteam = [], bathWalk = [];
   // one room for the lines when you walk in; not a house footprint, so villagers come and go like customers
   houseRooms.push({ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, door: [X, F1 + 3], face: 0, bath: true });
   BATH.up = { x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, hx: S0, hx1: S1, hz: SZa - 0.1, y: FY };
-  footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true });
+  footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true, top: TOP + 0.6 });
 }
 // rising puffs of steam: over the hot tubs inside and out of the chimney
 {
@@ -1892,6 +1892,7 @@ function explodeCar(c) {
     if (d < 13 && !n.fly) { const k = (13 - d) / 13; launch(n, dx / (d || 1) * 18 * k, 10 + 14 * k, dz / (d || 1) * 18 * k); n.el.lastChild.textContent = pickFrom(['엄... 차가 터졌어!!! 줴줴이야', '요이 귀가 멍해!!! 줴줴이야', '예 이게 무슨 일이야!!! 줴줴이야'], ''); }
   }
   const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz);
+  if (isBig()) return;
   if (d < 12) { const k = (12 - d) / 12; player.vy = 3 + 4 * k; player.ground = false; player.kx = dx / (d || 1) * 6 * k; player.kz = dz / (d || 1) * 6 * k; }
   sayMe(pickFrom(['엄... 차가 터졌다 줴줴이야', '요이 이거 내 탓이야? 줴줴이야', '예 운전자 아저씨 날아갔어 줴줴이야'], ''), 3);
 }
@@ -2061,9 +2062,9 @@ function updateEnemyPee(dt) {
       if (streamBlock(ox, oy, oz, d.x, d.y, d.z) >= 0) { if (Math.random() < 0.3) splashAt(d.x, d.y, d.z, 1, 0.8); L.splice(i, 1); continue; }
       // splat on the player
       const q = player.pos;
-      if (d.y > q.y && d.y < q.y + 5.4 && Math.hypot(d.x - q.x, d.z - q.z) < 1.3) {
+      if (d.y > q.y && d.y < q.y + 5.4 * giant.s && Math.hypot(d.x - q.x, d.z - q.z) < 1.3 * giantK(0.6)) {
         const l = Math.hypot(d.vx, d.vz) || 1;
-        player.kx = clamp((player.kx || 0) + d.vx / l * 0.12, -5, 5); player.kz = clamp((player.kz || 0) + d.vz / l * 0.12, -5, 5);
+        if (!isBig()) { player.kx = clamp((player.kx || 0) + d.vx / l * 0.12, -5, 5); player.kz = clamp((player.kz || 0) + d.vz / l * 0.12, -5, 5); }
         wetT = Math.min(1, wetT + 0.012);
         if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 1);
         if (wetLineT <= 0) { sayMe(pickFrom(PLAYER_WET, ''), 1.6); wetLineT = 2.2; beep(700, 1500, 0.2, 'sawtooth', 0.04); }
@@ -2647,8 +2648,8 @@ tap($('fs'), () => {
 
 // ---------- collision ----------
 const PR = 1.1;
-function resolve(p) {
-  for (const c of colliders) {
+function resolve(p, big = false) {
+  if (!big) for (const c of colliders) {
     if (p.y >= (c.hf ? c.hf(p.z, p.x) : c.h) - 0.05) continue; // standing on top of it (or jumping over a sloped rail)
     if (c.y0 && p.y + 4.2 < c.y0) continue; // walking underneath it (villagers are tall)
     if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
@@ -3054,6 +3055,7 @@ function updateSlider(n, p, dt) {
 // what the player is standing on: the street, or the top of something low enough to jump onto
 const CLIMB_H = 3.3;
 function playerGround(x, z, y) {
+  if (isBig()) return giantGround(x, z);
   let g = groundAt(x, z);
   for (const c of colliders) {
     if (c.h > CLIMB_H || c.h <= g || y < c.h - 0.4) continue;
@@ -3243,14 +3245,15 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
 function splashAt(x, y, z, n, power) {
   for (let k = 0; k < n && splashes.length < SPL_N; k++) {
     const a = rand(0, Math.PI * 2), o = rand(0.8, 3) * power;
-    splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) });
+    splashes.push({ x, y: y + 0.05, z, vx: Math.cos(a) * o, vy: rand(2, 5.5) * power, vz: Math.sin(a) * o, s: rand(0.04, 0.09) * splK });
   }
 }
 const npcX = [], npcZ = [];
+let splK = 1; // splash size (bigger for a giant)
 function updatePee(dt) {
   if (dt > 0) {
     tA.subVectors(player.pos, lastPos).divideScalar(dt); tA.y = 0;
-    if (tA.length() > 25) tA.set(0, 0, 0);
+    if (tA.length() > 25 * giantK(0.4)) tA.set(0, 0, 0);
     pv.lerp(tA, Math.min(1, dt * 10));
   }
   lastPos.copy(player.pos);
@@ -3260,7 +3263,9 @@ function updatePee(dt) {
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   // waist-deep in a pool: the stream comes out at the surface instead of drowning at the nozzle
-  const pq0 = poolAt(player.pos.x + fx * NOZ, player.pos.z + fz * NOZ), noseY = Math.max(player.pos.y + 2.05, pq0 ? pq0.water + 0.3 : -99);
+  const big = isBig(), nz = NOZ * giant.s, SP = (superPee ? 52 : 34) * giantK(0.17);
+  const pq0 = poolAt(player.pos.x + fx * nz, player.pos.z + fz * nz), noseY = Math.max(player.pos.y + 2.05 * giant.s, pq0 ? pq0.water + 0.3 : -99);
+  splK = big ? 2.8 : 1;
   if (pee.on) {
     // ramps up, pulses a little, and the aim wobbles slightly like a real stream
     const power = Math.min(1, pee.t * 3) * (0.95 + Math.sin(pee.t * 5) * 0.035 + Math.sin(pee.t * 17) * 0.015);
@@ -3285,13 +3290,14 @@ function updatePee(dt) {
       let ax = L0.wx + (wx - L0.wx) * f, az = L0.wz + (wz - L0.wz) * f; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
       const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = (superPee ? 52 : 34) * pw * Math.cos(e);
       const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + (superPee ? 52 : 34) * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
-      drops.push({ x: player.pos.x + fx * NOZ - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - PEE_G / 2 * age * age,
-        z: player.pos.z + fz * NOZ - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
+      drops.push({ x: player.pos.x + fx * nz - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - PEE_G / 2 * age * age,
+        z: player.pos.z + fz * nz - pv.z * age + vz * age, vx, vy: vy - PEE_G * age, vz, age });
     }
     pee.emit -= nNew;
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
   }
   rippleCool -= dt;
+  const hitR = 1.4 + (giant.s - 1) * 0.3; // a giant's stream is as wide as a person
   let gone = false, npcTop = -99, poolTop = -99;
   const NN = npcs.length; for (let k = 0; k < NN; k++) { const q = npcs[k].c.root.position; npcX[k] = q.x; npcZ[k] = q.z; if (q.y > npcTop) npcTop = q.y; }
   for (const q of POOLS) if (q.water > poolTop) poolTop = q.water;
@@ -3355,7 +3361,7 @@ function updatePee(dt) {
       for (let k = 0; k < n && splashes.length < SPL_N; k++) {
         const back = rand(1.5, 4.5), side = rand(-2.5, 2.5);
         splashes.push({ x: hx + bx * 0.08, y: hy, z: hz + bz * 0.08,
-          vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) });
+          vx: bx * back - bz * side, vy: rand(0.8, 3.5), vz: bz * back + bx * side, s: rand(0.04, 0.09) * splK });
       }
       d.gone = true; gone = true; continue;
     }
@@ -3364,7 +3370,7 @@ function updatePee(dt) {
     const mx = d.x - d.vx * dt * 0.5, mz = d.z - d.vz * dt * 0.5;
     if (d.y < npcTop + 5.6) for (let k = 0; k < NN; k++) {
       const ddx = d.x - npcX[k], ddz = d.z - npcZ[k];
-      if (ddx > 8 || ddx < -8 || ddz > 8 || ddz < -8) continue; // nowhere near (lying down they reach about 6)
+      if (ddx > 10 || ddx < -10 || ddz > 10 || ddz < -10) continue; // nowhere near (lying down they reach about 6)
       const nn = npcs[k], q = nn.c.root.position;
       const napping = nn.d.lie && !nn.up;
       if ((nn.down > 0 && nn.fallP > 0.5) || napping) {
@@ -3372,10 +3378,10 @@ function updatePee(dt) {
         if (d.y < q.y - (napping ? 1.2 : 0.3) || d.y > q.y + 2.8) continue;
         const r = nn.c.root.rotation.y, bx = -Math.sin(r) * 4.6, bz = -Math.cos(r) * 4.6;
         const seg = (x, z) => { const t = Math.max(0, Math.min(1, ((x - q.x) * bx + (z - q.z) * bz) / 21.16)); return Math.hypot(x - q.x - bx * t, z - q.z - bz * t); };
-        if (seg(d.x, d.z) < 1.5 || seg(mx, mz) < 1.5) { hit = nn; break; }
+        if (seg(d.x, d.z) < hitR + 0.1 || seg(mx, mz) < hitR + 0.1) { hit = nn; break; }
         continue;
       }
-      if (d.y > q.y && d.y < q.y + 5.6 && ((Math.abs(d.x - q.x) < 1.4 && Math.abs(d.z - q.z) < 1.4) || (Math.abs(mx - q.x) < 1.4 && Math.abs(mz - q.z) < 1.4))) { hit = nn; break; }
+      if (d.y > q.y && d.y < q.y + 5.6 && ((Math.abs(d.x - q.x) < hitR && Math.abs(d.z - q.z) < hitR) || (Math.abs(mx - q.x) < hitR && Math.abs(mz - q.z) < hitR))) { hit = nn; break; }
     }
     // spray peeling off the jet
     if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08) });
@@ -3433,7 +3439,7 @@ function updatePee(dt) {
       if (shoreDist(d.x, d.z) > 2.5) {
         peeHit('water', d.x, d.y, d.z);
         if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; r.t = 0; r.m.position.set(d.x, gy + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
-        if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(SEA_LINES, ''), 2.8); }
+        if (time - seaSayT > 5) { seaSayT = time; sayMe(pickFrom(big ? GIANT_SEA : SEA_LINES, ''), 2.8); }
         d.gone = true; gone = true; continue;
       }
       if (superPee) gildAt(d.x, d.z);
@@ -3459,7 +3465,7 @@ function updatePee(dt) {
         puddles.push(p);
         if (puddles.length > 24) { const o = puddles.shift(); scene.remove(o.m); o.m.material.dispose(); }
       }
-      p.r = Math.min(3.2, p.r + 0.006); p.life = 25;
+      p.r = Math.min(big ? 13 : 3.2, p.r + (big ? 0.03 : 0.006)); p.life = 25;
       p.m.position.x += (d.x - p.m.position.x) * 0.01; p.m.position.z += (d.z - p.m.position.z) * 0.01;
       p.m.scale.setScalar(p.r);
       d.gone = true; gone = true; continue;
@@ -3469,8 +3475,8 @@ function updatePee(dt) {
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
-  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * NOZ, y: noseY, z: player.pos.z + fz * NOZ, age: 0, nozzle: true });
-  fillTube(PLAYER_TUBE, [drops], superPee ? 1.7 : 1);
+  if (pee.on && drops.length < PEE_N) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true });
+  fillTube(PLAYER_TUBE, [drops], (superPee ? 1.7 : 1) * giantK(0.55));
   if (drops.length && drops[drops.length - 1].nozzle) drops.pop();
   // splashes
   let n = 0;
@@ -3486,7 +3492,7 @@ function updatePee(dt) {
     if (!r.m.visible) continue;
     r.t += dt * 2.2;
     if (r.t >= 1) { r.m.visible = false; continue; }
-    r.m.scale.setScalar(0.25 + r.t * 1.3); r.m.material.opacity = 0.7 * (1 - r.t);
+    r.m.scale.setScalar((0.25 + r.t * 1.3) * (isBig() ? 3 : 1)); r.m.material.opacity = 0.7 * (1 - r.t);
   }
   for (let i = puddles.length - 1; i >= 0; i--) {
     const p = puddles[i];
@@ -3547,6 +3553,166 @@ function menuCam(dt) {
   if (menuFill) menuFill.style.width = (u * 100).toFixed(1) + '%';
 }
 
+// ---------- 불가마 → 팝콘 → 거인 ----------
+// Sit in the 890℃ kiln and you heat up; last a whole minute and you go off like a popcorn kernel, out through the
+// bathhouse roof, and land in the street as a giant. Stepping out early lets you cool down again.
+const GIANT = 7, HEAT_T = 60;
+const giant = { s: 1, to: 1, heat: 0, said: 0, popT: 0, pop: null, unlocked: false, foot: 1, air: false, lineT: 0 };
+const isBig = () => giant.s > 1.6;
+const giantK = m => 1 + (giant.s - 1) * m; // 1 at normal size, growing with the giant
+const HEAT_LINES = [[8, '엄... 몸이 슬슬 뜨끈해진다 줴줴이야'], [18, '요이 귀에서 김 나는 것 같은데? 줴줴이야'], [28, '예 나 지금 빨갛게 익는 중이야 줴줴이야'], [38, '엄... 몸이 부푸는 느낌인데 이거 맞아? 줴줴이야'], [47, '요이 안에서 톡톡 소리 난다!!! 줴줴이야'], [54, '예 터진다 터진다 터진다!!! 줴줴이야']];
+const GIANT_SEEN = ['엄... 저거 사람 맞아?!! 줴줴이야', '요이 하늘에서 발 내려온다!!! 줴줴이야', '예 거인이다 다 튀어!!! 줴줴이야', '엄... 불가마 몇 분 있었던 거야 줴줴이야', '요이 우리 집 밟지 마!!! 줴줴이야'];
+const GIANT_CAR = ['요이 장난감인 줄 알았어 줴줴이야', '엄... 발에 뭐가 차였는데? 줴줴이야', '예 주차는 하늘에 해둘게 줴줴이야'];
+const GIANT_SEA = ['요이 바다가 방금 움찔했어 줴줴이야', '엄... 이제 바다도 좀 긴장하네 줴줴이야', '예 이 덩치면 바다랑 해볼 만하다 줴줴이야'];
+const hotEl = $('hot'), heatEl = $('heat'), giantBtn = $('giantBtn'), popFlash = $('popFlash');
+// my own copies of my materials, so I can glow without every villager glowing too
+const heatMats = [];
+{
+  const own = new Map(), one = m => { if (!own.has(m)) { const k = m.clone(); own.set(m, k); heatMats.push(k); } return own.get(m); };
+  P.root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+  P.faceOpen = one(P.faceOpen); P.faceBlink = one(P.faceBlink);
+}
+// popcorn: puffy white lumps with a bit of yellow husk
+const CORN_N = 110, corns = [];
+const cornMesh = (() => {
+  const g = new THREE.Group(), sg = new THREE.SphereGeometry(1, 10, 8), add = (c, r, x, y, z) => { const m = new THREE.Mesh(sg, mat(c)); m.scale.setScalar(r); m.position.set(x, y, z); g.add(m); };
+  add(0xfffaea, 0.62, 0, 0.1, 0); add(0xffffff, 0.5, 0.5, 0.25, 0.1); add(0xfff4d6, 0.48, -0.42, 0.3, 0.25); add(0xffffff, 0.46, 0.05, 0.62, -0.15); add(0xfff6de, 0.42, 0.1, 0.1, -0.5); add(0xf2b632, 0.36, -0.1, -0.38, 0.12);
+  packNode(g);
+  const m = new THREE.InstancedMesh(g.children[0].geometry, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2620 }), CORN_N);
+  m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.userData.dyn = m.userData.noGold = true; scene.add(m); return m;
+})();
+function popCorn(x, y, z, n, up, out, size) {
+  for (let k = 0; k < n; k++) {
+    if (corns.length >= CORN_N) corns.shift();
+    const a = rand(0, Math.PI * 2), o = rand(0.2, 1) * out;
+    corns.push({ x, y, z, vx: Math.cos(a) * o, vy: rand(0.5, 1) * up, vz: Math.sin(a) * o, s: rand(0.6, 1.3) * size, rx: rand(0, 6), rz: rand(0, 6), w: rand(-9, 9), t: 0, life: rand(9, 14) });
+  }
+}
+function updateCorn(dt) {
+  if (!corns.length) { cornMesh.visible = false; return; }
+  const U = BATH.up; let n = 0;
+  for (let i = corns.length - 1; i >= 0; i--) {
+    const c = corns[i]; c.t += dt; if (c.t > c.life) { corns.splice(i, 1); continue; }
+    c.vy -= 30 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rx += c.w * dt; c.rz += c.w * 0.7 * dt;
+    const roof = U && c.y > 15 && c.x > U.x0 && c.x < U.x1 && c.z > U.z0 && c.z < U.z1, fl = (roof ? 20.4 : groundAt(c.x, c.z)) + c.s * 0.5;
+    if (c.y < fl) { c.y = fl; c.vy = c.vy < -4 ? -c.vy * 0.38 : 0; const k = c.vy ? 0.6 : 0; c.vx *= k; c.vz *= k; c.w *= k; }
+    dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(c.rx, 0, c.rz); dummy.scale.setScalar(c.s * Math.min(1, (c.life - c.t) * 1.5)); dummy.updateMatrix();
+    cornMesh.setMatrixAt(n++, dummy.matrix);
+  }
+  dummy.rotation.set(0, 0, 0);
+  cornMesh.count = n; cornMesh.visible = n > 0; if (n) sendN(cornMesh.instanceMatrix, n * 16);
+}
+// what a giant stands on: roofs of houses, the bathhouse and the slide tower (everything smaller just goes between the toes)
+const GIANT_TOPS = [{ x0: 126, x1: 134, z0: 20, z1: 28, top: 22 }, { x0: -1.6, x1: 1.6, z0: -1.6, z1: 1.6, top: 6.6 }];
+function giantGround(x, z) {
+  const r = giant.s * 0.55; let g = groundAt(x, z);
+  for (const L of [footprints, GIANT_TOPS]) for (const f of L) if (f.top > g && x > f.x0 - r && x < f.x1 + r && z > f.z0 - r && z < f.z1 + r) g = f.top;
+  return g;
+}
+// a giant foot comes down: thud, dust, and anyone too close gets bounced
+function stomp(big) {
+  const p = player.pos, R = big ? 24 : 9;
+  beep(big ? 75 : 62, 28, big ? 0.7 : 0.22, big ? 'sawtooth' : 'sine', big ? 0.16 : 0.12); shake = Math.max(shake, big ? 0.9 : 0.2);
+  for (const n of npcs) {
+    const q = n.c.root.position;
+    if (n.fly || n.d.fixed || n.indoors || n.hitCool > 0 || (n.sl && n.sl.phase >= 0) || Math.abs(q.y - p.y) > 8) continue;
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1; if (d > R) continue;
+    const k = 1 - d / R; launch(n, dx / d * (6 + 12 * k), 9 + (big ? 13 : 7) * k, dz / d * (6 + 12 * k));
+    n.el.lastChild.textContent = pickFrom(GIANT_SEEN, n.el.lastChild.textContent);
+  }
+}
+function kickCar(c) {
+  const q = c.g.position, dx = q.x - player.pos.x, dz = q.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+  c.kick = { vx: dx / d * 34, vy: 30, vz: dz / d * 34, sx: rand(-7, 7), sz: rand(-7, 7) }; c.hit = null; c.v = 0;
+  beep(160, 60, 0.3, 'square', 0.1); shake = Math.max(shake, 0.4);
+  if (giant.lineT <= 0) { giant.lineT = 4; sayMe(pickFrom(GIANT_CAR, ''), 2.4); }
+}
+function setGiant(on) {
+  if (giant.pop || ride.on || (on ? 1 : 0) === (giant.to > 1 ? 1 : 0)) return;
+  if (!on) {
+    // never shrink into a wall: come down on the nearest open ground
+    const p = player.pos, f = BATH.up;
+    if (p.x > f.x0 - 3 && p.x < f.x1 + 3 && p.z > f.z0 - 3 && p.z < f.z1 + 3) { p.x = BATH.x; p.z = f.z1 + 10; }
+    else if (shoreDist(p.x, p.z) < -6) [p.x, p.z] = nearestFree(p.x, p.z);
+    p.y = Math.min(p.y, 6); player.vy = 0;
+  }
+  giant.to = on ? GIANT : 1; beep(on ? 200 : 700, on ? 900 : 160, 0.5, 'triangle', 0.1);
+  sayMe(on ? '요이 다시 거인이다!!! 줴줴이야' : '엄... 원래 크기가 편하네 줴줴이야');
+  giantBtn.textContent = on ? '작아지기' : '거인 되기';
+}
+tap(giantBtn, () => setGiant(giant.to === 1));
+addEventListener('keydown', e => { if (e.code === 'KeyH' && !e.repeat && giant.unlocked && document.body.classList.contains('playing') && !e.target.closest?.('input,textarea')) setGiant(giant.to === 1); });
+const heatCol = new THREE.Color(0xff2a00);
+let heatShown = -1, wasBig = false;
+function startPop() {
+  const K = BATH.kiln;
+  giant.pop = { t: 0, x: player.pos.x, y: player.pos.y, z: player.pos.z, landed: false }; giant.heat = 0; giant.said = 0;
+  player.kx = player.kz = 0; stopMove();
+  boom(); beep(1500, 180, 0.25, 'square', 0.14); shake = 1.4;
+  popFlash.classList.remove('go'); void popFlash.offsetWidth; popFlash.classList.add('go');
+  showToast('팡!!!', 1.1);
+  popCorn(K.x, 21, K.z, 64, 42, 24, 2.6);
+  document.body.classList.add('popping');
+}
+function updateGiant(dt) {
+  giant.lineT -= dt;
+  const G = giant;
+  // --- heating up in the kiln ---
+  if (started && !G.pop && !isBig()) {
+    const K = BATH.kiln, inside = Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && player.pos.y > BATH.up.y - 1 && player.pos.y < BATH.up.y + 6;
+    G.heat = clamp(G.heat + (inside ? dt : -dt * 3), 0, HEAT_T);
+    if (inside) {
+      const L = HEAT_LINES[G.said]; if (L && G.heat >= L[0]) { G.said++; sayMe(L[1], 3); }
+      // kernels ticking, faster and faster towards the end
+      if (G.heat > 40 && (G.popT -= dt) <= 0) { G.popT = rand(0.5, 1) * Math.max(0.07, (HEAT_T - G.heat) / 22); beep(rand(700, 1500), rand(200, 400), 0.05, 'square', 0.05); shake = Math.max(shake, 0.05 + (G.heat - 40) / 20 * 0.13); }
+      if (G.heat >= HEAT_T) startPop();
+    } else if (G.heat === 0) G.said = 0; else { while (G.said && HEAT_LINES[G.said - 1][0] > G.heat) G.said--; }
+  }
+  const h = G.heat / HEAT_T, key = Math.round(h * 600);
+  if (key !== heatShown) {
+    heatShown = key;
+    hotEl.style.opacity = (h * 0.95).toFixed(3);
+    heatEl.hidden = h <= 0;
+    heatEl.children[1].firstChild.style.width = (h * 100).toFixed(1) + '%';
+    heatEl.lastChild.textContent = Math.round(36.5 + 853.5 * h) + '℃';
+    for (const m of heatMats) m.emissive.copy(heatCol).multiplyScalar(h * 0.75);
+  }
+  // --- pop! out through the roof, growing all the way, down onto the street ---
+  if (G.pop) {
+    const A = G.pop, T = 2.3, was = A.t; A.t += dt;
+    const k = Math.min(1, A.t / T), e = k * k * (3 - 2 * k);
+    player.pos.set(A.x + (BATH.x - A.x) * e, A.y * (1 - k) + 4 * 46 * k * (1 - k), A.z + (BATH.z + 33 - A.z) * e);
+    G.s = Math.min(GIANT, 1 + (GIANT - 1) * (1 - (1 - k) ** 3) + Math.sin(A.t * 22) * 0.45 * (1 - k)); G.to = GIANT;
+    player.vy = 0; player.speed = 0; player.ground = A.landed; player.face = (1 - k) ** 2 * 16;
+    // more popcorn trailing behind
+    if (!A.landed && Math.floor(A.t * 14) !== Math.floor(was * 14)) popCorn(player.pos.x, player.pos.y + 8, player.pos.z, 2, 12, 12, 2.4);
+    if (k >= 1 && !A.landed) {
+      A.landed = true; stomp(true); popCorn(player.pos.x, 3, player.pos.z, 30, 28, 26, 2.4);
+      showToast('거인이 됐다!!!', 2.4); sayMe('요이 팝콘처럼 터졌더니 거인 됐다!!! 줴줴이야', 3.5);
+      [262, 330, 392, 523].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.22, 'square', 0.08), 200 + i * 130));
+    }
+    if (A.t > T + 1.8) {
+      document.body.classList.remove('popping');
+      G.pop = null; G.s = GIANT; G.unlocked = true; giantBtn.hidden = false; giantBtn.textContent = '작아지기';
+      yaw = player.face + Math.PI; pitch = fp ? 0.25 : 0.32; curDist = 40;
+    }
+  } else if (G.s !== G.to) G.s = Math.abs(G.to - G.s) < 0.03 ? G.to : G.s + (G.to - G.s) * Math.min(1, dt * 5);
+  if (isBig() !== wasBig) {
+    wasBig = !wasBig; SC = wasBig ? 95 : 42;
+    Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC }); sun.shadow.camera.updateProjectionMatrix();
+  }
+  // --- walking about as a giant ---
+  if (isBig() && !G.pop) {
+    if (player.ground && player.speed > 3) { const f = Math.sign(Math.sin(P.phase)); if (f !== G.foot) { G.foot = f; stomp(false); } }
+    for (const n of npcs) {
+      if (n.d.fixed || n.d.peeFan || n.indoors || n.fly || n.freak > 0 || n.down > 0 || n.avenge || (n.sl && n.sl.phase >= 0)) continue;
+      const q = n.c.root.position; if ((q.x - player.pos.x) ** 2 + (q.z - player.pos.z) ** 2 > 32 * 32) continue;
+      if (!(n.flee > 0.2)) { n.flee = 1; n.wait = 0; }
+      if (!(n.giantT > time)) { n.giantT = time + rand(5, 9); n.talking = true; n.talkT = 2.6; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(GIANT_SEEN, n.el.lastChild.textContent); }
+    }
+  }
+  updateCorn(dt);
+}
 const LAMP_C = [0xff3b30, 0xffcc00, 0x34c759], lampC = new THREE.Color();
 function step(dt) {
   time += dt;
@@ -3561,13 +3727,16 @@ function step(dt) {
   let mag = Math.hypot(ix, iy);
   if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
   if (mag > 0.92 && isTouch) run = true;
+  updateGiant(dt);
+  const big = isBig(), popping = !!giant.pop;
+  if (popping) { mag = 0; input.jump = false; }
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
-  const wading = !!poolAt(player.pos.x, player.pos.z) && player.pos.y < -0.2;
-  const target = mag * (run ? 18.5 : 11) * (wading ? 0.5 : 1);
+  const wading = !big && !!poolAt(player.pos.x, player.pos.z) && player.pos.y < -0.2;
+  const target = mag * (run ? 18.5 : 11) * (wading ? 0.5 : 1) * giantK(0.25);
   player.speed += (target - player.speed) * Math.min(1, dt * 10);
   ride.cool -= dt;
-  if (!ride.on && ride.cool <= 0 && player.ground && player.pos.y > 11) {
+  if (!ride.on && !big && !popping && ride.cool <= 0 && player.ground && player.pos.y > 11) {
     for (const r of [waterPark.rideA, waterPark.rideB]) if (Math.hypot(player.pos.x - r.at.x, player.pos.z - r.at.z) < 1.5) { startRide(r); break; }
   }
   if (ride.on) { updateRide(dt); input.jump = false; mag = 0; }
@@ -3579,13 +3748,18 @@ function step(dt) {
     player.pos.x += mx / L * player.speed * dt;
     player.pos.z += mz / L * player.speed * dt;
   }
-  if (input.jump && player.ground) { player.vy = wading ? 12 : 18.5; player.ground = false; beep(330, 660, 0.18, 'sine', 0.06); }
+  if (input.jump && player.ground) { player.vy = big ? 55 : wading ? 12 : 18.5; player.ground = false; giant.air = big; beep(big ? 110 : 330, big ? 260 : 660, big ? 0.35 : 0.18, 'sine', big ? 0.12 : 0.06); }
   input.jump = false;
   const prevY = player.pos.y;
-  if (!ride.on) {
+  if (!ride.on && !popping) {
   player.vy -= 45 * dt; player.pos.y += player.vy * dt;
   const gy = playerGround(player.pos.x, player.pos.z, Math.max(prevY, player.pos.y));
-  if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
+  if (big && player.pos.y <= gy) {
+    // a long leg: steps up onto a roof instead of snapping there
+    const land = giant.air; giant.air = false;
+    player.pos.y = gy - player.pos.y < 0.4 || land ? gy : player.pos.y + (gy - player.pos.y) * Math.min(1, dt * 12); player.vy = 0; player.ground = true;
+    if (land) stomp(true);
+  } else if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
   else if (player.ground && player.pos.y - gy < 0.35) player.pos.y = gy;
   else player.ground = false;
   // thrown by a car or a blast
@@ -3594,35 +3768,36 @@ function step(dt) {
     const k = Math.exp(-(player.ground ? 6 : 0.8) * dt); player.kx *= k; player.kz *= k;
     if (Math.hypot(player.kx, player.kz) < 0.1) player.kx = player.kz = 0;
   }
-  // cars push the player
-  for (const c of cars) {
+  // cars push the player (not a giant: it's the other way round)
+  if (!big) for (const c of cars) {
     if (c.dead > 0) continue;
     const dx = player.pos.x - c.g.position.x, dz = player.pos.z - c.g.position.z, d = Math.hypot(dx, dz);
     if (d < 4.8 && d > 0.01 && player.pos.y < 4) { player.pos.x += dx / d * (4.8 - d); player.pos.z += dz / d * (4.8 - d); }
   }
-  for (const n of npcs) {
+  if (!big) for (const n of npcs) {
     const q = n.c.root.position, dx = player.pos.x - q.x, dz = player.pos.z - q.z, d = Math.hypot(dx, dz);
     if (d < 2 && d > 0.01 && Math.abs(q.y - player.pos.y) < 3) { player.pos.x += dx / d * (2 - d); player.pos.z += dz / d * (2 - d); }
   }
   }
-  const hitEdge = ride.on ? false : resolve(player.pos);
+  const hitEdge = ride.on || popping ? false : resolve(player.pos, big);
   // jumping into a pool: splash!
   { const pq = poolAt(player.pos.x, player.pos.z);
     if (pq && prevY > pq.water && player.pos.y <= pq.water) { waterSplash(player.pos.x, pq.water, player.pos.z, Math.min(2.2, 0.6 + Math.abs(player.vy) * 0.06 + (ride.landed ? 1 : 0))); ride.landed = false; if (pq.bath) sayMe(pick(TUB_LINES[pq.bath]), 2.4); else if (!waterPark.swam) { waterPark.swam = true; sayMe('요이 물 시원하다!!! 줴줴이야', 2.4); } }
   }
   edgeCool -= dt;
-  const room = houseRooms.find(r => player.pos.x > r.x0 && player.pos.x < r.x1 && player.pos.z > r.z0 && player.pos.z < r.z1) || null;
+  const room = big || popping ? null : houseRooms.find(r => player.pos.x > r.x0 && player.pos.x < r.x1 && player.pos.z > r.z0 && player.pos.z < r.z1) || null;
   if (room && room !== inHouse) sayMe(room.bath ? pick(BATH_ENTER) : ENTER_LINES[enterN++ % ENTER_LINES.length]);
   inHouse = room;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
+  { const h = giant.heat / HEAT_T, w = giant.s * (1 + h * h * (0.3 + Math.sin(time * 26) * 0.05)); P.root.scale.set(w, giant.s, w); } // swelling like a kernel
   updatePee(dt);
   updateEnemyPee(dt);
   updateFlowers(dt);
   updateFestival(dt);
   updateBath(dt);
   updateSuperItem(dt);
-  animChar(P, dt, player.ground ? player.speed : 0, !player.ground);
+  animChar(P, big ? dt * 0.62 : dt, player.ground ? player.speed / giantK(0.25) : 0, !player.ground);
   if (ride.on && ride.phase === 1) { P.legs[0].rotation.set(-1.45, 0, 0.1); P.legs[1].rotation.set(-1.45, 0, -0.1); P.arms[0].rotation.set(0, 0, -2.6); P.arms[1].rotation.set(0, 0, 2.6); }
   updateWaterPark(dt);
 
@@ -3857,6 +4032,14 @@ function step(dt) {
         c.g.visible = true; c.v = 0; c.g.position.set(sp.x, 0, sp.z); c.g.rotation.y = Math.atan2(sp.dx, sp.dz); c.g.scale.setScalar(0.01); }
       continue;
     }
+    if (c.kick) {
+      // booted by the giant: tumbles through the air and blows up where it lands
+      const K = c.kick, q = c.g.position;
+      K.vy -= 40 * dt; q.x += K.vx * dt; q.y += K.vy * dt; q.z += K.vz * dt; c.g.rotation.x += K.sx * dt; c.g.rotation.z += K.sz * dt;
+      if (q.y <= 0 && K.vy < 0) { q.y = 0; c.kick = null; c.g.rotation.x = c.g.rotation.z = 0; c.hx = q.x; c.hy = 5; c.hz = q.z; explodeCar(c); }
+      continue;
+    }
+    if (isBig() && player.pos.y < 6 && (!giant.pop || giant.pop.landed) && (c.g.position.x - player.pos.x) ** 2 + (c.g.position.z - player.pos.z) ** 2 < 8 * 8) { kickCar(c); continue; }
     if (c.g.scale.x < 1) c.g.scale.setScalar(Math.min(1, c.g.scale.x + dt * 3));
     const cur = samplePath(c.p, c.s);
     const L = Math.hypot(cur.dx, cur.dz) || 1, dx = cur.dx / L, dz = cur.dz / L;
@@ -3894,7 +4077,7 @@ function step(dt) {
         n.el.lastChild.textContent = pickFrom(HIT, n.el.lastChild.textContent);
         beep(220, 70, 0.25, 'square', 0.07);
       }
-      if (started && player.pos.y < 2 && !(player.hitCool > 0)) {
+      if (started && !isBig() && player.pos.y < 2 && !(player.hitCool > 0)) {
         const lat = hits(player.pos.x, player.pos.z, 0.6);
         if (lat !== null) {
           player.hitCool = 1; player.vy = 7; player.ground = false;
@@ -3929,23 +4112,31 @@ function step(dt) {
   }
 
   // --- camera ---
-  const fpNow = fp && started;
+  const fpNow = fp && started && !giant.pop;
   P.root.visible = started && !fpNow;
   camera.fov = fpNow ? 75 : (innerWidth / innerHeight < 1.3 ? 65 : 55); camera.updateProjectionMatrix();
   if (!started) menuCam(dt);
+  else if (giant.pop) {
+    // a street-level shot of the bathhouse: up through the roof and down in front of you
+    const k = Math.min(1, giant.pop.t / 2.3);
+    camera.position.set(BATH.x + 34, 15 + k * 7, BATH.z + 104);
+    camTarget.set(player.pos.x, player.pos.y * 0.75 + 2.6 * giant.s, player.pos.z);
+    if (giant.pop.t <= 0.05) menuFocus.copy(camTarget); else menuFocus.lerp(camTarget, Math.min(1, dt * 9));
+    camera.lookAt(menuFocus);
+  }
   else if (fpNow) {
     const cp = Math.cos(pitch);
-    camera.position.set(player.pos.x, player.pos.y + 4.75 + P.body.position.y * 0.7, player.pos.z);
+    camera.position.set(player.pos.x, player.pos.y + (4.75 + P.body.position.y * 0.7) * giant.s, player.pos.z);
     tmpV.set(-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp).add(camera.position);
     camera.lookAt(tmpV);
     player.face = yaw + Math.PI; P.root.rotation.y = player.face;
   } else {
-  camTarget.set(player.pos.x, player.pos.y + 4.4, player.pos.z);
+  camTarget.set(player.pos.x, player.pos.y + 4.4 * giant.s, player.pos.z);
   const cp = Math.cos(pitch);
   tmpV.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
   ray.set(camTarget, tmpV); ray.far = camDist;
-  const hits = ray.intersectObjects(camBlockers, false);
-  const want = hits.length ? Math.max(0.8, hits[0].distance - 0.5) : camDist;
+  const hits = big ? [] : ray.intersectObjects(camBlockers, false); // a giant's camera is up above the roofs
+  const want = hits.length ? Math.max(0.8, hits[0].distance - 0.5) : camDist * giantK(0.6);
   curDist += (want - curDist) * Math.min(1, dt * (want < curDist ? 20 : 4));
   camera.position.copy(camTarget).addScaledVector(tmpV, curDist);
   if (camera.position.y < 0.6) camera.position.y = 0.6;
@@ -3974,8 +4165,8 @@ function step(dt) {
     if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
     const p = n.c.root.position;
     // inside the bathhouse you can't see who's chatting outside or on the other floor (and vice versa)
-    const U = BATH.up, inB = q => q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
-    if (inB(p) !== inB(player.pos) || (p.y > 8) !== (player.pos.y > 8) && (inB(p) || inB(player.pos))) { n.el.style.visibility = 'hidden'; continue; }
+    const U = BATH.up, inB = q => !(q === player.pos && isBig()) && q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
+    if (inB(p) !== inB(player.pos) || !isBig() && (p.y > 8) !== (player.pos.y > 8) && (inB(p) || inB(player.pos))) { n.el.style.visibility = 'hidden'; continue; }
     const lying = (n.d.lie && !n.up) || (n.down > 0 && n.fallP > 0.5);
     tmpV.set(p.x, p.y + (lying ? 2.6 : 5.9), p.z).project(camera);
     if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.05) { n.el.style.visibility = 'hidden'; continue; }
@@ -4016,14 +4207,15 @@ function step(dt) {
 const FAR2 = 135 * 135, DETAIL = 120;
 function cullFar() {
   const cx = camera.position.x, cz = camera.position.z;
+  const far2 = isBig() || giant.pop ? 230 * 230 : FAR2; // from up there you see a lot further
   for (const d of detailCells) d.m.visible = Math.hypot(d.x - cx, d.z - cz) - d.r < DETAIL;
   for (const n of npcs) {
     const p = n.c.root.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-    n.c.root.visible = d2 < FAR2;
+    n.c.root.visible = d2 < far2;
   }
   for (const c of cars) {
     const p = c.g.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-    c.g.visible = c.dead <= 0 && d2 < FAR2 * 1.4;
+    c.g.visible = c.dead <= 0 && d2 < far2 * 1.4;
   }
 }
 // adaptive resolution: drop render scale when frames run slow, raise it back when there's headroom
@@ -4325,5 +4517,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { giant, corns, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
