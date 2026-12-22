@@ -306,7 +306,7 @@ function makeHouse(cx, cz, rotY, opt = {}) {
   g.position.set(cx, 0, cz); g.rotation.y = rotY; scene.add(g);
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   footprints.push({ x0: cx - (swap ? d : w) / 2, x1: cx + (swap ? d : w) / 2, z0: cz - (swap ? w : d) / 2, z1: cz + (swap ? w : d) / 2, top: hgt + rh + 0.6 });
-  houseRooms.push({ x0: cx - (swap ? d : w) / 2 + 0.5, x1: cx + (swap ? d : w) / 2 - 0.5, z0: cz - (swap ? w : d) / 2 + 0.5, z1: cz + (swap ? w : d) / 2 - 0.5,
+  houseRooms.push({ ceil: hgt - 0.3, x0: cx - (swap ? d : w) / 2 + 0.5, x1: cx + (swap ? d : w) / 2 - 0.5, z0: cz - (swap ? w : d) / 2 + 0.5, z1: cz + (swap ? w : d) / 2 - 0.5,
     door: [cx + dx * cs + (fz + 3) * sn, cz - dx * sn + (fz + 3) * cs], face: rotY + Math.PI });
   return g;
 }
@@ -515,6 +515,8 @@ const bathSteam = [], bathWalk = [];
   const { x: X, z: Z } = BATH;
   const W0 = X - 20, W1 = X + 20, B0 = Z - 19, F1 = Z + 14, H = 11, TOP = 20, T = 0.5;   // 40 x 33, two floors
   const g = new THREE.Group(); scene.add(g);
+  const g2 = new THREE.Group(), FLOOR2 = H + 0.2; g2.userData.b2 = true; scene.add(g2); // the whole upper storey: walls, roof, chimney, kiln, furniture
+  BATH.top = g2; BATH.walls = []; BATH.ring = []; BATH.furniture = [];
   const lit = c => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.32) });
   const brick = mat(0xb5533c), brickD = mat(0x8e3b2a), outer = mat(0xf2e6cf), trim = mat(0x2f6f8f);
   const tileTex = (c1, c2, n) => canvasTex(256, 256, (x, w, h) => {
@@ -538,31 +540,33 @@ const bathSteam = [], bathWalk = [];
   const DW = 6, DH = 6.2;
   box(44, 0.1, 6.6, 0xd8d2c8, X, 0.05, F1 + 3.3, scene, false);                       // paved forecourt
   for (let k = -2; k <= 2; k++) box(2.2, 0.03, 6.5, 0xc9c2b6, X + k * 4.4, 0.11, F1 + 3.3, scene, false);
-  box(40, TOP, T, outer, X, TOP / 2, B0 + T / 2, g); addCol(X, B0 + T / 2, 40, T, TOP + 1);
-  for (const sx of [W0 + T / 2, W1 - T / 2]) { box(T, TOP, F1 - B0, outer, sx, TOP / 2, (B0 + F1) / 2, g); addCol(sx, (B0 + F1) / 2, T, F1 - B0, TOP + 1); }
-  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? W0 : W1, w = Math.abs(b - a), cx = (a + b) / 2;
-    box(w, TOP, T, outer, cx, TOP / 2, F1 - T / 2, g); addCol(cx, F1 - T / 2, w, T, TOP + 1); }
-  box(DW, TOP - DH, T, outer, X, DH + (TOP - DH) / 2, F1 - T / 2, g); addCol(X, F1 - T / 2, DW, T, TOP + 1); colliders[colliders.length - 1].y0 = DH; // the wall over the door (solid upstairs)
+  const wall2 = (w, d, cx, cz, y0 = 0) => { // one storey each, so the upper half can go
+    box(w, FLOOR2 - y0, d, outer, cx, (y0 + FLOOR2) / 2, cz, g); box(w, TOP - FLOOR2, d, outer, cx, (FLOOR2 + TOP) / 2, cz, g2);
+    addCol(cx, cz, w, d, TOP + 1); const c = colliders[colliders.length - 1]; BATH.walls.push(c); return c; };
+  wall2(40, T, X, B0 + T / 2);
+  for (const sx of [W0 + T / 2, W1 - T / 2]) wall2(T, F1 - B0, sx, (B0 + F1) / 2);
+  for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? W0 : W1; wall2(Math.abs(b - a), T, (a + b) / 2, F1 - T / 2); }
+  wall2(DW, T, X, F1 - T / 2, DH).y0 = DH; // the wall over the door (solid upstairs)
   // brick skirting, blue bands at each floor line and under the roof
   for (const s2 of [-1, 1]) { const a = X + s2 * (DW / 2 + 0.35), b = X + s2 * 20.15; box(Math.abs(b - a), 2.2, 0.15, brick, (a + b) / 2, 1.1, F1 + 0.08, g); } // not across the doorway
   box(40.3, 2.2, 0.15, brick, X, 1.1, B0 - 0.08, g);
   for (const sx of [W0 - 0.08, W1 + 0.08]) box(0.15, 2.2, F1 - B0 + 0.3, brick, sx, 1.1, (B0 + F1) / 2, g);
-  for (const y of [H + 0.2, TOP - 0.6]) {
-    box(40.6, 0.8, 0.2, trim, X, y, F1 + 0.1, g); box(40.6, 0.8, 0.2, trim, X, y, B0 - 0.1, g);
-    for (const sx of [W0 - 0.1, W1 + 0.1]) box(0.2, 0.8, F1 - B0 + 0.4, trim, sx, y, (B0 + F1) / 2, g);
+  for (const [y, gg] of [[H + 0.2, g], [TOP - 0.6, g2]]) {
+    box(40.6, 0.8, 0.2, trim, X, y, F1 + 0.1, gg); box(40.6, 0.8, 0.2, trim, X, y, B0 - 0.1, gg);
+    for (const sx of [W0 - 0.1, W1 + 0.1]) box(0.2, 0.8, F1 - B0 + 0.4, trim, sx, y, (B0 + F1) / 2, gg);
   }
   // flat roof, parapet, water tank
-  box(40.4, 0.5, F1 - B0 + 0.4, mat(0xd9d0bf), X, TOP + 0.25, (B0 + F1) / 2, g);
-  box(40.4, 1, 0.4, outer, X, TOP + 1, F1, g); box(40.4, 1, 0.4, outer, X, TOP + 1, B0, g);
-  for (const sx of [W0, W1]) box(0.4, 1, F1 - B0, outer, sx, TOP + 1, (B0 + F1) / 2, g);
-  cyl(2, 2, 3, 0x3f9bff, X - 13, TOP + 2, B0 + 5, g, 16); cyl(2.1, 2.1, 0.3, 0x2f6f8f, X - 13, TOP + 3.6, B0 + 5, g, 16);
+  box(40.4, 0.5, F1 - B0 + 0.4, mat(0xd9d0bf), X, TOP + 0.25, (B0 + F1) / 2, g2);
+  box(40.4, 1, 0.4, outer, X, TOP + 1, F1, g2); box(40.4, 1, 0.4, outer, X, TOP + 1, B0, g2);
+  for (const sx of [W0, W1]) box(0.4, 1, F1 - B0, outer, sx, TOP + 1, (B0 + F1) / 2, g2);
+  cyl(2, 2, 3, 0x3f9bff, X - 13, TOP + 2, B0 + 5, g2, 16); cyl(2.1, 2.1, 0.3, 0x2f6f8f, X - 13, TOP + 3.6, B0 + 5, g2, 16);
   // glass-block windows on both floors
   const gblock = mat(0xcfe9f2, { emissive: 0x4a6f7a });
   for (const y of [8, 16.5]) {
-    for (const sx of [W0 - 0.08, W1 + 0.08]) for (const z of [Z - 13, Z - 6, Z + 1, Z + 8]) box(0.12, 2, 3.6, gblock, sx, y, z, g, false);
-    for (const x of [X - 14, X - 5, X + 5, X + 14]) box(3.6, 2, 0.12, gblock, x, y, B0 - 0.08, g, false);
+    for (const sx of [W0 - 0.08, W1 + 0.08]) for (const z of [Z - 13, Z - 6, Z + 1, Z + 8]) box(0.12, 2, 3.6, gblock, sx, y, z, y > H ? g2 : g, false);
+    for (const x of [X - 14, X - 5, X + 5, X + 14]) box(3.6, 2, 0.12, gblock, x, y, B0 - 0.08, y > H ? g2 : g, false);
   }
-  for (const x of [X - 14, X - 8, X + 8, X + 14]) box(3.6, 2, 0.12, gblock, x, 16.5, F1 + 0.08, g, false);
+  for (const x of [X - 14, X - 8, X + 8, X + 14]) box(3.6, 2, 0.12, gblock, x, 16.5, F1 + 0.08, g2, false);
   // entrance: frame, canopy, a glass door slid open, doormat
   box(DW + 0.8, 0.4, 0.8, trim, X, DH + 0.15, F1, g, false);
   for (const s2 of [-1, 1]) box(0.35, DH, 0.8, trim, X + s2 * (DW / 2 + 0.12), DH / 2, F1, g, false);
@@ -571,7 +575,7 @@ const bathSteam = [], bathWalk = [];
   box(4.5, 0.06, 2.2, 0x7a4b2e, X, 0.17, F1 + 1.6, scene, false);
   // signs: 골든탕 over the door, 찜질방 upstairs, ♨ marks (drawn by hand, no font needed)
   signBoard('골든탕', 14, 3.2, X, 8.8, F1 + 0.32, 0, '#c0392b', '#ffffff', { border: '#ffe34d', shadow: '#6b1a12', size: 0.7 }, g);
-  signBoard('24시 찜질방', 13, 2.4, X, 14, F1 + 0.32, 0, '#ff8f3f', '#ffffff', { border: '#ffffff', shadow: '#7a3a10', size: 0.62 }, g);
+  BATH.sign = signBoard('24시 찜질방', 13, 2.4, X, 14, F1 + 0.32, 0, '#ff8f3f', '#ffffff', { border: '#ffffff', shadow: '#7a3a10', size: 0.62 }, g2);
   const onsen = (fg, bg) => canvasTex(256, 256, (x, w, h) => {
     if (bg) { x.fillStyle = bg; x.beginPath(); x.arc(w / 2, h / 2, w / 2 - 4, 0, 7); x.fill(); }
     x.strokeStyle = fg; x.lineWidth = 16; x.lineCap = 'round';
@@ -582,9 +586,9 @@ const bathSteam = [], bathWalk = [];
   for (const s2 of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), onsenM); m.position.set(X + s2 * 9.2, 8.8, F1 + 0.34); g.add(m); }
   // ---- the chimney: on the roof, tall brick with white bands, ♨ and 목욕탕 down its sides ----
   { const CX = X + 15, CZ = B0 + 4, CB = TOP + 0.5, CH = 22;
-    cyl(1.35, 1.8, CH, brick, CX, CB + CH / 2, CZ, g, 14);
-    for (const y of [CB + CH - 1.2, CB + CH - 4]) cyl(1.45, 1.45, 0.7, 0xffffff, CX, y, CZ, g, 14);
-    cyl(1.55, 1.55, 0.6, brickD, CX, CB + CH, CZ, g, 14);
+    cyl(1.35, 1.8, CH, brick, CX, CB + CH / 2, CZ, g2, 14);
+    for (const y of [CB + CH - 1.2, CB + CH - 4]) cyl(1.45, 1.45, 0.7, 0xffffff, CX, y, CZ, g2, 14);
+    cyl(1.55, 1.55, 0.6, brickD, CX, CB + CH, CZ, g2, 14);
     const vt = canvasTex(128, 640, (x, w, h) => {
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#c0392b'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `100px ${SIGN_FONT}`;
       ['목', '욕', '탕'].forEach((c, i) => x.fillText(c, w / 2, 220 + i * 150));
@@ -594,7 +598,7 @@ const bathSteam = [], bathWalk = [];
     });
     for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 11), new THREE.MeshLambertMaterial({ map: vt, emissive: 0x332222 }));
-      m.position.set(CX + Math.sin(a) * 1.6, CB + CH - 9.5, CZ + Math.cos(a) * 1.6); m.rotation.y = a; g.add(m);
+      m.position.set(CX + Math.sin(a) * 1.6, CB + CH - 9.5, CZ + Math.cos(a) * 1.6); m.rotation.y = a; g2.add(m);
     }
     for (let k = 0; k < 7; k++) bathSteam.push({ x: CX, y: CB + CH + 0.5, z: CZ, r: 1.3, top: 9, k: k / 7, big: 1 });
   }
@@ -733,12 +737,13 @@ const bathSteam = [], bathWalk = [];
   // a rail round the stairwell
   box(S1 - S0 + 0.2, 1.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2 - 0.1, FY + 0.6, SZa - 0.2, g, false); col2((S0 + S1) / 2 - 0.1, SZa - 0.2, S1 - S0 + 0.2, 0.3, 1.6);
   box(0.2, 1.2, IZ1 - SZa + 0.1, lit(0x8a5a3c), S0 - 0.1, FY + 0.6, (SZa - 0.1 + IZ1) / 2, g, false); col2(S0 - 0.1, (SZa - 0.1 + IZ1) / 2, 0.3, IZ1 - SZa + 0.1, 1.6);
-  signBoard('찜질방', 4, 1.1, (S0 + S1) / 2, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g);
+  const col0 = colliders.length; // everything solid from here on goes when the storey does
+  signBoard('찜질방', 4, 1.1, (S0 + S1) / 2, FY + 3.5, SZa - 0.3, Math.PI, '#ff8f3f', '#ffffff', {}, g2);
   // warm wood walls and a lit ceiling
   const woodW = lit(0xd9a066);
-  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0 - 0.04, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g, false);
-  for (const z of [IZ0 + 0.08, IZ1 - 0.08]) box(IX1 - IX0 - 0.3, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g, false);
-  box(IX1 - IX0, 0.3, IZ1 - IZ0, mat(0xfff1dc, { emissive: 0xc8b8a0 }), X, TOP - 0.25, (IZ0 + IZ1) / 2, g);
+  for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, TOP - H - 0.6, IZ1 - IZ0 - 0.04, woodW, sx, H + (TOP - H) / 2, (IZ0 + IZ1) / 2, g2, false);
+  for (const z of [IZ0 + 0.08, IZ1 - 0.08]) box(IX1 - IX0 - 0.3, TOP - H - 0.6, 0.05, woodW, X, H + (TOP - H) / 2, z, g2, false);
+  box(IX1 - IX0, 0.3, IZ1 - IZ0, mat(0xfff1dc, { emissive: 0xc8b8a0 }), X, TOP - 0.25, (IZ0 + IZ1) / 2, g2);
   // 불가마: a clay kiln dome you can walk into (an arched doorway in front, hot stones inside)
   { const kx = X - 12, kz = Z - 11, R = 6.6, SY = 1.12, GAP = 0.62, DOORY = 4.9;
     const th = Math.acos(DOORY / (R * SY)), clay = new THREE.MeshLambertMaterial({ color: 0xa0522d });
@@ -746,48 +751,54 @@ const bathSteam = [], bathWalk = [];
     for (const [t0, t1, p0, pl] of [[0, th, 0, Math.PI * 2], [th, Math.PI / 2 - th, Math.PI / 2 + GAP / 2, Math.PI * 2 - GAP]]) {
       const geo = new THREE.SphereGeometry(R, 28, 14, p0, pl, t0, t1);
       const outer = new THREE.Mesh(geo, clay), inner = new THREE.Mesh(geo, inside);
-      for (const m of [outer, inner]) { m.scale.y = SY; m.position.set(kx, FY, kz); m.userData.dyn = true; g.add(m); }
+      for (const m of [outer, inner]) { m.scale.y = SY; m.position.set(kx, FY, kz); m.userData.dyn = true; g2.add(m); }
       inner.scale.set(0.985, SY * 0.985, 0.985); outer.castShadow = true;
     }
     // a wooden arch round the doorway
     const dw = 2 * R * Math.sin(GAP / 2), fz = kz + R * Math.cos(GAP / 2);
-    for (const s2 of [-1, 1]) box(0.45, DOORY, 0.6, lit(0x5a2e14), kx + s2 * (dw / 2 + 0.1), FY + DOORY / 2, fz - 0.1, g);
-    box(dw + 0.9, 0.5, 0.6, lit(0x5a2e14), kx, FY + DOORY + 0.1, fz - 0.1, g);
-    signBoard('불가마 890℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g);
+    for (const s2 of [-1, 1]) box(0.45, DOORY, 0.6, lit(0x5a2e14), kx + s2 * (dw / 2 + 0.1), FY + DOORY / 2, fz - 0.1, g2);
+    box(dw + 0.9, 0.5, 0.6, lit(0x5a2e14), kx, FY + DOORY + 0.1, fz - 0.1, g2);
+    signBoard('불가마 890℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g2);
     // inside: glowing hot stones round the wall, straw mats on the floor
     const stone = mat(0x3a1a0e, { emissive: 0xff4a10, flatShading: true });
-    for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21, st = new THREE.Mesh(leafG, stone); st.scale.setScalar(0.55); st.position.set(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9)); st.userData.dyn = true; g.add(st); }
-    box(2.4, 0.08, 4, lit(0xd9b26f), kx - 1.6, FY + 0.06, kz - 0.5, g, false); box(2.4, 0.08, 4, lit(0xd9b26f), kx + 1.6, FY + 0.06, kz - 0.5, g, false);
+    for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21, st = new THREE.Mesh(leafG, stone); st.scale.setScalar(0.55); st.position.set(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9)); st.userData.dyn = true; g2.add(st); }
+    box(2.4, 0.08, 4, lit(0xd9b26f), kx - 1.6, FY + 0.06, kz - 0.5, g2, false); box(2.4, 0.08, 4, lit(0xd9b26f), kx + 1.6, FY + 0.06, kz - 0.5, g2, false);
     // the wall: a ring of short blocks, open at the door
     const N = 20;
     for (let k = 0; k < N; k++) {
       const a = (k + 0.5) / N * Math.PI * 2, dA = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2));
       if (Math.abs(dA) < GAP / 2 + 0.12) continue;
-      col2(kx + Math.cos(a) * (R - 0.15), kz + Math.sin(a) * (R - 0.15), 2.1, 2.1, 7);
+      col2(kx + Math.cos(a) * (R - 0.15), kz + Math.sin(a) * (R - 0.15), 2.1, 2.1, 7); BATH.ring.push(colliders[colliders.length - 1]);
     }
-    BATH.kiln = { x: kx, z: kz, r: R - 1 };
+    // how high your feet may go at distance d from the middle before your head meets the clay
+    const lid = d => FY + Math.max(0, SY * Math.sqrt(Math.max(0, (R * 0.985) ** 2 - (d + 0.4) ** 2)) - 5.2);
+    BATH.kiln = { x: kx, z: kz, r: R - 1, R, lid };
   }
   // the snack bar: 식혜, 맥반석 계란
   { const cx = X + 11, cz = Z - 14;
-    box(10, 2.4, 1.6, lit(0x8a5a3c), cx, FY + 1.2, cz + 2.6, g); box(10.4, 0.2, 2, lit(0xd9a066), cx, FY + 2.5, cz + 2.6, g); col2(cx, cz + 2.6, 10, 1.6, 2.6);
-    signBoard('매점 · 식혜 · 맥반석계란', 9, 1.2, cx, FY + 6, IZ0 + 0.35, 0, '#ffffff', '#c0392b', { border: '#c0392b' }, g);
-    for (let k = 0; k < 9; k++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), lit(k % 3 ? 0xc68642 : 0xe8c49a)); e.scale.y = 1.25; e.position.set(cx - 3.5 + (k % 3) * 0.5, FY + 2.9, cz + 2.4 + Math.floor(k / 3) * 0.4); g.add(e); }
-    cyl(1, 0.8, 0.4, lit(0x8a5a3c), cx - 3, FY + 2.7, cz + 2.8, g, 12);
-    for (let k = 0; k < 4; k++) cyl(0.3, 0.25, 0.6, lit(0xf3e2b8), cx + 1 + k * 0.8, FY + 2.9, cz + 2.6, g, 10);
-    box(8, 3.2, 0.6, lit(0xffffff), cx, FY + 3.4, IZ0 + 0.5, g); }
+    box(10, 2.4, 1.6, lit(0x8a5a3c), cx, FY + 1.2, cz + 2.6, g2); box(10.4, 0.2, 2, lit(0xd9a066), cx, FY + 2.5, cz + 2.6, g2); col2(cx, cz + 2.6, 10, 1.6, 2.6);
+    signBoard('매점 · 식혜 · 맥반석계란', 9, 1.2, cx, FY + 6, IZ0 + 0.35, 0, '#ffffff', '#c0392b', { border: '#c0392b' }, g2);
+    for (let k = 0; k < 9; k++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), lit(k % 3 ? 0xc68642 : 0xe8c49a)); e.scale.y = 1.25; e.position.set(cx - 3.5 + (k % 3) * 0.5, FY + 2.9, cz + 2.4 + Math.floor(k / 3) * 0.4); g2.add(e); }
+    cyl(1, 0.8, 0.4, lit(0x8a5a3c), cx - 3, FY + 2.7, cz + 2.8, g2, 12);
+    for (let k = 0; k < 4; k++) cyl(0.3, 0.25, 0.6, lit(0xf3e2b8), cx + 1 + k * 0.8, FY + 2.9, cz + 2.6, g2, 10);
+    box(8, 3.2, 0.6, lit(0xffffff), cx, FY + 3.4, IZ0 + 0.5, g2); }
   // massage chairs by the windows
   for (const k of [0, 1]) { const mx = IX1 - 1.4, mz = Z - 2 + k * 3.4;
-    box(2.2, 1.2, 2.2, lit(0x2b2b38), mx, FY + 0.6, mz, g); box(0.7, 3, 2.9, lit(0x2b2b38), mx + 0.8, FY + 1.6, mz, g);
-    for (const s2 of [-1, 1]) box(1.9, 1.6, 0.4, lit(0xc0392b), mx, FY + 1.4, mz + s2 * 1.1, g); col2(mx, mz, 2.2, 2.4, 2.2); }
+    box(2.2, 1.2, 2.2, lit(0x2b2b38), mx, FY + 0.6, mz, g2); box(0.7, 3, 2.9, lit(0x2b2b38), mx + 0.8, FY + 1.6, mz, g2);
+    for (const s2 of [-1, 1]) box(1.9, 1.6, 0.4, lit(0xc0392b), mx, FY + 1.4, mz + s2 * 1.1, g2); col2(mx, mz, 2.2, 2.4, 2.2); }
   // a big TV on the left wall and mats on the floor
-  box(0.2, 3.2, 5.4, 0x15171c, IX0 + 0.2, FY + 4, Z + 4, g); box(0.05, 2.8, 5, mat(0x3a7bd5, { emissive: 0x1d4f8f }), IX0 + 0.37, FY + 4, Z + 4, g, false);
-  for (const [mx, mz] of [[-15.5, 0], [-15.5, 6], [-9, 0], [-9, 6], [-2.5, -4], [3.5, -4]]) box(3, 0.08, 5.2, lit(mx < -5 ? 0xffd6a5 : 0xbde0fe), X + mx, FY + 0.06, Z + mz, g, false);
+  box(0.2, 3.2, 5.4, 0x15171c, IX0 + 0.2, FY + 4, Z + 4, g2); box(0.05, 2.8, 5, mat(0x3a7bd5, { emissive: 0x1d4f8f }), IX0 + 0.37, FY + 4, Z + 4, g2, false);
+  for (const [mx, mz] of [[-15.5, 0], [-15.5, 6], [-9, 0], [-9, 6], [-2.5, -4], [3.5, -4]]) box(3, 0.08, 5.2, lit(mx < -5 ? 0xffd6a5 : 0xbde0fe), X + mx, FY + 0.06, Z + mz, g2, false);
 
+  BATH.furniture = colliders.slice(col0).filter(c => !BATH.ring.includes(c));
+  g2.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   g.traverse(o => { if (o.isMesh) { camBlockers.push(o); o.receiveShadow = false; } });
   // one room for the lines when you walk in; not a house footprint, so villagers come and go like customers
   houseRooms.push({ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, door: [X, F1 + 3], face: 0, bath: true });
+  // ceilings, for jumping: upstairs and over the stairwell / downstairs / the little sauna
+  BATH.ceil = (x, z, y) => y > H - 1 || (x > S0 && x < S1 && z > SZa) ? (BATH.top ? TOP - 0.4 : Infinity) : x > X + 0.2 && x < X + 5.4 && z < Z - 8.5 ? 7.35 : H - 0.4;
   BATH.up = { x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, hx: S0, hx1: S1, hz: SZa - 0.1, y: FY };
-  footprints.push({ x0: W0, x1: W1, z0: B0, z1: F1, open: true, top: TOP + 0.6 });
+  BATH.fp = { x0: W0, x1: W1, z0: B0, z1: F1, open: true, top: TOP + 0.6 }; footprints.push(BATH.fp);
 }
 // rising puffs of steam: over the hot tubs inside and out of the chimney
 {
@@ -1371,7 +1382,7 @@ const peeBoxes = new Map(), PBG = 8;
   const wb = new THREE.Box3(), sz = new THREE.Vector3(), inv = new THREE.Matrix4();
   scene.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o === scene.userData.sky) return;
-    for (let q = o; q; q = q.parent) if (q.userData.dyn || !q.visible) return;
+    let b2 = false; for (let q = o; q; q = q.parent) { if (q.userData.dyn || !q.visible) return; if (q.userData.b2) b2 = true; }
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (m && m.transparent && m.opacity < 0.5) return;
     const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
@@ -1384,7 +1395,7 @@ const peeBoxes = new Map(), PBG = 8;
     let pad = 0;
     if (dims[0] < 0.05) { if (dims[1] * dims[2] < 1.2) return; pad = 0.08; } // flat: only real signs/boards count
     inv.copy(o.matrixWorld).invert();
-    const bx = { i: Float64Array.from(inv.elements), mn: [0, 0, 0], mx: [0, 0, 0], y0: wb.min.y - pad, y1: wb.max.y + pad };
+    const bx = { b2, i: Float64Array.from(inv.elements), mn: [0, 0, 0], mx: [0, 0, 0], y0: wb.min.y - pad, y1: wb.max.y + pad };
     for (const [k, a] of ['x', 'y', 'z'].entries()) { const p = pad / (sc[k] || 1); bx.mn[k] = g.boundingBox.min[a] - p; bx.mx[k] = g.boundingBox.max[a] + p; }
     for (let gx = Math.floor((wb.min.x - pad) / PBG); gx <= Math.floor((wb.max.x + pad) / PBG); gx++)
       for (let gz = Math.floor((wb.min.z - pad) / PBG); gz <= Math.floor((wb.max.z + pad) / PBG); gz++) {
@@ -1411,8 +1422,8 @@ const detailCells = [];
     const tiny = sph.radius < TINY;
     const cell = sph.radius > 60 ? 'big' : Math.floor(sph.center.x / CELL + 0.5) + ',' + Math.floor(sph.center.z / CELL + 0.5);
     const cast = o.castShadow && !(tiny && sph.radius < 0.25);
-    const key = [cell, m.side, cast ? 1 : 0, o.receiveShadow ? 1 : 0, tiny ? 1 : 0].join('|');
-    if (!buckets.has(key)) buckets.set(key, { side: m.side, cast, recv: o.receiveShadow, tiny, parts: [] });
+    const key = [cell, m.side, cast ? 1 : 0, o.receiveShadow ? 1 : 0, tiny ? 1 : 0, o.parent.userData.b2 ? 1 : 0].join('|');
+    if (!buckets.has(key)) buckets.set(key, { side: m.side, cast, recv: o.receiveShadow, tiny, b2: o.parent.userData.b2, parts: [] });
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if (m.flatShading) g.computeVertexNormals(); // unshared vertices: one normal per face
@@ -1429,7 +1440,8 @@ const detailCells = [];
     };
     mats2.set(k, m); return m;
   };
-  for (const { side, cast, recv, tiny, parts } of buckets.values()) {
+  BATH.topMeshes = [];
+  for (const { side, cast, recv, tiny, b2, parts } of buckets.values()) {
     let n = 0; for (const [g] of parts) n += g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cs = new Float32Array(n * 3), em = new Uint16Array(n * 3);
     let k = 0;
@@ -1449,7 +1461,7 @@ const detailCells = [];
     geo.setAttribute('aGlow', new THREE.BufferAttribute(em, 3, true));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, staticMat(side, recv)); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
-    scene.add(mesh);
+    scene.add(mesh); if (b2) BATH.topMeshes.push(mesh);
     if (tiny) detailCells.push({ m: mesh, x: geo.boundingSphere.center.x, z: geo.boundingSphere.center.z, r: geo.boundingSphere.radius });
   }
   for (const o of victims) o.parent.remove(o);   // removed meshes keep their matrixWorld, so camera raycasts still work
@@ -3553,14 +3565,14 @@ function menuCam(dt) {
   if (menuFill) menuFill.style.width = (u * 100).toFixed(1) + '%';
 }
 
-// ---------- 불가마 → 팝콘 → 거인 ----------
-// Sit in the 890℃ kiln and you heat up; last a whole minute and you go off like a popcorn kernel, out through the
-// bathhouse roof, and land in the street as a giant. Stepping out early lets you cool down again.
+// ---------- 불가마 → 2층 폭발 → 거인 ----------
+// Sit in the 890℃ kiln and you heat up; last a whole minute and the kiln goes off, taking the bathhouse's whole upper
+// storey with it, and you land in the street as a giant. Stepping out early lets you cool down again.
 const GIANT = 7, HEAT_T = 60;
 const giant = { s: 1, to: 1, heat: 0, said: 0, popT: 0, pop: null, unlocked: false, foot: 1, air: false, lineT: 0 };
 const isBig = () => giant.s > 1.6;
 const giantK = m => 1 + (giant.s - 1) * m; // 1 at normal size, growing with the giant
-const HEAT_LINES = [[8, '엄... 몸이 슬슬 뜨끈해진다 줴줴이야'], [18, '요이 귀에서 김 나는 것 같은데? 줴줴이야'], [28, '예 나 지금 빨갛게 익는 중이야 줴줴이야'], [38, '엄... 몸이 부푸는 느낌인데 이거 맞아? 줴줴이야'], [47, '요이 안에서 톡톡 소리 난다!!! 줴줴이야'], [54, '예 터진다 터진다 터진다!!! 줴줴이야']];
+const HEAT_LINES = [[8, '엄... 몸이 슬슬 뜨끈해진다 줴줴이야'], [18, '요이 귀에서 김 나는 것 같은데? 줴줴이야'], [28, '예 나 지금 빨갛게 익는 중이야 줴줴이야'], [38, '엄... 몸이 부푸는 느낌인데 이거 맞아? 줴줴이야'], [47, '요이 불가마가 덜컹거리는데?!! 줴줴이야'], [54, '예 터진다 터진다 터진다!!! 줴줴이야']];
 const GIANT_SEEN = ['엄... 저거 사람 맞아?!! 줴줴이야', '요이 하늘에서 발 내려온다!!! 줴줴이야', '예 거인이다 다 튀어!!! 줴줴이야', '엄... 불가마 몇 분 있었던 거야 줴줴이야', '요이 우리 집 밟지 마!!! 줴줴이야'];
 const GIANT_CAR = ['요이 장난감인 줄 알았어 줴줴이야', '엄... 발에 뭐가 차였는데? 줴줴이야', '예 주차는 하늘에 해둘게 줴줴이야'];
 const GIANT_SEA = ['요이 바다가 방금 움찔했어 줴줴이야', '엄... 이제 바다도 좀 긴장하네 줴줴이야', '예 이 덩치면 바다랑 해볼 만하다 줴줴이야'];
@@ -3572,35 +3584,100 @@ const heatMats = [];
   P.root.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
   P.faceOpen = one(P.faceOpen); P.faceBlink = one(P.faceBlink);
 }
-// popcorn: puffy white lumps with a bit of yellow husk
-const CORN_N = 110, corns = [];
-const cornMesh = (() => {
-  const g = new THREE.Group(), sg = new THREE.SphereGeometry(1, 10, 8), add = (c, r, x, y, z) => { const m = new THREE.Mesh(sg, mat(c)); m.scale.setScalar(r); m.position.set(x, y, z); g.add(m); };
-  add(0xfffaea, 0.62, 0, 0.1, 0); add(0xffffff, 0.5, 0.5, 0.25, 0.1); add(0xfff4d6, 0.48, -0.42, 0.3, 0.25); add(0xffffff, 0.46, 0.05, 0.62, -0.15); add(0xfff6de, 0.42, 0.1, 0.1, -0.5); add(0xf2b632, 0.36, -0.1, -0.38, 0.12);
-  packNode(g);
-  const m = new THREE.InstancedMesh(g.children[0].geometry, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2620 }), CORN_N);
-  m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = true; m.userData.dyn = m.userData.noGold = true; scene.add(m); return m;
-})();
-function popCorn(x, y, z, n, up, out, size) {
-  for (let k = 0; k < n; k++) {
-    if (corns.length >= CORN_N) corns.shift();
-    const a = rand(0, Math.PI * 2), o = rand(0.2, 1) * out;
-    corns.push({ x, y, z, vx: Math.cos(a) * o, vy: rand(0.5, 1) * up, vz: Math.sin(a) * o, s: rand(0.6, 1.3) * size, rx: rand(0, 6), rz: rand(0, 6), w: rand(-9, 9), t: 0, life: rand(9, 14) });
+// wreckage: chunks of wall, roof slabs, bricks and clay thrown out of the bathhouse
+const CHUNK_N = 190, chunks = [], flyers = [];
+const chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), CHUNK_N);
+chunkMesh.count = 0; chunkMesh.visible = false; chunkMesh.frustumCulled = false; chunkMesh.castShadow = true; chunkMesh.userData.dyn = chunkMesh.userData.noGold = true; scene.add(chunkMesh);
+const inBath = (x, z) => x > BATH.fp.x0 && x < BATH.fp.x1 && z > BATH.fp.z0 && z < BATH.fp.z1;
+function updateWreck(dt) {
+  if (chunks.length) {
+    let n = 0;
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i]; c.t += dt; if (c.t > c.life) { chunks[i] = chunks[chunks.length - 1]; chunks.pop(); continue; }
+      if (!c.still) {
+        c.vy -= 32 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rx += c.w * dt; c.rz += c.w * 0.7 * dt;
+        const fl = (inBath(c.x, c.z) && c.y > BATH.up.y - 3 ? BATH.up.y : groundAt(c.x, c.z)) + c.sy * 0.5;
+        if (c.y < fl && c.vy < 0) {
+          c.y = fl;
+          if (c.vy < -7) { c.vy *= -0.3; c.vx *= 0.55; c.vz *= 0.55; c.w *= 0.5; } else { c.still = true; c.rx = Math.round(c.rx / Math.PI) * Math.PI; c.rz = Math.round(c.rz / Math.PI) * Math.PI; }
+        }
+      }
+      const k = Math.min(1, (c.life - c.t) * 1.2);
+      dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(c.rx, c.ry, c.rz); dummy.scale.set(c.sx * k, c.sy * k, c.sz * k); dummy.updateMatrix();
+      chunkMesh.setMatrixAt(n, dummy.matrix); chunkMesh.setColorAt(n, c.c); n++;
+    }
+    dummy.rotation.set(0, 0, 0);
+    chunkMesh.count = n; chunkMesh.visible = n > 0; if (n) { sendN(chunkMesh.instanceMatrix, n * 16); sendN(chunkMesh.instanceColor, n * 3); }
+  }
+  // the big recognisable bits: chimney, water tank, sign. Each follows its own arc and comes down flat in the road
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i]; f.t += dt; const k = Math.min(1, f.t / f.T), o = f.o;
+    o.position.set(f.a[0] + (f.b[0] - f.a[0]) * k, f.a[1] + (f.b[1] - f.a[1]) * k + 4 * f.up * k * (1 - k), f.a[2] + (f.b[2] - f.a[2]) * k);
+    o.rotation.set(f.r[0] * k, f.r[1] * k, (f.r[2] || 0) * k);
+    if (k >= 1 && !f.hit) { f.hit = true; beep(90, 35, 0.4, 'sawtooth', 0.09); shake = Math.max(shake, 0.4); }
+    if (f.t > f.T + 9) o.scale.multiplyScalar(0.9);
+    if (f.t > f.T + 10) { scene.remove(o); flyers.splice(i, 1); }
   }
 }
-function updateCorn(dt) {
-  if (!corns.length) { cornMesh.visible = false; return; }
-  const U = BATH.up; let n = 0;
-  for (let i = corns.length - 1; i >= 0; i--) {
-    const c = corns[i]; c.t += dt; if (c.t > c.life) { corns.splice(i, 1); continue; }
-    c.vy -= 30 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rx += c.w * dt; c.rz += c.w * 0.7 * dt;
-    const roof = U && c.y > 15 && c.x > U.x0 && c.x < U.x1 && c.z > U.z0 && c.z < U.z1, fl = (roof ? 20.4 : groundAt(c.x, c.z)) + c.s * 0.5;
-    if (c.y < fl) { c.y = fl; c.vy = c.vy < -4 ? -c.vy * 0.38 : 0; const k = c.vy ? 0.6 : 0; c.vx *= k; c.vz *= k; c.w *= k; }
-    dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(c.rx, 0, c.rz); dummy.scale.setScalar(c.s * Math.min(1, (c.life - c.t) * 1.5)); dummy.updateMatrix();
-    cornMesh.setMatrixAt(n++, dummy.matrix);
+// what's left of the upper storey: ragged wall stumps, a broken kiln, soot and rubble (built up front, shown after the blast)
+const ruin = new THREE.Group();
+{
+  const F = BATH.fp, K = BATH.kiln, y = BATH.up.y, W = [0xf2e6cf, 0xf2e6cf, 0xdccdb0, 0x8f8372];
+  const stump = (x, z, w, d, h) => { box(w, h, d, pick(W), x, y + h / 2, z, ruin); if (Math.random() < 0.5) box(w * 0.5, 0.5, d, pick(W), x + (w > d ? rand(-0.3, 0.3) : 0), y + h + 0.2, z + (w > d ? 0 : rand(-0.3, 0.3)), ruin); };
+  const hgt = (k, n) => (k === 0 || k === n - 1 ? 3 : rand(0.7, 2)) + 0.4;
+  for (const z of [F.z0 + 0.25, F.z1 - 0.25]) for (let k = 0; k < 25; k++) stump(F.x0 + 0.8 + k * 1.6, z, 1.6, 0.49, hgt(k, 25));
+  for (const x of [F.x0 + 0.25, F.x1 - 0.25]) for (let k = 0; k < 20; k++) stump(x, F.z0 + 1.3 + k * 1.6, 0.49, 1.6, hgt(k, 20));
+  for (let k = 0; k < 26; k++) { const a = k / 26 * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.42) continue; const h = rand(0.5, 1.7), b = box(1.6, h, 0.5, pick([0xa0522d, 0x7a3a1c, 0x5a2a14]), K.x + Math.cos(a) * K.R * 0.97, y + h / 2, K.z + Math.sin(a) * K.R * 0.97, ruin); b.rotation.y = Math.PI / 2 - a; }
+  for (let k = 0; k < 46; k++) { const x = rand(F.x0 + 1.5, F.x1 - 1.5), z = rand(F.z0 + 1.5, F.z1 - 4.5), q = rand(0.25, 0.8), b = box(q * 1.5, q * 0.6, q, pick([0xf2e6cf, 0xd9d0bf, 0xb5533c, 0x8e3b2a, 0x4a4038, 0xa0522d]), x, y + q * 0.3, z, ruin); b.rotation.y = rand(0, 3); }
+  packNode(ruin);
+  const soot = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  soot.rotation.x = -Math.PI / 2; soot.position.set(K.x + 5, y + 0.08, K.z + 5); soot.scale.setScalar(0.8); ruin.add(soot);
+  ruin.visible = false; ruin.traverse(o => { o.userData.dyn = true; }); scene.add(ruin);
+}
+const RUIN_LINES = ['엄... 자다가 하늘 날았어 줴줴이야', '요이 찜질방 지붕 어디 갔어?! 줴줴이야', '예 불가마 온도 좀 낮추라고 했잖아 줴줴이야', '엄... 식혜 아직 남았는데 줴줴이야', '요이 2층이 옥상 됐네 줴줴이야'];
+function blowBathhouse() {
+  if (!BATH.top) return;
+  const F = BATH.fp, K = BATH.kiln, U = BATH.up, cx = (F.x0 + F.x1) / 2, cz = (F.z0 + F.z1) / 2;
+  // the storey itself: gone from the picture, from the walls you bump into and from what the stream hits
+  const sign = BATH.sign; scene.attach(sign);
+  scene.remove(BATH.top); for (const m of BATH.topMeshes) { scene.remove(m); m.geometry.dispose(); }
+  for (const c of BATH.walls) c.h = U.y + 1.6;
+  for (const c of BATH.ring) c.h = U.y + 1.2;
+  for (const c of BATH.furniture) { c.x0 = c.x1 = c.z0 = c.z1 = 1e6; c.h = -1e6; }
+  for (const l of peeBoxes.values()) for (const b of l) if (b.b2) b.y0 = b.y1 = -1e6;
+  for (let i = camBlockers.length - 1; i >= 0; i--) { const m = camBlockers[i]; if (m === sign || m.parent === BATH.top || !m.parent && m.position.y > U.y && inBath(m.position.x, m.position.z)) camBlockers.splice(i, 1); }
+  F.top = U.y + 0.2; BATH.top = null; BATH.kiln = null; inKiln = false; ruin.visible = true;
+  // the chimney's steam becomes smoke from the hole
+  for (const q of bathSteam) if (q.big) { q.x = K.x + 2; q.z = K.z + 3; q.y = U.y + 0.5; q.r = 2.2; q.top = 16; q.m.material.color.set(0x4a4644); q.reset(); }
+  // fire and smoke
+  for (let k = 0; k < 20; k++) { const m = new THREE.Mesh(fxSphere, new THREE.MeshBasicMaterial({ color: [0xfff2a0, 0xffb020, 0xff6a10, 0xff3a00][k % 4], transparent: true, depthWrite: false }));
+    m.position.set(cx + rand(-15, 15), U.y + rand(1, 9), cz + rand(-11, 11)); m.scale.setScalar(0.1); addFx(m, { kind: 'fire', life: rand(0.7, 1.3), size: rand(6, 11), vy: rand(4, 14), delay: k < 7 ? 0 : rand(0, 0.35) }); }
+  for (let k = 0; k < 22; k++) { const m = new THREE.Mesh(fxSphere, new THREE.MeshLambertMaterial({ color: [0x3a3a3a, 0x555555, 0x8a7f70][k % 3], transparent: true, opacity: 0.85, depthWrite: false }));
+    m.position.set(cx + rand(-17, 17), U.y + rand(1, 8), cz + rand(-13, 13)); m.scale.setScalar(0.5); addFx(m, { kind: 'smoke', life: rand(2.6, 4.2), size: rand(5, 9), vy: rand(3, 10), vx: rand(-4, 4), vz: rand(-4, 4), delay: rand(0.1, 0.6) }); }
+  // walls, roof, bricks, clay
+  const C = [0xf2e6cf, 0xf2e6cf, 0xd9d0bf, 0xd9d0bf, 0xb5533c, 0x2f6f8f, 0xd9a066, 0xa0522d].map(c => new THREE.Color(c));
+  for (let k = 0; k < CHUNK_N; k++) {
+    const x = rand(F.x0, F.x1), z = rand(F.z0, F.z1), big = k < 46, dx = x - K.x, dz = z - K.z, d = Math.hypot(dx, dz) || 1, o = rand(8, 26);
+    chunks.push({ x, y: U.y + rand(1, 9), z, vx: dx / d * o + rand(-5, 5), vy: rand(12, 40), vz: dz / d * o + rand(-5, 5), sx: big ? rand(3, 6) : rand(0.6, 1.8), sy: big ? rand(0.5, 0.8) : rand(0.4, 1), sz: big ? rand(2.5, 5) : rand(0.6, 1.6),
+      rx: 0, ry: rand(0, 6), rz: 0, w: rand(-7, 7), t: 0, life: rand(7, 12), still: false, c: C[big ? k % 4 : k % C.length] });
   }
-  dummy.rotation.set(0, 0, 0);
-  cornMesh.count = n; cornMesh.visible = n > 0; if (n) sendN(cornMesh.instanceMatrix, n * 16);
+  const fly = (o, a, b, T, up, r) => { o.position.set(...a); o.traverse(q => { q.userData.dyn = true; if (q.isMesh) q.castShadow = true; }); scene.add(o); flyers.push({ o, a, b, T, up, r, t: 0 }); };
+  const ch = new THREE.Group(); cyl(1.35, 1.8, 22, 0xb5533c, 0, 0, 0, ch, 14); for (const y of [9.8, 7]) cyl(1.45, 1.45, 0.7, 0xffffff, 0, y, 0, ch, 14); cyl(1.55, 1.55, 0.6, 0x8e3b2a, 0, 11, 0, ch, 14);
+  fly(ch, [cx + 15, 31.5, F.z0 + 4], [cx + 22, 1.7, -31], 2.6, 26, [Math.PI * 2, 0.4, -Math.PI / 2]); // ends up lying along the road
+  const tank = new THREE.Group(); cyl(2, 2, 3, 0x3f9bff, 0, 0, 0, tank, 16); cyl(2.1, 2.1, 0.3, 0x2f6f8f, 0, 1.6, 0, tank, 16);
+  fly(tank, [cx - 13, 22, F.z0 + 5], [cx - 26, 2, 30], 2.4, 34, [Math.PI * 4.5, 1]);
+  fly(sign, [cx, 14, F.z1 + 0.32], [cx + 24, 0.45, 31], 2.1, 24, [-Math.PI * 4.5, 0]);
+  // everyone who was upstairs goes for a flight and comes down in the street, a regular pedestrian from now on
+  let slot = 0;
+  for (const n of npcs) {
+    if (!n.d.fixed) continue;
+    const c = n.c, p = c.root.position, k = slot++, [tx, tz] = nearestFree(cx - 16 + k * 8, F.z1 + 7), vy = rand(24, 32), T = (vy + Math.sqrt(vy * vy + 80 * p.y)) / 40;
+    if (n.avenge) endAvenge(n); n.avenge = null; n.revenge = false; n.el.classList.remove('angry');
+    n.d = { ...n.d, fixed: false, lie: false, lines: RUIN_LINES, path: [[tx, tz], [tx + (k % 2 ? -14 : 14), F.z1 + 8.4]] };
+    n.up = false; n.upGoal = null; n.patrol = null; n.pi = 0; n.wait = 0; c.root.rotation.order = 'XYZ'; c.root.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); p.y = U.y + 1;
+    launch(n, (tx - p.x) / T, vy, (tz - p.z) / T); n.fly.free = true;
+    n.el.lastChild.textContent = RUIN_LINES[k % RUIN_LINES.length];
+  }
 }
 // what a giant stands on: roofs of houses, the bathhouse and the slide tower (everything smaller just goes between the toes)
 const GIANT_TOPS = [{ x0: 126, x1: 134, z0: 20, z1: 28, top: 22 }, { x0: -1.6, x1: 1.6, z0: -1.6, z1: 1.6, top: 6.6 }];
@@ -3645,13 +3722,12 @@ addEventListener('keydown', e => { if (e.code === 'KeyH' && !e.repeat && giant.u
 const heatCol = new THREE.Color(0xff2a00);
 let heatShown = -1, wasBig = false;
 function startPop() {
-  const K = BATH.kiln;
   giant.pop = { t: 0, x: player.pos.x, y: player.pos.y, z: player.pos.z, landed: false }; giant.heat = 0; giant.said = 0;
   player.kx = player.kz = 0; stopMove();
-  boom(); beep(1500, 180, 0.25, 'square', 0.14); shake = 1.4;
+  boom(); setTimeout(boom, 160); beep(120, 24, 1.1, 'sawtooth', 0.16); shake = 1.8;
   popFlash.classList.remove('go'); void popFlash.offsetWidth; popFlash.classList.add('go');
-  showToast('팡!!!', 1.1);
-  popCorn(K.x, 21, K.z, 64, 42, 24, 2.6);
+  showToast('쾅!!!', 1.1);
+  blowBathhouse();
   document.body.classList.add('popping');
 }
 function updateGiant(dt) {
@@ -3659,11 +3735,11 @@ function updateGiant(dt) {
   const G = giant;
   // --- heating up in the kiln ---
   if (started && !G.pop && !isBig()) {
-    const K = BATH.kiln, inside = Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && player.pos.y > BATH.up.y - 1 && player.pos.y < BATH.up.y + 6;
+    const K = BATH.kiln, inside = !!K && Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && player.pos.y > BATH.up.y - 1 && player.pos.y < BATH.up.y + 6;
     G.heat = clamp(G.heat + (inside ? dt : -dt * 3), 0, HEAT_T);
     if (inside) {
       const L = HEAT_LINES[G.said]; if (L && G.heat >= L[0]) { G.said++; sayMe(L[1], 3); }
-      // kernels ticking, faster and faster towards the end
+      // the kiln rattling, faster and faster towards the end
       if (G.heat > 40 && (G.popT -= dt) <= 0) { G.popT = rand(0.5, 1) * Math.max(0.07, (HEAT_T - G.heat) / 22); beep(rand(700, 1500), rand(200, 400), 0.05, 'square', 0.05); shake = Math.max(shake, 0.05 + (G.heat - 40) / 20 * 0.13); }
       if (G.heat >= HEAT_T) startPop();
     } else if (G.heat === 0) G.said = 0; else { while (G.said && HEAT_LINES[G.said - 1][0] > G.heat) G.said--; }
@@ -3684,11 +3760,9 @@ function updateGiant(dt) {
     player.pos.set(A.x + (BATH.x - A.x) * e, A.y * (1 - k) + 4 * 46 * k * (1 - k), A.z + (BATH.z + 33 - A.z) * e);
     G.s = Math.min(GIANT, 1 + (GIANT - 1) * (1 - (1 - k) ** 3) + Math.sin(A.t * 22) * 0.45 * (1 - k)); G.to = GIANT;
     player.vy = 0; player.speed = 0; player.ground = A.landed; player.face = (1 - k) ** 2 * 16;
-    // more popcorn trailing behind
-    if (!A.landed && Math.floor(A.t * 14) !== Math.floor(was * 14)) popCorn(player.pos.x, player.pos.y + 8, player.pos.z, 2, 12, 12, 2.4);
     if (k >= 1 && !A.landed) {
-      A.landed = true; stomp(true); popCorn(player.pos.x, 3, player.pos.z, 30, 28, 26, 2.4);
-      showToast('거인이 됐다!!!', 2.4); sayMe('요이 팝콘처럼 터졌더니 거인 됐다!!! 줴줴이야', 3.5);
+      A.landed = true; stomp(true);
+      showToast('거인이 됐다!!!', 2.4); sayMe('요이 불가마가 터져서 거인 됐다!!! 줴줴이야', 3.5);
       [262, 330, 392, 523].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.22, 'square', 0.08), 200 + i * 130));
     }
     if (A.t > T + 1.8) {
@@ -3711,7 +3785,7 @@ function updateGiant(dt) {
       if (!(n.giantT > time)) { n.giantT = time + rand(5, 9); n.talking = true; n.talkT = 2.6; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(GIANT_SEEN, n.el.lastChild.textContent); }
     }
   }
-  updateCorn(dt);
+  updateWreck(dt);
 }
 const LAMP_C = [0xff3b30, 0xffcc00, 0x34c759], lampC = new THREE.Color();
 function step(dt) {
@@ -3762,6 +3836,18 @@ function step(dt) {
   } else if (player.pos.y <= gy) { player.pos.y = gy; player.vy = 0; player.ground = true; }
   else if (player.ground && player.pos.y - gy < 0.35) player.pos.y = gy;
   else player.ground = false;
+  if (!big) {
+    // ceilings: jump and you bump your head instead of poking through
+    let top = Infinity; const q = player.pos, R = houseRooms.find(r => q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1);
+    if (R) top = (R.bath ? BATH.ceil(q.x, q.z, prevY) : R.ceil) - 5.4;
+    const K = BATH.kiln;
+    if (K && q.y > BATH.up.y - 1) {
+      // the clay dome: low towards the edge, so no hopping in the doorway or against the wall, and no jumping in from outside over the door
+      const dx = q.x - K.x, dz = q.z - K.z, d = Math.hypot(dx, dz) || 1, lid = K.lid(d);
+      if (d < K.R + 0.3) { if (!player.inK && q.y > lid + 0.5) { q.x = K.x + dx / d * (K.R + 0.3); q.z = K.z + dz / d * (K.R + 0.3); } else { player.inK = true; top = Math.min(top, lid); } } else player.inK = false;
+    } else player.inK = false;
+    if (q.y > top) { q.y = Math.max(gy, top); if (player.vy > 0) { if (player.vy > 6) beep(240, 120, 0.08, 'triangle', 0.05); player.vy = 0; } if (q.y <= gy) player.ground = true; }
+  }
   // thrown by a car or a blast
   if (player.kx || player.kz) {
     player.pos.x += player.kx * dt; player.pos.z += player.kz * dt;
@@ -3790,7 +3876,7 @@ function step(dt) {
   inHouse = room;
   if (hitEdge && edgeCool < 0) { sayMe(EDGE_LINES[edgeN++ % EDGE_LINES.length]); edgeCool = 5; }
   P.root.position.copy(player.pos); P.root.rotation.y = player.face;
-  { const h = giant.heat / HEAT_T, w = giant.s * (1 + h * h * (0.3 + Math.sin(time * 26) * 0.05)); P.root.scale.set(w, giant.s, w); } // swelling like a kernel
+  { const h = giant.heat / HEAT_T, w = giant.s * (1 + h * h * (0.3 + Math.sin(time * 26) * 0.05)); P.root.scale.set(w, giant.s, w); } // swelling up with the heat
   updatePee(dt);
   updateEnemyPee(dt);
   updateFlowers(dt);
@@ -3841,7 +3927,7 @@ function step(dt) {
       // sent flying by a car: tumble through the air, bounce once, then lie there
       const f = n.fly;
       f.vy -= 40 * dt; p.x += f.vx * dt; p.z += f.vz * dt; p.y += f.vy * dt;
-      resolveNPC(n, p);
+      if (!f.free) resolveNPC(n, p); // (free: blown clean over the walls)
       c.body.rotation.x += f.spin * dt; c.root.rotation.y += f.yspin * dt;
       c.body.position.set(0, 2.5, 0);
       c.arms[0].rotation.set(Math.sin(time * 30) * 1.5, 0, -2.4); c.arms[1].rotation.set(Math.cos(time * 28) * 1.5, 0, 2.4);
@@ -3849,7 +3935,7 @@ function step(dt) {
       c.head.material[4] = c.faceBlink;
       const gy = groundAt(p.x, p.z);
       if (p.y <= gy && f.vy < 0) {
-        p.y = gy;
+        p.y = gy; f.free = false;
         if (!f.bounced && f.vy < -10) { f.bounced = true; f.vy = -f.vy * 0.3; f.vx *= 0.5; f.vz *= 0.5; beep(160, 60, 0.15, 'triangle', 0.06); }
         else {
           n.fly = null; c.body.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
@@ -4517,5 +4603,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { giant, corns, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { giant, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
