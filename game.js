@@ -3921,6 +3921,9 @@ function endingSpot() {
   for (let x = -120; x <= 10; x += 5) { const n = colliders.filter(c => c.x1 > x - 21 && c.x0 < x + 21 && c.z1 > 186 && c.z0 < 212).length + Math.abs(x + 20) * 0.004; if (n < bn) { bn = n; best = x; } }
   return best;
 }
+// from the menu's test buttons: straight to the ending, and the sea goes back to blue afterwards
+let testEnd = null;
+for (const [id, gold] of [['testY', false], ['testG', true]]) $(id).addEventListener('click', () => { if (started || testEnd) return; testEnd = { gold }; $('go').click(); });
 function startEnding(gold) {
   const x0 = endingSpot(), E = ending = { gold, x: x0, shot: -1, t: 0, all: 0, pee: false, cast: [], sayI: 0, tear: 0, rain: 0, card: false,
     prev: { pos: player.pos.clone(), face: player.face, yaw, pitch, s: giant.s, to: giant.to, near: scene.fog.near, far: scene.fog.far } };
@@ -3973,17 +3976,24 @@ function endCard(E) {
   const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; x.append(...kids); return x; };
   $('endTitle').textContent = E.gold ? '황금 바다 엔딩' : '노란 바다 엔딩';
   $('endStats').replaceChildren(...[['플레이 타임', stats.t], ['오줌 싼 시간', stats.pee]].map(([a, v]) => el('div', '', el('span', '', a), el('b', '', clock(v)))));
-  const names = [...new Set(npcs.filter(n => n !== E.chief).map(n => n.d.name))];
+  // laid out like any other game's credits: job on the left, who did it on the right
+  const jobs = (h, ...list) => el('section', '', el('h3', '', h), ...list.map(t => el('div', 'job', el('span', '', t), el('b', '', '나'))));
   const part = (h, ...lines) => el('section', '', el('h3', '', h), ...lines.map(t => el('p', '', t)));
-  const cast = el('section', '', el('h3', '', '골든마을 주민들'), el('div', 'cast', ...names.map(t => el('span', '', t))));
   $('endRoll').replaceChildren(
     el('h2', '', '이 마을에서는...'),
-    part('주연', '나 (거인)'), part('특별 출연', '이장님'), cast,
-    part('촬영지', '골든마을 · 골든탕 · 워터파크', E.gold ? '황금 바다' : '노란 바다'),
-    part('음악', 'In this town - Dreamcore', '골든마을 산책'),
-    part('만든 도구', 'Three.js · Blender · Claude'), part('글꼴', 'Black Han Sans · Jua'),
-    part('사라진 것', '목욕탕 2층'),
-    el('h2', '', '플레이해 줘서 고마워 줴줴이야'),
+    jobs('제작 총괄', '총괄 프로듀서', '디렉터'),
+    jobs('기획', '게임 기획', '레벨 디자인', '시나리오', '대사'),
+    jobs('프로그래밍', '메인 프로그래머', '물리 · 오줌 시뮬레이션', '주민 인공지능', '최적화'),
+    jobs('아트', '아트 디렉터', '캐릭터 디자인', '3D 모델링', '배경 · 건축', '애니메이션', '이펙트', 'UI 디자인'),
+    jobs('사운드', '사운드 디렉터', '작곡', '효과음', '오줌 소리'),
+    jobs('시네마틱', '연출', '카메라', '편집'),
+    jobs('품질 관리', 'QA 리드', '테스터'),
+    jobs('마케팅', '홍보', '커뮤니티 매니저'),
+    part('사용한 도구', 'Three.js', 'Blender', 'Black Han Sans · Jua'),
+    part('스페셜 땡스', '이장님', '골든마을 주민 여러분', '그리고 플레이해 주신 당신'),
+    part('', '본 게임에 등장하는 마을, 인물, 오줌은', '모두 실제와 관련이 없습니다'),
+    el('h2', '', '플레이해 주셔서 감사합니다'),
+    el('p', 'ps', '© 2026 나. All rights reserved.'),
     ...(E.gold ? [] : [el('p', 'ps', '황금싸기로 바다를 칠하면 다른 엔딩이 나와요')]));
   endEl.classList.add('card'); endEl.classList.remove('roll');
 }
@@ -4018,6 +4028,7 @@ function stagePose(n, dt) {
 }
 function endingOver() {
   const E = ending; if (!E) return; ending = null;
+  if (testEnd) { testEnd = null; sea.done = sea.doneG = false; sea.all = sea.allG = 0; }
   for (const n of E.cast) { const r = n.c.root; r.position.copy(n.stage.back); r.rotation.y = n.stage.rot; n.stage = null; n.talking = false; n.c.head.rotation.x = 0; n.el.style.display = 'none'; n.c.head.material[4] = n.c.faceOpen; }
   const v = E.prev; player.pos.copy(v.pos); player.face = v.face; player.vy = 0; yaw = v.yaw; pitch = v.pitch; giant.s = giant.to = v.to; scene.fog.near = v.near; scene.fog.far = v.far; curDist = 40;
   giantBtn.textContent = v.to > 1 ? '작아지기' : '거인 되기'; drops.length = 0; pee.last = null;
@@ -4841,13 +4852,14 @@ $('go').addEventListener('click', async () => {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
     await ac.resume();
   } catch (_) { ac = null; }
-  stopMenuMusic();
+  if (!testEnd) stopMenuMusic(); // (the ending carries on with the menu's music)
   setTimeout(() => peeSound(true), 60); // build the pee sound layers now, during the switch, not on the first pee
   $('start').style.display = 'none'; howPanel.classList.remove('on');
   document.body.classList.add('playing');
   started = true;
   yaw = player.face + Math.PI; pitch = fp ? 0 : 0.32;
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
+  if (testEnd) { const g = testEnd.gold; sea.done = true; sea.all = 1; if (g) { sea.doneG = true; sea.allG = 1; } startEnding(g); return; }
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
 window.__game = { giant, sea, get ending() { return ending; }, stats, tubes: [PLAYER_TUBE, GOLD_TUBE], puddles, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
