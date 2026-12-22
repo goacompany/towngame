@@ -1905,7 +1905,7 @@ function boom() {
 }
 function explodeCar(c) {
   const q = c.g.position, x = q.x, z = q.z, ry = c.g.rotation.y;
-  c.dead = 7; c.g.visible = false; c.v = 0; stats.cars++;
+  c.dead = 7; c.g.visible = false; c.v = 0;
   boom(); shake = 0.3;
   // fireball
   for (let k = 0; k < 9; k++) {
@@ -3472,7 +3472,6 @@ function updatePee(dt) {
     // spray peeling off the jet
     if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08), gold: splGold });
     if (hit) {
-      hit.soaked = true;
       if (d.gold) gildNpc(hit);
       peeHit('soft', d.x, d.y, d.z, 0.6); peeHit('hard', d.x, d.y, d.z, 0.4); // a wet slap on clothes
       // the jet shoves them along
@@ -3901,7 +3900,7 @@ function updateGiant(dt) {
 }
 // ---------- 엔딩: the whole sea is yellow (or gold) ----------
 // Four shots like an "in this town..." reel, then an end card with your record. You can carry on playing afterwards.
-const stats = { t: 0, cars: 0 };
+const stats = { t: 0, pee: 0 };
 let ending = null, endWait = 0, endGold = false;
 const endEl = $('end'), endSub = $('endSub'), RAINBOW = new THREE.Group();
 {
@@ -3965,15 +3964,33 @@ const END_SHOTS = [
     cam: (u, t, E) => { camera.position.set(E.x + 9 - 6 * u, 10 - u * 2, 187 + u * 5); menuFocus.set(E.x, 26 + ease(Math.min(1, u * 1.6)) * 6, 292); } },
   { len: Infinity, cap: () => '',
     enter: E => { E.pee = true; E.card = true; for (const n of E.cast) { n.stage.cheer = true; n.stage.talk = 0; } RAINBOW.position.set(E.x, -14, 430); RAINBOW.visible = true; meBubbleT = 0; endCard(E); },
-    cam: (u, t, E) => { const a = Math.sin(t * 0.12) * 5; camera.position.set(E.x + 20 + a, 12, 196); menuFocus.set(E.x + 30 + a * 0.6, 27, 292); } },
+    cam: (u, t, E) => { const a = Math.sin(t * 0.12) * 5; camera.position.set(E.x + 20 + a, 12, 196); menuFocus.set(E.x + 30 + a * 0.6, 27, 292); }, tick: (t, E) => rollCredits(E) },
 ];
+const clock = v => { const m = Math.floor(v / 60), h = Math.floor(m / 60), c = Math.floor(v % 60); return h ? `${h}시간 ${m % 60}분 ${c}초` : m ? `${m}분 ${c}초` : `${c}초`; };
+// the title and two records first, then the credits roll past, then back to the title
+const ROLL_AT = 5, ROLL_V = 42;
 function endCard(E) {
-  const m = Math.floor(stats.t / 60), sec = Math.floor(stats.t % 60), buds = flowerBeds.reduce((a, b) => a + (b.n || 0), 0), left = flowerBeds.reduce((a, b) => a + (b.small ? b.small.length : 0), 0);
+  const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; x.append(...kids); return x; };
   $('endTitle').textContent = E.gold ? '황금 바다 엔딩' : '노란 바다 엔딩';
-  const rows = [['걸린 시간', m ? `${m}분 ${sec}초` : `${sec}초`], ['오줌 맞은 주민', npcs.filter(n => n.soaked).length + '명'], ['피운 꽃', (buds - left) + '송이'], ['터진 자동차', stats.cars + '대'], ['금이 된 건물', footprints.filter(f => f.gold > 0.5).length + '채']];
-  $('endStats').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); return r; }));
-  $('endHint').textContent = E.gold ? '이 마을에서는... 다 가졌다 줴줴이야' : '황금싸기로 바다를 칠하면 다른 엔딩이 나와요';
-  endEl.classList.add('card');
+  $('endStats').replaceChildren(...[['플레이 타임', stats.t], ['오줌 싼 시간', stats.pee]].map(([a, v]) => el('div', '', el('span', '', a), el('b', '', clock(v)))));
+  const names = [...new Set(npcs.filter(n => n !== E.chief).map(n => n.d.name))];
+  const part = (h, ...lines) => el('section', '', el('h3', '', h), ...lines.map(t => el('p', '', t)));
+  const cast = el('section', '', el('h3', '', '골든마을 주민들'), el('div', 'cast', ...names.map(t => el('span', '', t))));
+  $('endRoll').replaceChildren(
+    el('h2', '', '이 마을에서는...'),
+    part('주연', '나 (거인)'), part('특별 출연', '이장님'), cast,
+    part('촬영지', '골든마을 · 골든탕 · 워터파크', E.gold ? '황금 바다' : '노란 바다'),
+    part('음악', 'In this town - Dreamcore', '골든마을 산책'),
+    part('만든 도구', 'Three.js · Blender · Claude'), part('글꼴', 'Black Han Sans · Jua'),
+    part('사라진 것', '목욕탕 2층'),
+    el('h2', '', '플레이해 줘서 고마워 줴줴이야'),
+    ...(E.gold ? [] : [el('p', 'ps', '황금싸기로 바다를 칠하면 다른 엔딩이 나와요')]));
+  endEl.classList.add('card'); endEl.classList.remove('roll');
+}
+function rollCredits(E) {
+  const box = $('endRoll').parentElement, H = box.clientHeight, t = E.t - ROLL_AT, on = t > 0 && t * ROLL_V < H + $('endRoll').offsetHeight;
+  if (on !== E.rolling) { E.rolling = on; endEl.classList.toggle('roll', on); }
+  if (on) $('endRoll').style.transform = `translateY(${(H - t * ROLL_V).toFixed(1)}px)`;
 }
 function endShot(i) {
   const E = ending; E.shot = i; E.t = 0;
@@ -4005,7 +4022,7 @@ function endingOver() {
   const v = E.prev; player.pos.copy(v.pos); player.face = v.face; player.vy = 0; yaw = v.yaw; pitch = v.pitch; giant.s = giant.to = v.to; scene.fog.near = v.near; scene.fog.far = v.far; curDist = 40;
   giantBtn.textContent = v.to > 1 ? '작아지기' : '거인 되기'; drops.length = 0; pee.last = null;
   RAINBOW.visible = false; for (const m of RAINBOW.children) m.material.opacity = 0;
-  endEl.hidden = true; endEl.classList.remove('card'); document.body.classList.remove('ending'); document.body.classList.add('playing');
+  endEl.hidden = true; endEl.classList.remove('card', 'roll'); document.body.classList.remove('ending'); document.body.classList.add('playing');
   stopMenuMusic(); playGameMusic(); sayMe('예 이제 뭐 하고 놀지 줴줴이야', 3);
 }
 $('endSkip').addEventListener('click', () => { if (ending && !ending.card) endShot(END_SHOTS.length - 1); });
@@ -4026,7 +4043,7 @@ function step(dt) {
   if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
   if (mag > 0.92 && isTouch) run = true;
   updateGiant(dt);
-  if (started && !ending) stats.t += dt;
+  if (started && !ending) { stats.t += dt; if (pee.on) stats.pee += dt; }
   if (endWait > 0 && !ending && !giant.pop && !ride.on && (endWait -= dt) <= 0) startEnding(endGold);
   if (ending) updateEnding(dt);
   const big = isBig(), popping = !!giant.pop || !!ending;

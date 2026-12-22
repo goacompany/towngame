@@ -209,7 +209,7 @@ body.desk #jump,body.desk #joyhint{display:none}
 #endFlash.go{animation:flash .28s ease-out}
 #endSkip{position:absolute;z-index:2;right:max(14px,env(safe-area-inset-right));top:calc(9vh + 10px);height:44px;padding:0 16px;font-size:16px}
 #end.card #endSkip{display:none}
-#endCard{display:none;position:absolute;inset:0;padding:max(14px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom)) max(34px,calc(env(safe-area-inset-left) + 20px));background:linear-gradient(90deg,rgba(16,20,32,.72),rgba(16,20,32,.5) 38%,rgba(16,20,32,0) 62%);flex-direction:column;justify-content:center;align-items:flex-start}
+#endCard{display:none;position:absolute;inset:0;padding:max(14px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom)) max(34px,calc(env(safe-area-inset-left) + 20px));background:linear-gradient(90deg,rgba(16,20,32,.72),rgba(16,20,32,.5) 38%,rgba(16,20,32,0) 62%);flex-direction:column;justify-content:center;align-items:flex-start;padding-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px)}
 #end.card #endCard{display:flex;animation:endIn .6s ease-out}
 @keyframes endIn{from{opacity:0;transform:translateX(-30px)}}
 #endCard small{font:clamp(15px,2vw,22px) "Black Han Sans",Jua,sans-serif;text-shadow:0 2px 0 #000}
@@ -217,8 +217,19 @@ body.desk #jump,body.desk #joyhint{display:none}
 #endStats{width:min(330px,42vw);font-size:clamp(15px,1.9vw,20px);text-shadow:0 1px 2px #000}
 #endStats div{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.28)}
 #endStats b{color:var(--c);font-weight:normal}
-#endHint{margin:8px 0 10px;font-size:clamp(13px,1.6vw,17px);text-shadow:0 1px 2px #000}
-#endCard .acts{margin:0}
+#endStats{margin-bottom:18px}
+#endRec{transition:opacity .5s}
+#end.roll #endRec{opacity:0}
+#endRollBox{position:absolute;left:max(34px,calc(env(safe-area-inset-left) + 20px));top:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);width:min(420px,46vw);overflow:hidden;opacity:0;transition:opacity .4s;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+#end.roll #endRollBox{opacity:1}
+#endRoll{position:absolute;left:0;right:0;top:0;text-align:center;text-shadow:0 1px 3px #000;font-size:clamp(15px,1.9vw,20px)}
+#endRoll h2{margin:0 0 34px;font:clamp(22px,3.2vw,36px)/1.15 "Black Han Sans",Jua,sans-serif;color:var(--c);-webkit-text-stroke:6px #111;paint-order:stroke fill;text-shadow:none}
+#endRoll section{margin:0 0 30px}
+#endRoll h3{margin:0 0 4px;font:clamp(13px,1.5vw,16px) Jua,sans-serif;color:var(--c)}
+#endRoll p{margin:2px 0}
+#endRoll .cast{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}
+#endRoll .ps{font-size:clamp(13px,1.6vw,17px);margin-bottom:30px}
+#endCard .acts{margin:0;position:absolute;left:max(34px,calc(env(safe-area-inset-left) + 20px));bottom:max(14px,env(safe-area-inset-bottom))}
 #endCard .acts .btn{flex:none;padding:0 24px;height:48px}
 #endGo{background:var(--sun)}
 body.ending :is(#top,#gear,#jump,#pee,#peeSwap,#giantBtn,#heat,#seaBar,#joy,#joyhint,#help,#wet,#hot){display:none!important}
@@ -259,10 +270,12 @@ body.desk .touchonly{display:none}
   <div id="endCap"><div>이 마을에서는...</div><div id="endSub"></div></div>
   <button class="btn" id="endSkip">건너뛰기</button>
   <div id="endCard">
+    <div id="endRec">
     <small>이 마을에서는... 끝</small>
     <h1 id="endTitle"></h1>
     <div id="endStats"></div>
-    <div id="endHint"></div>
+    </div>
+    <div id="endRollBox"><div id="endRoll"></div></div>
     <div class="acts"><button class="btn" id="endGo">계속 놀기</button><button class="btn" id="endNew">처음부터</button></div>
   </div>
   <div id="endFlash"></div>
