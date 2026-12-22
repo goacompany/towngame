@@ -1905,7 +1905,7 @@ function boom() {
 }
 function explodeCar(c) {
   const q = c.g.position, x = q.x, z = q.z, ry = c.g.rotation.y;
-  c.dead = 7; c.g.visible = false; c.v = 0;
+  c.dead = 7; c.g.visible = false; c.v = 0; stats.cars++;
   boom(); shake = 0.3;
   // fireball
   for (let k = 0; k < 9; k++) {
@@ -2701,7 +2701,7 @@ const swapPee = () => { if (!hasGold) return; setGoldPee(!superPee); beep(superP
 swapBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapPee(); });
 addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && document.body.classList.contains('playing')) swapPee(); });
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
-addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'KeyP' && !e.repeat) togglePee(); });
+addEventListener('keydown', e => { if (e.target.closest?.('input,textarea')) return; if (e.code === 'KeyP' && !e.repeat && !ending) togglePee(); });
 const jumpBtn = $('jump');
 jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); input.jump = true; });
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -3334,7 +3334,7 @@ function splashAt(x, y, z, n, power) {
 const npcX = [], npcZ = [];
 let splK = 1; // splash size (bigger for a giant)
 // up/down aim follows the view; while bursting out of the bathhouse it sprays down over the street
-const peeAim = () => giant.pop ? -0.5 : clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
+const peeAim = () => ending ? 1.36 : giant.pop ? -0.5 : clamp(fp ? -pitch : (0.32 - pitch) * 1.5, -1.25, 1.3);
 function updatePee(dt) {
   if (dt > 0) {
     tA.subVectors(player.pos, lastPos).divideScalar(dt); tA.y = 0;
@@ -3342,13 +3342,14 @@ function updatePee(dt) {
     pv.lerp(tA, Math.min(1, dt * 10));
   }
   lastPos.copy(player.pos);
-  const want = input.pee || !!giant.pop || (giant.to > 1 && giant.s < giant.to - 0.3); // growing into a giant: always going, button or not
+  const GO = ending ? ending.gold : superPee; // golden stream?
+  const want = ending ? ending.pee : input.pee || !!giant.pop || (giant.to > 1 && giant.s < giant.to - 0.3); // growing into a giant: always going, button or not
   if (want && !pee.on) {
     pee.on = true; pee.t = 0; pee.pud = [null, null]; pee.last = null; peeSound(true);
   } else if (!want && pee.on) { pee.on = false; peeSound(false); }
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   // waist-deep in a pool: the stream comes out at the surface instead of drowning at the nozzle
-  const big = isBig(), nz = NOZ * giant.s, SP = giant.pop ? 28 * giantK(0.1) : (superPee ? 52 : 34) * giantK(0.25), GR = PEE_G * giantK(0.25);
+  const big = isBig(), nz = NOZ * giant.s, SP = ending ? 52 : giant.pop ? 28 * giantK(0.1) : (superPee ? 52 : 34) * giantK(0.25), GR = PEE_G * giantK(0.25);
   const pq0 = poolAt(player.pos.x + fx * nz, player.pos.z + fz * nz), noseY = Math.max(player.pos.y + 2.05 * giant.s, pq0 ? pq0.water + 0.3 : -99);
   splK = big ? 2.8 : 1;
   if (pee.on) {
@@ -3358,7 +3359,7 @@ function updatePee(dt) {
     // in the drop budget instead of the stream running dry and stuttering
     const el0 = peeAim(), vy0 = 2.2 + SP * Math.max(0.3, power) * Math.sin(el0);
     const air = (Math.max(0, vy0) + Math.sqrt(Math.max(0, vy0 * vy0 + 2 * GR * Math.max(0, noseY + 1)))) / GR;
-    pee.t += dt; pee.emit += dt * Math.min(superPee ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
+    pee.t += dt; pee.emit += dt * Math.min(GO ? 420 : 320, PEE_N * 0.85 / Math.max(0.5, air));
     if (!Number.isFinite(pee.emit)) pee.emit = 0; // never let a bad frame stop the stream for good
     const nNew = Math.floor(pee.emit);
     const wob = Math.sin(pee.t * 3.1) * 0.025 + Math.sin(pee.t * 11.3) * 0.008;
@@ -3376,7 +3377,7 @@ function updatePee(dt) {
       const pw = L0.pw + (power - L0.pw) * f, e = L0.el + (el - L0.el) * f, sp = SP * pw * Math.cos(e);
       const vx = ax * sp + L0.px + (pv.x - L0.px) * f, vy = 2.2 * pw + SP * pw * Math.sin(e), vz = az * sp + L0.pz + (pv.z - L0.pz) * f;
       drops.push({ x: player.pos.x + fx * nz - pv.x * age + vx * age, y: noseY - player.vy * age + vy * age - GR / 2 * age * age,
-        z: player.pos.z + fz * nz - pv.z * age + vz * age, vx, vy: vy - GR * age, vz, age, g: GR, gold: superPee });
+        z: player.pos.z + fz * nz - pv.z * age + vz * age, vx, vy: vy - GR * age, vz, age, g: GR, gold: GO });
     }
     pee.emit -= nNew;
     pee.last = { wx, wz, px: pv.x, pz: pv.z, pw: power, el };
@@ -3471,6 +3472,7 @@ function updatePee(dt) {
     // spray peeling off the jet
     if (Math.random() < 0.03) splashes.length < SPL_N && splashes.push({ x: d.x, y: d.y, z: d.z, vx: d.vx * 0.6 + rand(-3, 3), vy: rand(-1, 3), vz: d.vz * 0.6 + rand(-3, 3), s: rand(0.04, 0.08), gold: splGold });
     if (hit) {
+      hit.soaked = true;
       if (d.gold) gildNpc(hit);
       peeHit('soft', d.x, d.y, d.z, 0.6); peeHit('hard', d.x, d.y, d.z, 0.4); // a wet slap on clothes
       // the jet shoves them along
@@ -3563,7 +3565,7 @@ function updatePee(dt) {
   updatePeeSound(dt);
   // build the tube: drops are in emission order, so neighbours form the stream.
   // While peeing, a virtual point at the body closes the gap to the newest drop.
-  if (pee.on && drops.length < PEE_N && !inKilnAt(player.pos.x + fx * nz, noseY, player.pos.z + fz * nz)) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true, gold: superPee });
+  if (pee.on && drops.length < PEE_N && !inKilnAt(player.pos.x + fx * nz, noseY, player.pos.z + fz * nz)) drops.push({ x: player.pos.x + fx * nz, y: noseY, z: player.pos.z + fz * nz, age: 0, nozzle: true, gold: GO });
   const runs = [[], []]; // stretches of one colour, plain and golden
   for (let i = 0, a = 0; i < drops.length; i++) if (i + 1 === drops.length || drops[i + 1].gold !== drops[i].gold) { runs[drops[i].gold ? 1 : 0].push(a || i + 1 < drops.length ? drops.slice(a, i + 1) : drops); a = i + 1; }
   fillTube(PLAYER_TUBE, runs[0], giantK(0.55)); fillTube(GOLD_TUBE, runs[1], 1.7 * giantK(0.55));
@@ -3785,8 +3787,8 @@ function updateSea(dt) {
   }
   const fanfare = () => [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.25, 'square', 0.08), i * 120));
   // the last few patches fill in by themselves
-  if (!sea.doneG && sea.gotG >= sea.need * 0.8) { sea.doneG = sea.done = true; showToast('바다가 전부 금이 됐다!!!', 3.2); sayMe('요이 이제 나 바다 부자다!!! 줴줴이야', 4); fanfare(); }
-  else if (!sea.done && sea.got >= sea.need * 0.8) { sea.done = true; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4); fanfare(); }
+  if (!sea.doneG && sea.gotG >= sea.need * 0.8) { sea.doneG = sea.done = true; endWait = 3.6; endGold = true; showToast('바다가 전부 금이 됐다!!!', 3.2); sayMe('요이 이제 나 바다 부자다!!! 줴줴이야', 4); fanfare(); }
+  else if (!sea.done && sea.got >= sea.need * 0.8) { sea.done = true; endWait = 3.6; endGold = false; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4); fanfare(); }
   if (sea.done && sea.all < 1) sea.all = Math.min(1, sea.all + dt * 0.35);
   if (sea.doneG && sea.allG < 1) sea.allG = Math.min(1, sea.allG + dt * 0.35);
   if (sea.mat) { sea.mat.uniforms.uAll.value = sea.all; sea.mat.uniforms.uAllG.value = sea.allG; }
@@ -3800,7 +3802,7 @@ function stomp(big) {
   beep(big ? 75 : 62, 28, big ? 0.7 : 0.22, big ? 'sawtooth' : 'sine', big ? 0.16 : 0.12); shake = Math.max(shake, big ? 0.9 : 0.2);
   for (const n of npcs) {
     const q = n.c.root.position;
-    if (n.fly || n.d.fixed || n.indoors || n.hitCool > 0 || (n.sl && n.sl.phase >= 0) || Math.abs(q.y - p.y) > 8) continue;
+    if (n.stage || n.fly || n.d.fixed || n.indoors || n.hitCool > 0 || (n.sl && n.sl.phase >= 0) || Math.abs(q.y - p.y) > 8) continue;
     const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1; if (d > R) continue;
     const k = 1 - d / R; launch(n, dx / d * (6 + 12 * k), 9 + (big ? 13 : 7) * k, dz / d * (6 + 12 * k));
     n.el.lastChild.textContent = pickFrom(GIANT_SEEN, n.el.lastChild.textContent);
@@ -3813,7 +3815,7 @@ function kickCar(c) {
   if (giant.lineT <= 0) { giant.lineT = 4; sayMe(pickFrom(GIANT_CAR, ''), 2.4); }
 }
 function setGiant(on) {
-  if (giant.pop || ride.on || (on ? 1 : 0) === (giant.to > 1 ? 1 : 0)) return;
+  if (giant.pop || ending || ride.on || (on ? 1 : 0) === (giant.to > 1 ? 1 : 0)) return;
   if (!on) {
     // never shrink into a wall: come down on the nearest open ground
     const p = player.pos, f = BATH.up;
@@ -3888,7 +3890,7 @@ function updateGiant(dt) {
   if (isBig() && !G.pop) {
     if (player.ground && player.speed > 3) { const f = Math.sign(Math.sin(P.phase)); if (f !== G.foot) { G.foot = f; stomp(false); if (shoreDist(player.pos.x, player.pos.z) > 4) waterSplash(player.pos.x + rand(-3, 3), -0.5, player.pos.z + rand(-3, 3), 2); } }
     for (const n of npcs) {
-      if (n.d.fixed || n.d.peeFan || n.indoors || n.fly || n.freak > 0 || n.down > 0 || n.avenge || (n.sl && n.sl.phase >= 0)) continue;
+      if (n.stage || n.d.fixed || n.d.peeFan || n.indoors || n.fly || n.freak > 0 || n.down > 0 || n.avenge || (n.sl && n.sl.phase >= 0)) continue;
       const q = n.c.root.position; if ((q.x - player.pos.x) ** 2 + (q.z - player.pos.z) ** 2 > 32 * 32) continue;
       if (!(n.flee > 0.2)) { n.flee = 1; n.wait = 0; }
       if (!(n.giantT > time)) { n.giantT = time + rand(5, 9); n.talking = true; n.talkT = 2.6; n.el.style.display = ''; n.el.lastChild.textContent = pickFrom(GIANT_SEEN, n.el.lastChild.textContent); }
@@ -3897,6 +3899,118 @@ function updateGiant(dt) {
   updateWreck(dt);
   updateSea(dt);
 }
+// ---------- 엔딩: the whole sea is yellow (or gold) ----------
+// Four shots like an "in this town..." reel, then an end card with your record. You can carry on playing afterwards.
+const stats = { t: 0, cars: 0 };
+let ending = null, endWait = 0, endGold = false;
+const endEl = $('end'), endSub = $('endSub'), RAINBOW = new THREE.Group();
+{
+  [0xff4d4d, 0xff9a3c, 0xffe14d, 0x5fd66a, 0x4aa8ff, 0x5a6cff, 0xb06bff].forEach((c, i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(128 - i * 5, 133 - i * 5, 72, 1, 0, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+    m.userData.dyn = true; RAINBOW.add(m);
+  });
+  RAINBOW.visible = false; scene.add(RAINBOW);
+}
+const END_LINES = [ // [yellow, gold]
+  ['요이 바다 색이 왜 이래?!! 줴줴이야', '엄... 오늘 수영은 쉬자 줴줴이야', '예 노을인 줄 알았어 줴줴이야', '요이 파도에서 향기가 난다 줴줴이야', '엄... 바다가 레몬에이드가 됐네 줴줴이야'],
+  ['요이 우리 이제 다 부자야?!! 줴줴이야', '엄... 바다 한 바가지만 퍼가자 줴줴이야', '예 눈부셔서 못 보겠다 줴줴이야', '요이 물고기가 금붕어 됐어 줴줴이야', '엄... 선글라스 가져올걸 줴줴이야'],
+];
+// where the crowd stands: the clearest stretch of the beach (palms and umbrellas are scattered at random)
+const beachClear = (x, z, r) => !colliders.some(c => c.h > 0 && x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r);
+function endingSpot() {
+  let best = 0, bn = 1e9;
+  for (let x = -120; x <= 10; x += 5) { const n = colliders.filter(c => c.x1 > x - 21 && c.x0 < x + 21 && c.z1 > 186 && c.z0 < 212).length + Math.abs(x + 20) * 0.004; if (n < bn) { bn = n; best = x; } }
+  return best;
+}
+function startEnding(gold) {
+  const x0 = endingSpot(), E = ending = { gold, x: x0, shot: -1, t: 0, all: 0, pee: false, cast: [], sayI: 0, tear: 0, rain: 0, card: false,
+    prev: { pos: player.pos.clone(), face: player.face, yaw, pitch, s: giant.s, to: giant.to, near: scene.fog.near, far: scene.fog.far } };
+  stopMove(); player.kx = player.kz = player.vy = 0; player.speed = 0; meBubbleT = 0; toastT = 0; toast.classList.remove('on');
+  for (let i = drops.length - 1; i >= 0; i--) drops.pop();
+  giant.s = giant.to = GIANT; player.pos.set(x0, -8.6, 292); player.face = Math.PI + 0.8; // three-quarter view, so the stream doesn't hide the face
+  scene.fog.near = 260; scene.fog.far = 900;
+  // the chief in the middle, then whoever isn't busy
+  const calm = n => !n.d.fixed && !n.fly && !(n.down > 0) && !(n.freak > 0) && !n.avenge && !n.indoors && !(n.sl && n.sl.phase >= 0), chief = npcs.find(n => n.d.peeFan);
+  const spots = [[0, 206]]; for (const z of [206, 202.4]) for (let k = 1; k <= 5; k++) for (const s2 of [1, -1]) spots.push([s2 * (k * 3.8 + (z < 205 ? -1.9 : 0)), z]);
+  const free = spots.filter(([x, z], i) => !i || beachClear(x0 + x, z, 1.5)), people = [chief, ...npcs.filter(n => n !== chief && calm(n))].slice(0, free.length);
+  people.forEach((n, i) => {
+    const c = n.c, r = c.root, x = x0 + free[i][0], z = free[i][1];
+    n.stage = { x, z, back: r.position.clone(), rot: r.rotation.y, ph: rand(0, 6), cheer: false, talk: 0 };
+    n.joy = 0; n.route = null; n.flee = 0; n.talking = false; r.rotation.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
+    E.cast.push(n);
+  });
+  E.chief = chief;
+  document.body.classList.remove('playing'); document.body.classList.add('ending'); endEl.hidden = false; endEl.classList.toggle('gold', gold);
+  gameMusic.pause(); applyVol(); menuMusic.currentTime = 0; menuMusic.play().catch(() => {});
+}
+const endSay = (n, t, secs) => { n.stage.talk = secs; n.el.lastChild.textContent = t; n.el.classList.remove('angry'); beep(520, 780, 0.08, 'triangle', 0.05); };
+// len: seconds; cap: what this town does; enter: once on the cut; cam(u, t) sets camera.position and menuFocus
+const ease = u => u * u * (3 - 2 * u);
+const END_SHOTS = [
+  { len: 5.5, cap: g => g ? '바다가 금이다' : '바다가 노랗다',
+    cam: (u, t, E) => { const a = -0.5 + u * 0.75; camera.position.set(Math.sin(a) * 350, 185 - u * 35, Math.cos(a) * 350); menuFocus.set(0, -10, 40); } },
+  { len: 7.5, cap: () => '주민들이 구경 나온다',
+    tick: (t, E) => { const L = END_LINES[E.gold ? 1 : 0]; if (E.sayI < L.length && t > 0.7 + E.sayI * 1.3) { const order = [1, 4, 2, 5, 3], n = E.cast[Math.min(order[E.sayI], E.cast.length - 1)]; if (n && n !== E.chief) endSay(n, L[E.sayI], 2.5); E.sayI++; } },
+    cam: (u, t, E) => { camera.position.set(E.x + 13 - 26 * ease(u), 5.4, 223); menuFocus.set(E.x + 5 - 10 * ease(u), 4.6, 204); } },
+  { len: 5.5, cap: () => '이장님이 운다',
+    enter: E => { E.chief.stage.cheer = false; endSay(E.chief, E.gold ? '예 황금 바다라니... 내 평생 소원이야 줴줴이야' : '예 바다가 노래졌어... 내 평생 소원이야 줴줴이야', 5); },
+    tick: (t, E, dt) => { // tears of joy, both sides
+      if ((E.tear -= dt) > 0) return; E.tear = 0.06; const q = E.chief.c.root.position;
+      for (const s2 of [-1, 1]) { const m = new THREE.Mesh(wsG, wsM); m.userData.dyn = true; m.scale.setScalar(rand(0.07, 0.13)); m.position.set(q.x + s2 * 0.55, q.y + 4.6, q.z + 0.95); scene.add(m); wsplash.push({ m, vx: s2 * rand(1.6, 3.6), vy: rand(3.5, 6), vz: rand(0.4, 1.2), y0: q.y + 0.05 }); }
+    },
+    cam: (u, t, E) => { camera.position.set(E.x + 1.6 - u * 0.8, 4.7, 214.5 - u * 2.2); menuFocus.set(E.x, 4.5, 206); } },
+  { len: 9, cap: () => '거인이 전설이 된다',
+    enter: E => { E.pee = true; for (const n of E.cast) n.stage.cheer = true; RAINBOW.position.set(E.x, -14, 430); RAINBOW.visible = true; stomp(false); [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.3, 'square', 0.07), 500 + i * 130)); },
+    tick: (t, E) => { if (t > 2.2 && !E.legend) { E.legend = true; sayMe(E.gold ? '요이 이 마을은 이제 내가 접수한다 줴줴이야' : '요이 이게 바로 전설이야 줴줴이야', 4.5); } },
+    cam: (u, t, E) => { camera.position.set(E.x + 9 - 6 * u, 10 - u * 2, 187 + u * 5); menuFocus.set(E.x, 26 + ease(Math.min(1, u * 1.6)) * 6, 292); } },
+  { len: Infinity, cap: () => '',
+    enter: E => { E.pee = true; E.card = true; for (const n of E.cast) { n.stage.cheer = true; n.stage.talk = 0; } RAINBOW.position.set(E.x, -14, 430); RAINBOW.visible = true; meBubbleT = 0; endCard(E); },
+    cam: (u, t, E) => { const a = Math.sin(t * 0.12) * 5; camera.position.set(E.x + 20 + a, 12, 196); menuFocus.set(E.x + 30 + a * 0.6, 27, 292); } },
+];
+function endCard(E) {
+  const m = Math.floor(stats.t / 60), sec = Math.floor(stats.t % 60), buds = flowerBeds.reduce((a, b) => a + (b.n || 0), 0), left = flowerBeds.reduce((a, b) => a + (b.small ? b.small.length : 0), 0);
+  $('endTitle').textContent = E.gold ? '황금 바다 엔딩' : '노란 바다 엔딩';
+  const rows = [['걸린 시간', m ? `${m}분 ${sec}초` : `${sec}초`], ['오줌 맞은 주민', npcs.filter(n => n.soaked).length + '명'], ['피운 꽃', (buds - left) + '송이'], ['터진 자동차', stats.cars + '대'], ['금이 된 건물', footprints.filter(f => f.gold > 0.5).length + '채']];
+  $('endStats').replaceChildren(...rows.map(([a, b]) => { const r = document.createElement('div'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; r.append(x, y); return r; }));
+  $('endHint').textContent = E.gold ? '이 마을에서는... 다 가졌다 줴줴이야' : '황금싸기로 바다를 칠하면 다른 엔딩이 나와요';
+  endEl.classList.add('card');
+}
+function endShot(i) {
+  const E = ending; E.shot = i; E.t = 0;
+  const c = END_SHOTS[i].cap(E.gold); endSub.textContent = c; endEl.classList.toggle('quiet', !c);
+  for (const e of [endSub, $('endFlash')]) { e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+  END_SHOTS[i].enter?.(E);
+}
+function updateEnding(dt) {
+  const E = ending; E.all += dt; E.t += dt; seaSayT = time;
+  if (E.shot < 0) endShot(0); else if (E.t > END_SHOTS[E.shot].len) endShot(E.shot + 1);
+  END_SHOTS[E.shot].tick?.(E.t, E, dt);
+  if (RAINBOW.visible) { const k = clamp((E.shot === 3 ? E.t - 0.8 : 9) / 2.5, 0, 1); for (const m of RAINBOW.children) m.material.opacity = Math.max(m.material.opacity, k * 0.5); }
+  // it rains confetti (gold bars, in the golden one)
+  if (E.shot >= 3 && (E.rain -= dt) <= 0 && chunks.length < CHUNK_N) {
+    E.rain = 0.07; const g = E.gold, k = rand(0.7, 1.1);
+    chunks.push({ x: E.x + rand(-38, 38), y: rand(42, 60), z: rand(200, 268), vx: 0, vy: g ? -4 : 6, vz: 0, sx: (g ? 1.3 : 0.7) * k, sy: (g ? 0.45 : 0.14) * k, sz: (g ? 0.7 : 0.5) * k, rx: rand(0, 6), ry: rand(0, 6), rz: 0, w: rand(-7, 7), t: 0, life: 4.5, still: false, c: new THREE.Color(g ? pick([0xffc21a, 0xffd84d, 0xe8a010]) : pick([0xff5a7a, 0xffd23f, 0x4ad0ff, 0x7be07b, 0xc58bff, 0xffffff])) });
+  }
+}
+function stagePose(n, dt) {
+  const S = n.stage, c = n.c, p = c.root.position;
+  p.set(S.x, groundAt(S.x, S.z) + (S.cheer ? Math.abs(Math.sin(time * 6 + S.ph)) * 1.3 : 0), S.z); c.root.rotation.y = 0;
+  animChar(c, dt, 0, S.cheer);
+  if (n === ending.chief && ending.shot === 2) { c.arms[0].rotation.set(-2.1, 0, 0.5); c.arms[1].rotation.set(-2.1, 0, -0.5); c.head.rotation.x = Math.sin(time * 14) * 0.05; c.head.material[4] = c.faceBlink; } else c.head.rotation.x = 0;
+  S.talk -= dt; n.talking = S.talk > 0; n.el.style.display = n.talking ? '' : 'none';
+}
+function endingOver() {
+  const E = ending; if (!E) return; ending = null;
+  for (const n of E.cast) { const r = n.c.root; r.position.copy(n.stage.back); r.rotation.y = n.stage.rot; n.stage = null; n.talking = false; n.c.head.rotation.x = 0; n.el.style.display = 'none'; n.c.head.material[4] = n.c.faceOpen; }
+  const v = E.prev; player.pos.copy(v.pos); player.face = v.face; player.vy = 0; yaw = v.yaw; pitch = v.pitch; giant.s = giant.to = v.to; scene.fog.near = v.near; scene.fog.far = v.far; curDist = 40;
+  giantBtn.textContent = v.to > 1 ? '작아지기' : '거인 되기'; drops.length = 0; pee.last = null;
+  RAINBOW.visible = false; for (const m of RAINBOW.children) m.material.opacity = 0;
+  endEl.hidden = true; endEl.classList.remove('card'); document.body.classList.remove('ending'); document.body.classList.add('playing');
+  stopMenuMusic(); playGameMusic(); sayMe('예 이제 뭐 하고 놀지 줴줴이야', 3);
+}
+$('endSkip').addEventListener('click', () => { if (ending && !ending.card) endShot(END_SHOTS.length - 1); });
+$('endGo').addEventListener('click', endingOver);
+$('endNew').addEventListener('click', () => leaveGame());
 const LAMP_C = [0xff3b30, 0xffcc00, 0x34c759], lampC = new THREE.Color();
 function step(dt) {
   time += dt;
@@ -3912,7 +4026,10 @@ function step(dt) {
   if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
   if (mag > 0.92 && isTouch) run = true;
   updateGiant(dt);
-  const big = isBig(), popping = !!giant.pop;
+  if (started && !ending) stats.t += dt;
+  if (endWait > 0 && !ending && !giant.pop && !ride.on && (endWait -= dt) <= 0) startEnding(endGold);
+  if (ending) updateEnding(dt);
+  const big = isBig(), popping = !!giant.pop || !!ending;
   if (popping) { mag = 0; input.jump = false; }
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
@@ -3999,6 +4116,7 @@ function step(dt) {
 
   // --- NPCs ---
   for (const n of npcs) {
+    if (n.stage) { stagePose(n, dt); continue; }
     const c = n.c, p = c.root.position;
     n.indoors = !!roomAt(p.x, p.z);
     n.hitCool = (n.hitCool || 0) - dt;
@@ -4209,9 +4327,9 @@ function step(dt) {
   // villagers don't walk through each other or through cars
   for (let i = 0; i < npcs.length; i++) {
     const a = npcs[i], pa = a.c.root.position;
-    if (a.down > 0 || a.fly || a.d.fixed) continue;
+    if (a.down > 0 || a.fly || a.d.fixed || a.stage) continue;
     for (let j = i + 1; j < npcs.length; j++) {
-      const b = npcs[j], pb = b.c.root.position; if (b.down > 0 || b.fly || b.d.fixed) continue;
+      const b = npcs[j], pb = b.c.root.position; if (b.down > 0 || b.fly || b.d.fixed || b.stage) continue;
       const dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz);
       if (d < 2.4 && d > 0.01) { const k = (2.4 - d) / 2 / d; pa.x -= dx * k; pa.z -= dz * k; pb.x += dx * k; pb.z += dz * k; resolveNPC(a, pa); resolveNPC(b, pb); }
     }
@@ -4308,10 +4426,11 @@ function step(dt) {
   }
 
   // --- camera ---
-  const fpNow = fp && started && !giant.pop;
+  const fpNow = fp && started && !giant.pop && !ending;
   P.root.visible = started && !fpNow;
   camera.fov = fpNow ? 75 : (innerWidth / innerHeight < 1.3 ? 65 : 55); camera.updateProjectionMatrix();
   if (!started) menuCam(dt);
+  else if (ending) { const S = END_SHOTS[ending.shot]; S.cam(Math.min(1, ending.t / S.len), ending.t, ending); camera.lookAt(menuFocus); }
   else if (giant.pop) {
     // a street-level shot of the bathhouse: up through the roof and down in front of you
     const k = Math.min(1, giant.pop.t / 2.3);
@@ -4340,7 +4459,7 @@ function step(dt) {
   }
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; camera.position.z += rand(-1, 1) * shake; }
   scene.userData.sky.position.copy(camera.position);
-  const sunAt = started ? player.pos : menuFocus;
+  const sunAt = ending ? camTarget.set(ending.x, 0, ending.shot < 3 ? 206 : 250) : started ? player.pos : menuFocus;
   // move the shadow window in whole texels, so shadow edges don't crawl while walking
   { const tx = SC * 2 / sun.shadow.mapSize.x, a = Math.round(sunAt.dot(SUN_R) / tx) * tx, b = Math.round(sunAt.dot(SUN_U) / tx) * tx;
     sun.target.position.copy(SUN_R).multiplyScalar(a).addScaledVector(SUN_U, b).addScaledVector(SUN_D, sunAt.dot(SUN_D));
@@ -4358,7 +4477,7 @@ function step(dt) {
   // a nearer one is left out rather than moved off its head
   const cand = [];
   for (const n of npcs) {
-    if (!n.talking) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
+    if (!n.talking || (ending && !n.stage)) { if (n.el.style.visibility !== 'hidden') n.el.style.visibility = 'hidden'; continue; }
     const p = n.c.root.position;
     // inside the bathhouse you can't see who's chatting outside or on the other floor (and vice versa)
     const U = BATH.up, inB = q => !(q === player.pos && isBig()) && q.x > U.x0 && q.x < U.x1 && q.z > U.z0 && q.z < U.z1;
@@ -4366,7 +4485,7 @@ function step(dt) {
     const lying = (n.d.lie && !n.up) || (n.down > 0 && n.fallP > 0.5);
     tmpV.set(p.x, p.y + (lying ? 2.6 : 5.9), p.z).project(camera);
     if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.05) { n.el.style.visibility = 'hidden'; continue; }
-    cand.push({ el: n.el, x: (tmpV.x * 0.5 + 0.5) * W, y: (-tmpV.y * 0.5 + 0.5) * H, d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
+    cand.push({ el: n.el, x: (tmpV.x * 0.5 + 0.5) * W, y: ending && ending.shot === 2 ? H * 0.87 : (-tmpV.y * 0.5 + 0.5) * H, d: (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 });
   }
   cand.sort((a, b) => a.d - b.d);
   const taken = [];
@@ -4470,14 +4589,15 @@ $('sGfx').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v
 $('sView').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) setView(v === '1'); });
 $('setExit').addEventListener('click', () => { openSet(false); openAsk(true); });
 $('askNo').addEventListener('click', () => openAsk(false));
-$('askYes').addEventListener('click', () => {
+function leaveGame() {
   // leaving resets everything: back to a fresh town on the main menu
   openAsk(false); openSet(false);
   if (input.pee) togglePee();
   try { ac?.close(); } catch (_) {}
   const reload = () => location.reload();
   if (document.fullscreenElement) document.exitFullscreen().then(reload, reload); else reload();
-});
+}
+$('askYes').addEventListener('click', leaveGame);
 // switching away from the game (another app, another tab) pauses the sound with it
 document.addEventListener('visibilitychange', () => {
   if (!ac) return;
@@ -4678,16 +4798,16 @@ try { localStorage.removeItem('golden-caps'); } catch (_) {}
 const menuMusic = new Audio('./menu.mp3'); menuMusic.loop = true; menuMusic.preload = 'auto';
 // in-game loop: a bouncy town-walk theme, quieter than the menu so the villagers and the stream stay on top
 const gameMusic = new Audio('./game.mp3'); gameMusic.loop = true; gameMusic.preload = 'auto';
-const playGameMusic = () => { if (started && !document.hidden && gameMusic.paused) gameMusic.play().catch(() => {}); };
+const playGameMusic = () => { if (started && !ending && !document.hidden && gameMusic.paused) gameMusic.play().catch(() => {}); };
 addEventListener('pointerdown', playGameMusic, true);
-const playMenuMusic = () => { if (!started && !document.hidden && menuMusic.paused) menuMusic.play().catch(() => {}); };
+const playMenuMusic = () => { if ((!started || ending) && !document.hidden && menuMusic.paused) menuMusic.play().catch(() => {}); };
 applyVol(); playMenuMusic();
 addEventListener('pointerdown', playMenuMusic, true);
 addEventListener('keydown', playMenuMusic, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { menuMusic.pause(); gameMusic.pause(); } else { playMenuMusic(); playGameMusic(); } });
 function stopMenuMusic() {
   const v0 = menuMusic.volume; let k = 0;
-  const id = setInterval(() => { k++; menuMusic.volume = Math.max(0, v0 * (1 - k / 10)); if (k >= 10) { clearInterval(id); menuMusic.pause(); } }, 50);
+  const id = setInterval(() => { k++; menuMusic.volume = Math.max(0, v0 * (1 - k / 10)); if (k >= 10) { clearInterval(id); menuMusic.pause(); applyVol(); } }, 50);
 }
 // reel-style menu: follow button
 $('mFol').addEventListener('click', e => { const b = e.currentTarget, on = b.classList.toggle('on'); b.textContent = on ? '팔로잉' : '팔로우'; });
@@ -4713,5 +4833,5 @@ $('go').addEventListener('click', async () => {
   setTimeout(() => { $('help').style.opacity = 0; }, 7000);
   setTimeout(() => sayMe('엄... 오늘 동네 한 바퀴 돌아볼까 줴줴이야', 3), 600);
 });
-window.__game = { giant, sea, tubes: [PLAYER_TUBE, GOLD_TUBE], puddles, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
+window.__game = { giant, sea, get ending() { return ending; }, stats, tubes: [PLAYER_TUBE, GOLD_TUBE], puddles, chunks, flyers, BATH, camBlockers, menuMusic, gameMusic, peeAud, renderer, scene, ride, waterPark, POOLS, fountain, flowerBeds, superItem, bloom, get superPee() { return superPee; }, get q() { return { dpr }; }, houseRooms, streamBlock, drops, player, npcs, cars, colliders, footprints, blockedAt, losClear, findPath, pickFleeSpot, pee, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set camDist(v) { camDist = v; } };
 }
