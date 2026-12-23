@@ -153,7 +153,7 @@ const roadCut = (axis, r) => axis === 'z' && Math.abs(r) === 30 ? [WP.cut] : [];
   // (a slab's top is at depth + 2 * slope height)
   const grass = new THREE.Mesh(slab(ISL, 26, 1, 0.15, 0.8, 1.4), mat(0x9ad46e)); grass.position.y = -(1 + 0.3); grass.receiveShadow = true; scene.add(grass);
   const sand = new THREE.Mesh(slab(BEACH, 44, 2, 2.2, 11, 13), mat(0xf1dca6)); sand.position.y = -0.06 - (2 + 4.4); sand.receiveShadow = true; scene.add(sand);
-  const park = box(48, 0.06, 48, 0x86cc5c, 0, 0.03, 0, scene, false);
+  const park = box(47.9, 0.06, 47.9, 0x86cc5c, 0, 0.03, 0, scene, false);
   park.castShadow = false;
 }
 
@@ -181,8 +181,8 @@ for (const r of ROADS) {
       const L = b - a, m = (a + b) / 2;
       for (const side of [-1, 1]) {
         const o = r + side * (RW / 2 + 1.6);
-        if (axis === 'x') { box(3.2, 0.3, L, walk, o, 0.15, m, scene, false); box(0.3, 0.32, L, curb, r + side * RW / 2, 0.16, m, scene, false); }
-        else { box(L, 0.3, 3.2, walk, m, 0.15, o, scene, false); box(L, 0.32, 0.3, curb, m, 0.16, r + side * RW / 2, scene, false); }
+        if (axis === 'x') { box(3.2, 0.3, L, walk, o, 0.15, m, scene, false); box(0.3, 0.32, L - 0.06, curb, r + side * RW / 2, 0.16, m, scene, false); }
+        else { box(L, 0.3, 3.2, walk, m, 0.15, o, scene, false); box(L - 0.06, 0.32, 0.3, curb, m, 0.16, r + side * RW / 2, scene, false); }
       }
       for (let t = a + 2; t < b - 2; t += 6) {
         if (axis === 'x') box(0.35, 0.02, 3, 0xffd23f, r, 0.11, t + 1.5, scene, false);
@@ -299,8 +299,8 @@ function makeHouse(cx, cz, rotY, opt = {}) {
     box(0.5, 0.5, 0.5, 0xff6b8b, tx, 2.25, tz, g, false);
     colL(tx, tz, 4.6, 2.6, 2.4); }
   // bookshelf on a side wall, plant, picture, ceiling light
-  { const bz = 0.6, bx = -s1 * (ix - 0.5);
-    if (Math.random() < 0.8) {
+  { const bz = Math.max(0.6, -iz + 6.6), bx = -s1 * (ix - 0.5), tableHere = dx !== 0 && Math.sign(dx) === s1; // clear of the sofa, and no shelf where it would run into the table
+    if (Math.random() < 0.8 && !(tableHere && bz + 1.35 > iz - 3.8)) {
       box(1, 4.4, 2.6, wood, bx, 2.2, bz, g);
       for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) box(0.7, 0.9, 0.35, pick(BLANKETS), bx + s1 * 0.05, 0.9 + k * 1.3, bz - 0.9 + j * 0.6, g, false);
       colL(bx, bz, 1, 2.6, 4.4);
@@ -537,7 +537,8 @@ const bathSteam = [], bathWalk = [];
   const W0 = X - 20, W1 = X + 20, B0 = Z - 19, F1 = Z + 14, H = 11, TOP = 20, T = 0.5;   // 40 x 33, two floors
   const g = new THREE.Group(); scene.add(g);
   const g2 = new THREE.Group(), FLOOR2 = H + 0.2; g2.userData.b2 = true; scene.add(g2); // the whole upper storey: walls, roof, chimney, kiln, furniture
-  BATH.top = g2; BATH.walls = []; BATH.ring = []; BATH.furniture = [];
+  BATH.top = g2; BATH.inner = []; BATH.walls = []; // inner: indoor things that aren't merged; only drawn from close by (see cullFar)
+  BATH.ring = []; BATH.furniture = [];
   const lit = c => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.32) });
   const brick = mat(0xb5533c), brickD = mat(0x8e3b2a), outer = mat(0xf2e6cf), trim = mat(0x2f6f8f);
   const tileTex = (c1, c2, n) => canvasTex(256, 256, (x, w, h) => {
@@ -633,7 +634,7 @@ const bathSteam = [], bathWalk = [];
   // ceiling of the ground floor (lit panels), with the stairwell left open
   for (const f of cut([{ x0: IX0, x1: IX1, z0: IZ0, z1: IZ1 }], hole)) box(f.x1 - f.x0, 0.3, f.z1 - f.z0, mat(0xf4f1ea, { emissive: 0xbcb8ae }), (f.x0 + f.x1) / 2, H - 0.25, (f.z0 + f.z1) / 2, g);
   // lobby: wooden floor, cream walls
-  box(IX1 - IX0, 0.12, F1 - PZ + 0.2, lit(0xc8955f), X, 0.06, (PZ - 0.2 + F1) / 2, g, false);
+  box(IX1 - IX0, 0.12, F1 - PZ + 0.15, lit(0xc8955f), X, 0.06, (PZ - 0.18 + F1 - 0.03) / 2, g, false); // (ends inside the walls, not flush with them)
   const cream = lit(0xfff4dc);
   for (const sx of [IX0 + 0.08, IX1 - 0.08]) box(0.05, H - 0.4, IZ1 - PZ, cream, sx, (H - 0.4) / 2, (PZ + IZ1) / 2, g, false);
   for (const s2 of [-1, 1]) { const a = X + s2 * DW / 2, b = s2 < 0 ? IX0 : IX1; box(Math.abs(b - a), H - 0.4, 0.05, cream, (a + b) / 2, (H - 0.4) / 2, IZ1 - 0.08, g, false); }
@@ -687,11 +688,11 @@ const bathSteam = [], bathWalk = [];
   wallC(IX1 - 0.5, PZ + 0.5 + 1.65, 1, 3.3, 5.6);
   // a TV between the doors, a scale
   box(3.4, 2, 0.2, 0x15171c, X, 6.5, PZ + 0.35, g); box(3.1, 1.7, 0.05, mat(0x3a7bd5, { emissive: 0x1d4f8f }), X, 6.5, PZ + 0.47, g, false);
-  box(1.2, 0.2, 1.2, lit(0xeeeeee), X + 1.8, 0.2, PZ + 1.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X + 1.8, 0.4, PZ + 0.75, g, false);
+  box(1.2, 0.2, 1.2, lit(0xeeeeee), X + 1.8, 0.2, PZ + 1.2, g); box(0.5, 0.3, 0.3, 0xff4f4f, X + 1.8, 0.4, PZ + 0.77, g, false);
 
   // ---- the two 남탕 ----
   const floorT = tileMat('#e8f4fa', '#b9d3df', 8, 0.3), wallT = tileMat('#d7f0fb', '#9ccbe0', 8, 0.42);
-  let floors = [{ x0: IX0, x1: IX1, z0: IZ0, z1: PZ - 0.2 }];
+  let floors = [{ x0: IX0, x1: IX1, z0: IZ0, z1: PZ - 0.18 }];
   for (const q of POOLS) if (q.bath) floors = cut(floors, { x0: q.x0 - 1.4, x1: q.x1 + 1.4, z0: q.z0 - 1.4, z1: q.z1 + 1.4 });
   for (const f of floors) tiled(floorT, f.x1 - f.x0, 0.12, f.z1 - f.z0, (f.x0 + f.x1) / 2, 0.06, (f.z0 + f.z1) / 2, (f.x1 - f.x0) / 3, (f.z1 - f.z0) / 3);
   for (const sx of [IX0 + 0.08, IX1 - 0.08]) tiled(wallT, 0.05, H - 0.4, PZ - IZ0, sx, (H - 0.4) / 2, (IZ0 + PZ) / 2, (PZ - IZ0) / 3, (H - 0.4) / 3);
@@ -730,7 +731,7 @@ const bathSteam = [], bathWalk = [];
     box(1.9, 1.3, 0.06, mat(0xe8f6ff, { emissive: 0x6d8794 }), wx, 3.6, wz + 0.15, g, false);
     box(2.2, 0.18, 0.7, lit(0xe8e8e8), wx, 1.8, wz - 0.1, g, false);
     cyl(0.08, 0.08, 2.2, 0xc9ced3, wx + 0.7, 3.8, wz + 0.05, g, 6); cyl(0.25, 0.18, 0.3, 0xc9ced3, wx + 0.7, 4.9, wz - 0.15, g, 10);
-    box(0.18, 0.18, 0.35, 0xc9ced3, wx - 0.3, 1.55, wz, g, false);
+    box(0.18, 0.18, 0.33, 0xc9ced3, wx - 0.3, 1.55, wz, g, false);
     cyl(0.5, 0.35, 0.55, lit(0xffd23f), wx - 0.5, 2.15, wz - 0.1, g, 12);
     cyl(0.5, 0.5, 0.75, lit(0xff8fb1), wx, 0.38, wz - 1.6, g, 12);
     wallC(wx, wz - 0.2, 2.2, 0.8, 1.9);
@@ -774,7 +775,7 @@ const bathSteam = [], bathWalk = [];
     for (const [t0, t1, p0, pl] of [[0, th, 0, Math.PI * 2], [th, Math.PI / 2 - th, Math.PI / 2 + GAP / 2, Math.PI * 2 - GAP]]) {
       const geo = new THREE.SphereGeometry(R, 28, 14, p0, pl, t0, t1);
       const outer = new THREE.Mesh(geo, clay), inner = new THREE.Mesh(geo, inside);
-      for (const m of [outer, inner]) { m.scale.y = SY; m.position.set(kx, FY, kz); m.userData.dyn = true; g2.add(m); }
+      for (const m of [outer, inner]) { m.scale.y = SY; m.position.set(kx, FY, kz); m.userData.dyn = true; g2.add(m); BATH.inner.push(m); }
       inner.scale.set(0.985, SY * 0.985, 0.985); outer.castShadow = true;
     }
     // a wooden arch round the doorway
@@ -784,7 +785,8 @@ const bathSteam = [], bathWalk = [];
     signBoard('불가마 890℃', 4.4, 1, kx, FY + DOORY + 1.1, fz + 0.25, 0, '#5a1a0a', '#ffb347', {}, g2);
     // inside: glowing hot stones round the wall, straw mats on the floor
     const stone = mat(0x3a1a0e, { emissive: 0xff4a10, flatShading: true });
-    for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21, st = new THREE.Mesh(leafG, stone); st.scale.setScalar(0.55); st.position.set(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9)); st.userData.dyn = true; g2.add(st); }
+    const stones = new THREE.InstancedMesh(leafG, stone, 22); stones.userData.dyn = true; g2.add(stones); BATH.inner.push(stones);
+    for (let k = 0; k < 22; k++) { const a = Math.PI / 2 + GAP / 2 + 0.15 + (Math.PI * 2 - GAP - 0.3) * k / 21; stones.setMatrixAt(k, new THREE.Matrix4().makeScale(0.55, 0.55, 0.55).setPosition(kx + Math.cos(a) * (R - 0.9), FY + 0.35, kz + Math.sin(a) * (R - 0.9))); }
     box(2.4, 0.08, 4, lit(0xd9b26f), kx - 1.6, FY + 0.06, kz - 0.5, g2, false); box(2.4, 0.08, 4, lit(0xd9b26f), kx + 1.6, FY + 0.06, kz - 0.5, g2, false);
     // the wall: a ring of short blocks, open at the door
     const N = 20;
@@ -829,7 +831,7 @@ const bathSteam = [], bathWalk = [];
   for (const s of bathSteam) {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, transparent: true, depthWrite: false, opacity: 0 }));
     s.m = m; s.t = s.k; s.reset = () => { s.px = s.x ?? s.x0 + Math.random() * (s.x1 - s.x0); s.pz = s.z ?? s.z0 + Math.random() * (s.z1 - s.z0); };
-    s.reset(); scene.add(m);
+    s.reset(); scene.add(m); if (!s.big) BATH.inner.push(m);
   }
 }
 const KILN_LINES = ['예? 890도?!! 앗 뜨거!!! 줴줴이야', '엄... 숨 막혀 근데 좋아 줴줴이야', '요이 땀 쭉쭉 빠진다 줴줴이야', '엄... 10초만 버텨보자 줴줴이야'];
@@ -888,7 +890,7 @@ const festLights = [];
   box(17, 8, 0.4, 0x3a2f5b, X, 5.5, SZ - 3.9); addCol(X, SZ - 3.9, 17, 0.6);
   signBoard('골든마을 축제', 13, 2.6, X, 7.2, SZ - 3.65, 0, '#ff4f6d', '#ffffff', { border: '#ffe34d', shadow: '#9b1d33', size: 0.62 });
   for (const s2 of [-1, 1]) {
-    box(0.6, 10, 0.6, 0x2b2f38, X + s2 * 8.6, 5, SZ - 3.9);
+    box(0.6, 10, 0.68, 0x2b2f38, X + s2 * 8.6, 5, SZ - 3.9);
     box(2, 3, 1.6, 0x15171c, X + s2 * 7.2, 3, SZ + 2.6); addCol(X + s2 * 7.2, SZ + 2.6, 2, 1.6, 4.5);
     for (const y of [2.2, 3.6]) { const sp = cyl(0.55, 0.55, 0.1, 0x444a55, X + s2 * 7.2, y, SZ + 3.42, scene, 16); sp.rotation.x = Math.PI / 2; }
   }
@@ -1021,8 +1023,8 @@ const fountain = { stain: 0, water: null, spout: null, group: null, cols: [], go
 const flowerBeds = [];
 {
   const stone = mat(0xd6d0c4), path = mat(0xe8dcc0);
-  box(48, 0.1, 5, path, 0, 0.1, 0, scene, false);
-  box(5, 0.1, 48, path, 0, 0.1, 0, scene, false);
+  box(47.94, 0.1, 5, path, 0, 0.1, 0, scene, false);
+  box(5, 0.1, 47.94, path, 0, 0.1, 0, scene, false);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.12, 40), path); ring.position.y = 0.11; ring.receiveShadow = true; scene.add(ring);
   // the fountain lives in its own group (kept out of the static merge) so it can sink into the ground later
   const fg = new THREE.Group(); scene.add(fg); fountain.group = fg;
@@ -1142,7 +1144,7 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
     const tex = rippleTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / 12, d / 12);
     const wm = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshPhongMaterial({ map: tex, color: 0x3cc4f2, transparent: true, opacity: 0.72, shininess: 120, specular: 0xffffff, depthWrite: false }));
     wm.rotation.x = -Math.PI / 2; wm.position.set(cx, q.water, cz); wm.userData.dyn = true; wm.renderOrder = 1; scene.add(wm);
-    waterPark.waters.push(wm); q.wm = wm; q.stain = 0; q.dye = dyeWater(wm.material, cx, cz, w, d, { slow: q.kind === 'main' ? 4.5 : 2.5 });
+    waterPark.waters.push(wm); q.wm = wm; q.stain = 0; if (q.bath) BATH.inner.push(wm); q.dye = dyeWater(wm.material, cx, cz, w, d, { slow: q.kind === 'main' ? 4.5 : 2.5 });
     // ladders out of the big pool
     if (q.kind === 'main') for (const lz of [q.z0 + 6, q.z1 - 10]) for (const s2 of [-0.5, 0.5]) {
       const lx = q.x0 + 0.25;
@@ -1486,7 +1488,7 @@ function packNode(node, base = null, keep = []) {
     base.material = mats6; base.castShadow = base.receiveShadow = true;
     if (base !== node) { base.position.set(0, 0, 0); base.rotation.set(0, 0, 0); base.scale.set(1, 1, 1); }
   } else for (const [material, parts] of groups) {
-    const m = new THREE.Mesh(bakeParts(parts), material); m.castShadow = m.receiveShadow = true; node.add(m);
+    const m = new THREE.Mesh(bakeParts(parts), material); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; node.add(m);
   }
   for (const m of gone) node.remove(m);
 }
@@ -1542,7 +1544,7 @@ const peeBoxes = new Map(), PBG = 8;
 
 // ---------- merge static scenery (far fewer draw calls on phones) ----------
 // Everything plain-coloured is merged per patch of town into a few meshes: colour AND glow are baked per vertex and
-// flat shading into the normals, so the only things that split a patch are side / shadow flags. Patches out of view
+// flat shading into the normals, and so is whether shadows fall on it, so all that splits a patch is casting shadows or not. Patches out of view
 // (or out of the shadow camera) are skipped entirely; tiny bits go in their own meshes that fade out of the draw list far away.
 const detailCells = [];
 {
@@ -1558,45 +1560,52 @@ const detailCells = [];
     const tiny = sph.radius < TINY;
     const cell = sph.radius > 60 ? 'big' : Math.floor(sph.center.x / CELL + 0.5) + ',' + Math.floor(sph.center.z / CELL + 0.5);
     const cast = o.castShadow && !(tiny && sph.radius < 0.25);
-    const key = [cell, m.side, cast ? 1 : 0, o.receiveShadow ? 1 : 0, tiny ? 1 : 0, o.parent.userData.b2 ? 1 : 0].join('|');
-    if (!buckets.has(key)) buckets.set(key, { side: m.side, cast, recv: o.receiveShadow, tiny, b2: o.parent.userData.b2, parts: [] });
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const key = [cell, cast ? 1 : 0, tiny ? 1 : 0, o.parent.userData.b2 ? 1 : 0].join('|');
+    if (!buckets.has(key)) buckets.set(key, { cast, tiny, b2: o.parent.userData.b2, parts: [] });
+    const g = o.geometry.index && m.flatShading ? o.geometry.toNonIndexed() : o.geometry.clone(); // corners stay shared where they can
     g.applyMatrix4(o.matrixWorld);
     if (m.flatShading) g.computeVertexNormals(); // unshared vertices: one normal per face
-    buckets.get(key).parts.push([g, m]);
+    const put = g => buckets.get(key).parts.push([g, m, o.receiveShadow]);
+    put(g);
+    if (m.side === THREE.DoubleSide) { // seen from behind too: a second copy facing the other way
+      const b = g.clone(), N = b.attributes.normal.array, I = b.index ? b.index.array : Uint32Array.from({ length: b.attributes.position.count }, (_, k) => k);
+      for (let k = 0; k < N.length; k++) N[k] = -N[k];
+      for (let k = 0; k < I.length; k += 3) { const t = I[k]; I[k] = I[k + 1]; I[k + 1] = t; }
+      b.setIndex(new THREE.BufferAttribute(I, 1)); put(b);
+    }
     victims.push(o);
   });
-  const mats2 = new Map();
-  const staticMat = (side, recv) => {
-    const k = side + '|' + recv; if (mats2.has(k)) return mats2.get(k);
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side });
-    m.onBeforeCompile = sh => {
-      sh.vertexShader = 'attribute vec3 aGlow;\nvarying vec3 vGlow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow;');
-      sh.fragmentShader = 'varying vec3 vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
-    };
-    mats2.set(k, m); return m;
+  const staticMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  staticMat.onBeforeCompile = sh => { // aGlow: rgb = glow, w = do shadows fall on it
+    sh.vertexShader = 'attribute vec4 aGlow;\nvarying vec4 vGlow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow;');
+    sh.fragmentShader = 'varying vec4 vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow.rgb;')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll('receiveShadow', 'vGlow.w > 0.5'));
   };
   BATH.topMeshes = [];
-  for (const { side, cast, recv, tiny, b2, parts } of buckets.values()) {
-    let n = 0; for (const [g] of parts) n += g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cs = new Float32Array(n * 3), em = new Uint16Array(n * 3);
-    let k = 0;
-    for (const [g, m] of parts) {
-      const cnt = g.attributes.position.count, c = m.color, e = m.emissive, ei = m.emissiveIntensity * 65535;
-      pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3);
-      for (let i = k * 3; i < (k + cnt) * 3; i += 3) {
-        cs[i] = c.r; cs[i + 1] = c.g; cs[i + 2] = c.b;
-        em[i] = Math.min(65535, e.r * ei); em[i + 1] = Math.min(65535, e.g * ei); em[i + 2] = Math.min(65535, e.b * ei);
+  for (const { cast, tiny, b2, parts } of buckets.values()) {
+    let n = 0, ni = 0; for (const [g] of parts) { n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    // small number formats (normals in bytes, colours in 16 bits), each padded to 4 values: phones fetch those fastest
+    const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), cs = new Uint16Array(n * 4), em = new Uint16Array(n * 4), ix = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let k = 0, q = 0;
+    for (const [g, m, recv] of parts) {
+      const cnt = g.attributes.position.count, c = m.color, e = m.emissive, ei = m.emissiveIntensity * 65535, N = g.attributes.normal.array, I = g.index?.array, cr = c.r * 65535, cg = c.g * 65535, cb = c.b * 65535;
+      pos.set(g.attributes.position.array, k * 3);
+      for (let v = 0, i = k * 4; v < cnt; v++, i += 4) {
+        nor[i] = Math.round(N[v * 3] * 127); nor[i + 1] = Math.round(N[v * 3 + 1] * 127); nor[i + 2] = Math.round(N[v * 3 + 2] * 127);
+        cs[i] = cr; cs[i + 1] = cg; cs[i + 2] = cb; cs[i + 3] = 65535;
+        em[i] = Math.min(65535, e.r * ei); em[i + 1] = Math.min(65535, e.g * ei); em[i + 2] = Math.min(65535, e.b * ei); em[i + 3] = recv ? 65535 : 0;
       }
+      if (I) for (let v = 0; v < I.length; v++) ix[q++] = k + I[v]; else for (let v = 0; v < cnt; v++) ix[q++] = k + v;
       k += cnt; g.dispose();
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(cs, 3));
-    geo.setAttribute('aGlow', new THREE.BufferAttribute(em, 3, true));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+    geo.setAttribute('color', new THREE.BufferAttribute(cs, 4, true));
+    geo.setAttribute('aGlow', new THREE.BufferAttribute(em, 4, true));
+    geo.setIndex(new THREE.BufferAttribute(ix, 1));
     geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, staticMat(side, recv)); mesh.castShadow = cast; mesh.receiveShadow = recv; mesh.matrixAutoUpdate = false;
+    const mesh = new THREE.Mesh(geo, staticMat); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     scene.add(mesh); if (b2) BATH.topMeshes.push(mesh);
     if (tiny) detailCells.push({ m: mesh, x: geo.boundingSphere.center.x, z: geo.boundingSphere.center.z, r: geo.boundingSphere.radius });
   }
@@ -2077,11 +2086,17 @@ const AVENGE_END = ['엄... 졌다... 줴줴이야', '엄... 오늘은 이쯤 �
 const PLAYER_WET = ['예? 뭐야 따뜻해!!! 줴줴이야', '예? 나한테 왜 그래!!! 줴줴이야', '엄... 냄새!!! 냄새!!! 줴줴이야', '엄... 내 옷!!! 줴줴이야'];
 // 찜질방 guests who got up off their mat: they stay on the upstairs floor
 function npcFloor(n, x, z) { return n.up ? n.d.floorY : groundAt(x, z); }
+// solid things on the upper floor of the bathhouse (few, so checking them is cheap); rebuilt if something is removed
+let upList = null, upListN = -1;
+function upCols() {
+  if (upListN !== colliders.length) { const U = BATH.up; upListN = colliders.length; upList = colliders.filter(c => c.y0 > 2 && c.x1 > U.x0 && c.x0 < U.x1 && c.z1 > U.z0 && c.z0 < U.z1); }
+  return upList;
+}
 function upBlocked(x, z, r = 0) {
   const U = BATH.up;
   if (x < U.x0 + r || x > U.x1 - r || z < U.z0 + r || z > U.z1 - r) return true;
   if (x > U.hx - r && x < U.hx1 + r && z > U.hz - r) return true; // the stairwell
-  for (const c of colliders) if (c.y0 && x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true;
+  for (const c of upCols()) if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true;
   return false;
 }
 function upClear(x0, z0, x1, z1) {
@@ -2089,20 +2104,31 @@ function upClear(x0, z0, x1, z1) {
   for (let k = 1; k <= n; k++) { const t = k / n; if (upBlocked(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, NR - 0.3)) return false; }
   return true;
 }
-// where to head next to get to (tx, tz) upstairs: straight there, or round the corner of whatever's in the way
-function upWay(p, tx, tz) {
+// the way back to a guest's own spot: how far every bit of floor is from it, worked out once per guest
+const UPC = 0.5;
+function upField(tx, tz) {
+  const U = BATH.up, w = Math.ceil((U.x1 - U.x0) / UPC), h = Math.ceil((U.z1 - U.z0) / UPC), far = new Int16Array(w * h).fill(-1), q = [];
+  const free = (i, j) => i >= 0 && j >= 0 && i < w && j < h && !upBlocked(U.x0 + (i + 0.5) * UPC, U.z0 + (j + 0.5) * UPC, NR - 0.15);
+  // start from the floor nearest their spot (it may be behind a counter or on a mat)
+  let bd = 1e9, b = -1; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const d = Math.hypot(U.x0 + (i + 0.5) * UPC - tx, U.z0 + (j + 0.5) * UPC - tz); if (d < bd && free(i, j)) { bd = d; b = j * w + i; } }
+  if (b >= 0) { far[b] = 0; q.push(b); }
+  for (let a = 0; a < q.length; a++) { const k = q[a], i = k % w, j = (k / w) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = (j + dj) * w + i + di; if (free(i + di, j + dj) && far[n] < 0) { far[n] = far[k] + 1; q.push(n); } } }
+  return { far, w, h };
+}
+// where to head next to get to (tx, tz): straight there if nothing's in the way, else as far along the way as they can see
+function upWay(n, p, tx, tz) {
   if (upClear(p.x, p.z, tx, tz)) return [tx, tz];
-  let best = null, bs = 1e9;
-  const e = NR + 0.4;
-  for (const c of colliders) {
-    if (!c.y0) continue;
-    for (const [cx, cz] of [[c.x0 - e, c.z0 - e], [c.x1 + e, c.z0 - e], [c.x0 - e, c.z1 + e], [c.x1 + e, c.z1 + e]]) {
-      if (upBlocked(cx, cz, NR - 0.3) || Math.hypot(cx - p.x, cz - p.z) < 0.3 || !upClear(p.x, p.z, cx, cz)) continue;
-      const sc = Math.hypot(cx - p.x, cz - p.z) + Math.hypot(tx - cx, tz - cz) * (upClear(cx, cz, tx, tz) ? 1 : 1.6);
-      if (sc < bs) { bs = sc; best = [cx, cz]; }
-    }
+  const F = n.upF ||= upField(tx, tz), U = BATH.up, X = k => U.x0 + (k % F.w + 0.5) * UPC, Z = k => U.z0 + (((k / F.w) | 0) + 0.5) * UPC;
+  let k = -1, bd = 1e9; const pi = Math.floor((p.x - U.x0) / UPC), pj = Math.floor((p.z - U.z0) / UPC);
+  for (let j = Math.max(0, pj - 5); j <= Math.min(F.h - 1, pj + 5); j++) for (let i = Math.max(0, pi - 5); i <= Math.min(F.w - 1, pi + 5); i++) { const c = j * F.w + i; if (F.far[c] < 0) continue; const d = Math.hypot(X(c) - p.x, Z(c) - p.z); if (d < bd) { bd = d; k = c; } }
+  if (k < 0 || F.far[k] === 0) return [tx, tz];
+  let see = k;
+  for (let s = 0; s < 14 && F.far[k] > 0; s++) {
+    const i = k % F.w; let m = k;
+    for (const c of [i + 1 < F.w ? k + 1 : k, i ? k - 1 : k, k + F.w, k - F.w]) if (c >= 0 && c < F.far.length && F.far[c] >= 0 && F.far[c] < F.far[m]) m = c;
+    if (m === k) break; k = m; if (s && !upClear(p.x, p.z, X(k), Z(k))) break; see = k;
   }
-  return best || [tx, tz];
+  return [X(see), Z(see)];
 }
 // running around upstairs: no ground-floor pathfinding, just head for a far-off spot and slide along things
 function upFleeStep(n, p, sp, dt, zig) {
@@ -2881,14 +2907,21 @@ let mainArea = 0;
     if (n > big) { big = n; mainArea = id; }
   }
 })();
-// the nearest cell a villager can walk to from town
-function nearestCell(x, z, max = 9) {
+// is there a real wall (not just furniture or a hedge) between two spots?
+function wallBetween(x0, z0, x1, z1) {
+  const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2);
+  for (let s = 1; s < n; s++) { const x = x0 + (x1 - x0) * s / n, z = z0 + (z1 - z0) * s / n; for (const c of wallsNear(x, z)) if (c.h >= 3.4 && x > c.x0 - 0.05 && x < c.x1 + 0.05 && z > c.z0 - 0.05 && z < c.z1 + 0.05) return true; }
+  return false;
+}
+// the nearest cell a villager can walk to from town: on this side of the wall if there is one
+function nearestCell(x, z, max = 9) { const k = nearCell(x, z, max, true); return k < 0 ? nearCell(x, z, max, false) : k; }
+function nearCell(x, z, max, sameSide) {
   const k0 = cellOf(clamp(x, -NOFF + 1, NOFF - 1), clamp(z, -NOFF + 1, NOFF - 1)); if (area[k0] === mainArea) return k0;
   const ci = k0 % NW, cj = (k0 / NW) | 0; let best = -1, bd = 1e9;
   for (let r = 1; r <= max && r - 1 < bd; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
     if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= NW || j >= NW) continue;
     const k = j * NW + i; if (area[k] !== mainArea) continue;
-    const d = Math.hypot(spotX[k] - x, spotZ[k] - z); if (d < bd) { bd = d; best = k; }
+    const d = Math.hypot(spotX[k] - x, spotZ[k] - z); if (d < bd && !(sameSide && wallBetween(x, z, spotX[k], spotZ[k]))) { bd = d; best = k; }
   }
   return best;
 }
@@ -2901,6 +2934,11 @@ function losClear(x0, z0, x1, z1) {
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.3);
   for (let s = 1; s <= n; s++) { const t = s / n; if (!fitsAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false; }
   return true;
+}
+// the same for a villager on their round, remembered for a moment (nothing in town moves that fast)
+function openWay(n, p, tx, tz, dt) {
+  if (n.owX !== tx || n.owZ !== tz || (n.owT -= dt) <= 0) { n.owX = tx; n.owZ = tz; n.owT = 0.15 + Math.random() * 0.1; n.owOK = losClear(p.x, p.z, tx, tz); }
+  return n.owOK;
 }
 // can the player see this spot? (houses block the view)
 function seenFrom(x0, z0, x1, z1) {
@@ -2917,19 +2955,18 @@ function hpop() {
   if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapF[c + 1] < heapF[c]) c++; if (heapF[c] >= lf) break; heapK[i] = heapK[c]; heapF[i] = heapF[c]; i = c; } heapK[i] = lk; heapF[i] = lf; }
   return top;
 }
-const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const NBI = [1, -1, 0, 0, 1, 1, -1, -1], NBJ = [0, 0, 1, -1, 1, -1, 1, -1];
 // returns a list of [x,z] waypoints, or null. If either end is somewhere nobody fits (the player squeezed against
 // a wall, a villager shoved into a hedge) it starts / ends at the closest spot that works.
-function findPath(sx, sz, tx, tz) {
+function findPath(sx, sz, tx, tz, cap = 130000) {
   const start = nearestCell(sx, sz), goal = nearestCell(tx, tz);
   if (start < 0 || goal < 0) return null;
-  const pass = k => solid[k] === 0;
   stampN++; heapK.length = heapF.length = 0;
   const gi = goal % NW, gj = (goal / NW) | 0;
   const h = (i, j) => { const dx = Math.abs(i - gi), dz = Math.abs(j - gj); return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz)) * 1.2; };
   stamp[start] = stampN; gS[start] = 0; par[start] = -1; hpush(start, h(start % NW, (start / NW) | 0));
   let it = 0;
-  while (heapK.length && it++ < 130000) {
+  while (heapK.length && it++ < cap) {
     const k = hpop();
     if (shut[k] === stampN) continue;
     shut[k] = stampN;
@@ -2938,13 +2975,12 @@ function findPath(sx, sz, tx, tz) {
       out.reverse(); if (fitsAt(tx, tz) && goal === cellOf(tx, tz)) out[out.length - 1] = [tx, tz]; return out;
     }
     const i = k % NW, j = (k / NW) | 0;
-    for (const [di, dj, w] of NB) {
-      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= NW || nj >= NW) continue;
+    for (let q = 0; q < 8; q++) {
+      const ni = i + NBI[q], nj = j + NBJ[q]; if (ni < 0 || nj < 0 || ni >= NW || nj >= NW) continue;
       const nk = nj * NW + ni;
-      if (!pass(nk)) continue;
-      if (di && dj && (!pass(j * NW + ni) || !pass(nj * NW + i))) continue;
-      if (shut[nk] === stampN) continue;
-      const g = gS[k] + w;
+      if (solid[nk] || shut[nk] === stampN) continue;
+      if (q > 3 && (solid[j * NW + ni] || solid[nj * NW + i])) continue; // no cutting corners
+      const g = gS[k] + (q > 3 ? 1.414 : 1);
       if (stamp[nk] !== stampN || g < gS[nk]) { stamp[nk] = stampN; gS[nk] = g; par[nk] = k; hpush(nk, g + h(ni, nj)); }
     }
   }
@@ -2954,7 +2990,10 @@ function findPath(sx, sz, tx, tz) {
 function followPath(n, p, speed, dt) {
   const r = n.route;
   if (!r || n.ri >= r.length) return null;
-  while (n.ri + 1 < r.length && losClear(p.x, p.z, r[n.ri + 1][0], r[n.ri + 1][1])) n.ri++;
+  // look ahead for a shortcut a few times a second, not every frame
+  if (n.route !== n.fpR) n.boxed = n.ri === 0 && !losClear(p.x, p.z, r[0][0], r[0][1]); // landed in a gap behind the furniture? climb out over it
+  if (n.ri > 0) n.boxed = false; else if (n.boxed) n.climbT = time + 0.15;
+  if (n.route !== n.fpR || (n.fpT -= dt) <= 0) { n.fpR = n.route; n.fpT = 0.12 + Math.random() * 0.06; while (n.ri + 1 < r.length && losClear(p.x, p.z, r[n.ri + 1][0], r[n.ri + 1][1])) n.ri++; }
   const [tx, tz] = r[n.ri], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
   if (d < 0.35) { n.ri++; return followPath(n, p, speed, dt); }
   const s = Math.min(d, speed * dt);
@@ -2983,8 +3022,10 @@ function pickFleeSpot(n) {
     cands.push([sc, cx, cz]);
   }
   cands.sort((a, b) => b[0] - a[0]);
-  for (let i = 0; i < Math.min(4, cands.length); i++) {
-    const path = findPath(p.x, p.z, cands[i][1], cands[i][2]);
+  // a spot that takes a huge detour isn't much of an escape: quick tries first, and only if none works out a full search for the best one
+  const tries = Math.min(4, cands.length);
+  for (let i = 0; i <= tries && cands.length; i++) {
+    const c = cands[i % tries], path = findPath(p.x, p.z, c[1], c[2], i < tries ? 1500 : undefined);
     if (path) { n.route = path; n.ri = 0; n.replan = 1.1; return true; }
   }
   n.route = null; return false;
@@ -3003,8 +3044,7 @@ function resolveNPC(n, p) {
   const r = NR - 0.15;
   if (n.up) {
     const U = BATH.up;
-    for (const c of colliders) {
-      if (!c.y0) continue; // only the upstairs furniture (the walls are the clamp below)
+    for (const c of upCols()) { // only the upstairs furniture (the walls are the clamp below)
       if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r) {
         const dl = p.x - (c.x0 - r), dr = c.x1 + r - p.x, dn = p.z - (c.z0 - r), df = c.z1 + r - p.z;
         const m = Math.min(dl, dr, dn, df);
@@ -3015,7 +3055,7 @@ function resolveNPC(n, p) {
     p.x = clamp(p.x, U.x0 + r, U.x1 - r); p.z = clamp(p.z, U.z0 + r, U.z1 - r);
     return;
   }
-  const cell = cellOf(p.x, p.z), hop = !!poolAt(p.x, p.z)?.bath || (cell >= 0 && area[cell] !== mainArea && (n.nook || area[cell] > 0)); // in a tub or fenced in: they can climb over low things
+  const cell = cellOf(p.x, p.z), hop = !!poolAt(p.x, p.z)?.bath || (cell >= 0 && area[cell] !== mainArea && (n.nook || area[cell] > 0)) || n.climbT > time; // in a tub, fenced in or boxed in: they can climb over low things
   for (const c of wallsNear(p.x, p.z)) {
     if (hop && c.h < 3.4) continue;
     const r = padOf(c) - 0.15;
@@ -4277,7 +4317,7 @@ function step(dt) {
     n.hitCool = (n.hitCool || 0) - dt;
     if (n.d.fixed && !n.up && (n.freak > 0 || n.down > 0 || n.avenge)) {
       // hosed down: up off the mat (or out from behind the counter), and now they freak out / fight back like anyone else
-      n.up = true; n.upGoal = null; c.root.rotation.order = 'XYZ'; c.root.rotation.set(0, n.d.face, 0); p.y = n.d.floorY;
+      n.up = true; n.upGoal = n.upTo = null; c.root.rotation.order = 'XYZ'; c.root.rotation.set(0, n.d.face, 0); p.y = n.d.floorY;
     }
     if (n.d.fixed && n.up && !(n.freak > 0) && !(n.down > 0) && !(n.avenge && !n.avenge.over) && !(n.flee > 0)) {
       // calmed down: walk back to their spot and settle in again
@@ -4285,7 +4325,8 @@ function step(dt) {
       p.y = n.d.floorY;
       if (dd < 0.4) { n.up = false; n.route = null; n.push = null; p.x = hx; p.z = hz; c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); for (const l of c.legs) l.rotation.set(0, 0, 0); n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(BACK_TO_MAT, n.el.lastChild.textContent); }
       else {
-        const [wx, wz] = upWay(p, hx, hz), ex = wx - p.x, ez = wz - p.z, el = Math.hypot(ex, ez) || 1;
+        if (!n.upTo || (n.upWT = (n.upWT || 0) - dt) <= 0 || Math.hypot(n.upTo[0] - p.x, n.upTo[1] - p.z) < 0.3) { n.upTo = upWay(n, p, hx, hz); n.upWT = 0.25; }
+        const [wx, wz] = n.upTo, ex = wx - p.x, ez = wz - p.z, el = Math.hypot(ex, ez) || 1;
         stepNPC(n, p, ex / el, ez / el, Math.min(el, 6 * dt));
         n.face = Math.atan2(ex, ez); let df = n.face - c.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); c.root.rotation.y += df * Math.min(1, dt * 8);
         animChar(c, dt, 6, false);
@@ -4453,7 +4494,7 @@ function step(dt) {
       if (n.wdT > 1) { const mv = n.wdX === undefined ? 9 : Math.hypot(p.x - n.wdX, p.z - n.wdZ); n.wdN = mv < spd * 0.25 ? (n.wdN || 0) + 1 : 0; n.wdX = p.x; n.wdZ = p.z; n.wdT = 0; if (n.wdN >= 1) n.squeeze = 1.6; if (n.wdN === 2) n.homeT = 0, n.home = true; if (n.wdN >= 4) { n.wdN = 0; n.pi = (n.pi + 1) % n.patrol.length; n.home = true; n.homeT = 0; } }
       if (n.nook && d > 0.5 && d < 7) { const s = Math.min(d, spd * dt); p.x += dx / d * s; p.z += dz / d * s; n.face = Math.atan2(dx, dz); n.home = null; } // paddling about in the tub (or climbing back in)
       else if (d < 0.5) { n.pi = (n.pi + 1) % n.patrol.length; n.wait = pt.wp && !n.d.fast ? (n.d.vendor || n.d.soak ? 1e9 : n.d.dance ? rand(5, 10) : rand(1, 3)) : 0; spd = pt.wp ? 0 : spd; n.home = null; }
-      else if (n.home || !losClear(p.x, p.z, tx, tz)) {
+      else if (n.home || !openWay(n, p, tx, tz, dt)) {
         // knocked off their route: find a way back around the houses instead of through them
         if (!n.home || n.homeT <= 0) { n.home = true; n.homeT = 6; n.route = findPath(p.x, p.z, tx, tz); n.ri = 0; }
         n.homeT -= dt;
@@ -4677,12 +4718,21 @@ function step(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.classList.remove('on'); }
 }
 
-// hide villagers, drivers and their shadows when they're too far to matter
+// hide villagers, drivers and their shadows when they're too far to matter; hidden ones don't need their limbs placed either
+{
+  const place = THREE.Object3D.prototype.updateMatrixWorld;
+  const lazy = o => { o.updateMatrixWorld = function (force) { if (this.visible) place.call(this, force); }; };
+  for (const n of npcs) lazy(n.c.root);
+  for (const c of cars) lazy(c.g);
+}
 const FAR2 = 135 * 135, DETAIL = 120;
 function cullFar() {
   const cx = camera.position.x, cz = camera.position.z;
   const far2 = isBig() || giant.pop ? 230 * 230 : FAR2; // from up there you see a lot further
   for (const d of detailCells) d.m.visible = Math.hypot(d.x - cx, d.z - cz) - d.r < DETAIL;
+  // inside the bathhouse: can't be seen from down the street
+  const F = BATH.fp, near = camera.position.y > 14 || (cx > F.x0 - 40 && cx < F.x1 + 40 && cz > F.z0 - 40 && cz < F.z1 + 40);
+  if (near !== BATH.near) { BATH.near = near; for (const m of BATH.inner) m.visible = near; }
   for (const n of npcs) {
     const p = n.c.root.position, d2 = (p.x - cx) ** 2 + (p.z - cz) ** 2;
     n.c.root.visible = d2 < far2;
