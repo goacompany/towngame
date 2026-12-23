@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import FLOWER from './flowermodel.js';
 import POT from './pepmodel.js';
+import SFX from './sfx.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -859,7 +860,7 @@ function updateBath(dt) {
   const K = BATH.kiln, U = BATH.up;
   if (K && U) {
     const now = Math.hypot(player.pos.x - K.x, player.pos.z - K.z) < K.r && Math.abs(player.pos.y - U.y) < 2;
-    if (now && !inKiln) { sayMe(KILN_LINES[kilnN++ % KILN_LINES.length], 2.5); beep(220, 160, 0.3, 'sine', 0.05); }
+    if (now && !inKiln) { sayMe(KILN_LINES[kilnN++ % KILN_LINES.length], 2.5); play('sizzle', { vol: 0.25, rate: 0.7 }); }
     inKiln = now;
   }
   for (const s of bathSteam) {
@@ -2001,19 +2002,11 @@ const fx = [];
 const fxSphere = new THREE.SphereGeometry(1, 14, 10), fxBox = new THREE.BoxGeometry(1, 1, 1), fxWheel = new THREE.CylinderGeometry(0.75, 0.75, 0.6, 12);
 const scorchTex = canvasTex(128, 128, (x, w, h) => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(20,16,12,0.9)'); g.addColorStop(0.6, 'rgba(30,24,18,0.6)'); g.addColorStop(1, 'rgba(30,24,18,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
 function addFx(mesh, o) { mesh.userData.dyn = true; scene.add(mesh); fx.push(Object.assign({ m: mesh, t: 0 }, o)); }
-function boom() {
-  if (!ac) return;
-  const len = ac.sampleRate * 1.4, buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
-  const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain();
-  src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, ac.currentTime); lp.frequency.exponentialRampToValueAtTime(120, ac.currentTime + 1.2);
-  g.gain.value = 0.5; src.connect(lp).connect(g).connect(master); src.start();
-  beep(90, 30, 0.8, 'sawtooth', 0.12);
-}
+function boom(at, name = 'boom', vol = 1, delay = 0) { play(name, { at, up: 2, vol, near: 22, delay, rate: rand(0.92, 1.06) }); }
 function explodeCar(c) {
   const q = c.g.position, x = q.x, z = q.z, ry = c.g.rotation.y;
   c.dead = 7; c.g.visible = false; c.v = 0;
-  boom(); shake = 0.3;
+  boom({ x, y: 0, z }); shake = 0.3;
   // fireball
   for (let k = 0; k < 9; k++) {
     const m = new THREE.Mesh(fxSphere, new THREE.MeshBasicMaterial({ color: [0xfff2a0, 0xffb020, 0xff6a10, 0xff3a00][k % 4], transparent: true, depthWrite: false }));
@@ -2160,7 +2153,6 @@ function startAvenge(n) {
   c.body.position.set(0, 0, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.head.material[4] = c.faceOpen;
   n.el.lastChild.textContent = pickFrom(AVENGE_START, ''); n.el.classList.add('angry');
   n.talking = true; n.talkT = 3; n.el.style.display = '';
-  beep(300, 180, 0.25, 'square', 0.06);
 }
 function endAvenge(n, beaten) {
   n.el.lastChild.textContent = pickFrom(AVENGE_END, ''); n.el.classList.remove('angry');
@@ -2237,7 +2229,7 @@ function updateEnemyPee(dt) {
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       if (d.age > 0.07 && inKilnAt(d.x, d.y, d.z)) { // the kiln boils theirs away too, long before it reaches you
         if (Math.random() < 0.06) kilnPuff(d.x, d.y, d.z);
-        if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
+        if (sizzleT <= 0) { sizzleT = 0.3; play('sizzle', { at: d, up: 0, vol: 0.16, rate: rand(0.85, 1.2) }); }
         L.splice(i, 1); continue;
       }
       if (streamBlock(ox, oy, oz, d.x, d.y, d.z) >= 0) { if (Math.random() < 0.3) splashAt(d.x, d.y, d.z, 1, 0.8); L.splice(i, 1); continue; }
@@ -2248,7 +2240,7 @@ function updateEnemyPee(dt) {
         if (!isBig()) { player.kx = clamp((player.kx || 0) + d.vx / l * 0.12, -5, 5); player.kz = clamp((player.kz || 0) + d.vz / l * 0.12, -5, 5); }
         wetT = Math.min(1, wetT + 0.012);
         if (Math.random() < 0.5) splashAt(d.x, d.y, d.z, 2, 1);
-        if (wetLineT <= 0) { sayMe(pickFrom(PLAYER_WET, ''), 1.6); wetLineT = 2.2; beep(700, 1500, 0.2, 'sawtooth', 0.04); }
+        if (wetLineT <= 0) { sayMe(pickFrom(PLAYER_WET, ''), 1.6); wetLineT = 2.2; play(pick(['yelM1', 'yelM2']), { vol: 0.3, voice: true, rate: rand(0.95, 1.05) }); }
         L.splice(i, 1); continue;
       }
       const gy = (n.up && oy >= n.d.floorY - 0.1 ? n.d.floorY : groundAt(d.x, d.z)) + 0.02;
@@ -2313,14 +2305,14 @@ function bloom(bed, x, z) {
     bed.small.forEach((f, k) => { const dd = (f.x - x) ** 2 + (f.z - z) ** 2; if (dd < bd) { bd = dd; bi = k; } });
     if (bi >= 0) bud = bed.small.splice(bi, 1)[0];
   }
-  if (bud) { bud.hold = false; if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; } return; }
+  if (bud) { bud.hold = false; if (popCool <= 0) { play(Math.random() < 0.35 ? 'bloom' : 'pop', { at: { x, y: 0, z }, up: 0, vol: 0.28, rate: rand(0.9, 1.35) }); popCool = 0.12; } return; }
   if (bed.n >= BLOOM_MAX / 4 || flowerList.length >= BLOOM_MAX) return;
   // a new flower where it landed, but only if there's room (no clumps)
   const fx = clamp(x + rand(-0.6, 0.6), bed.x - 3.4, bed.x + 3.4), fz = clamp(z + rand(-0.6, 0.6), bed.z - 3.4, bed.z + 3.4);
   for (const f of flowerList) if ((f.x - fx) ** 2 + (f.z - fz) ** 2 < 0.8 * 0.8) return;
   bed.n++;
   newFlower(fx, fz, false);
-  if (popCool <= 0) { beep(900, 1500, 0.08, 'sine', 0.04); popCool = 0.12; }
+  if (popCool <= 0) { play(Math.random() < 0.35 ? 'bloom' : 'pop', { at: { x, y: 0, z }, up: 0, vol: 0.28, rate: rand(0.9, 1.35) }); popCool = 0.12; }
 }
 const fq = new THREE.Quaternion(), fe = new THREE.Euler(), fv = new THREE.Vector3(), fsc = new THREE.Vector3(), fmat = new THREE.Matrix4();
 const easeBack = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2; }; // overshoots a little, then settles
@@ -2558,14 +2550,14 @@ function updateSuperItem(dt) {
     // the spout bulges and wobbles, then spits the item out
     const k = Math.min(1, I.t / 2);
     fountain.spout.scale.set(1 + Math.sin(I.t * 30) * 0.15 * k + k * 0.6, 1 + k * 0.3, 1 + Math.cos(I.t * 27) * 0.15 * k + k * 0.6);
-    if ((I.t * 6 | 0) !== I.beat) { I.beat = I.t * 6 | 0; beep(200 + I.beat * 40, 260 + I.beat * 40, 0.06, 'square', 0.04); }
+    if ((I.t * 6 | 0) !== I.beat) { I.beat = I.t * 6 | 0; play('pop', { vol: 0.25, rate: 0.6 + I.beat * 0.05 }); }
     if (k >= 1) {
       I.state = 'fly'; I.t = 0; fountain.spout.scale.set(1, 1, 1);
       g.visible = true; g.position.copy(SPOUT_TOP); g.scale.setScalar(0.3);
       // launch toward the player's side of the fountain
       const a = Math.atan2(player.pos.x, player.pos.z), sp = 4.2;
       I.vx = Math.sin(a) * sp; I.vz = Math.cos(a) * sp; I.vy = 13;
-      beep(300, 1200, 0.25, 'sine', 0.1); for (let k2 = 0; k2 < 6; k2++) splashAt(0, 6.2, 0, 2, 1.4);
+      play('boing', { vol: 0.4 }); play('splash1', { at: { x: 0, y: 5, z: 0 }, vol: 0.5, near: 16 }); for (let k2 = 0; k2 < 6; k2++) splashAt(0, 6.2, 0, 2, 1.4);
     }
     return;
   }
@@ -2575,7 +2567,7 @@ function updateSuperItem(dt) {
     const r = Math.hypot(g.position.x, g.position.z), floor = (r < 5.4 ? 1.6 : 0.2) + 1.1;
     if (g.position.y < floor && I.vy < 0) {
       if (r < 5.6) { g.position.y = floor; I.vy = 8; } // bounce off the basin rim and keep going outward
-      else if (Math.abs(I.vy) > 4) { g.position.y = floor; I.vy *= -0.45; I.vx *= 0.6; I.vz *= 0.6; beep(500, 300, 0.08, 'sine', 0.05); }
+      else if (Math.abs(I.vy) > 4) { g.position.y = floor; I.vy *= -0.45; I.vx *= 0.6; I.vz *= 0.6; play('thud1', { at: g.position, up: 0, vol: 0.2, rate: 1.7 }); }
       else { I.state = 'wait'; I.t = 0; I.baseY = floor + 0.4; sayMe('요이 미다스의 고추다!!! 닿는 건 다 금이 된대 줴줴이야', 3); }
     }
     return;
@@ -2587,7 +2579,7 @@ function updateSuperItem(dt) {
     const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
     if (Math.hypot(dx, dz) < 2.4 && Math.abs(player.pos.y + 2 - g.position.y) < 4) {
       I.state = 'got'; I.t = 0; hasGold = true; setGoldPee(true); swapBtn.hidden = false;
-      [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.16, 'square', 0.07), i * 110));
+      [523, 659, 784, 1047].forEach((f, i) => note(f, i * 0.11));
       sayMe('요이 미다스의 고추 획득!!! 이제 싸는 곳마다 금이다 줴줴이야', 3.5);
     }
     return;
@@ -2600,13 +2592,143 @@ function updateSuperItem(dt) {
   }
 }
 // ---------- audio ----------
-let ac = null, master = null;
-function beep(f0, f1, dur, type = 'square', vol = 0.08) {
-  if (!ac) return;
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(f0, ac.currentTime); o.frequency.exponentialRampToValueAtTime(f1, ac.currentTime + dur);
-  g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-  o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + dur);
+// Every effect lives in one file (sfx.mp3, made by tools/sfx.py; sfx.js says where each one sits). Sounds that belong to
+// someone follow them around: quieter and duller with distance, left or right of where you look, echoing indoors.
+let ac = null, master = null, outVol = null, echo = null, loopBus = null, sfxBuf = null, sfxShift = 0;
+const live = [], sfxBytes = fetch('./sfx.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+function wireAudio() {
+  // master (everything) -> a limiter, so ten people screaming at once don't crackle -> the volume slider
+  master = ac.createGain(); outVol = ac.createGain();
+  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -12; lim.knee.value = 10; lim.ratio.value = 6; lim.attack.value = 0.004; lim.release.value = 0.18;
+  master.connect(lim).connect(outVol).connect(ac.destination);
+  loopBus = ac.createGain(); loopBus.connect(master);
+  // a short room: a few early slaps, then a tail that gets duller
+  const sr = ac.sampleRate, n = Math.floor(sr * 1.1), ir = ac.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / sr; y += ((Math.random() * 2 - 1) - y) * (0.75 - 0.6 * t); d[i] = y * Math.exp(-t / 0.2) * (t < 0.012 ? 0 : 1); } for (let k = 0; k < 7; k++) d[Math.floor(sr * (0.012 + Math.random() * 0.07))] += (Math.random() < 0.5 ? -1 : 1) * 0.6; }
+  const conv = ac.createConvolver(); conv.buffer = ir; echo = ac.createGain(); echo.gain.value = 0.1; echo.connect(conv).connect(master);
+}
+async function loadSfx() {
+  const bytes = await sfxBytes; if (!bytes || !ac || sfxBuf) return;
+  try {
+    const b = await new Promise((ok, no) => { const p = ac.decodeAudioData(bytes, ok, no); p?.then?.(ok, no); });
+    // mp3 decoders shift the sound by a few hundredths of a second: the tick at 0.1 s shows by how much
+    const d = b.getChannelData(0), m = Math.floor(b.sampleRate * 0.3); let k = 0; for (let i = 1; i < m; i++) if (Math.abs(d[i]) > Math.abs(d[k])) k = i;
+    sfxShift = k / b.sampleRate - 0.1; sfxBuf = b;
+  } catch (_) {}
+}
+const sndV = new THREE.Vector3();
+// how a sound at p reaches the player: [loudness, left/right, brightness in Hz]
+function hear(p, up, near) {
+  sndV.set(p.x, p.y + up, p.z); const over = Math.abs(sndV.y - camera.position.y); sndV.applyMatrix4(camera.matrixWorldInverse);
+  const d = Math.max(0, sndV.length() / giant.s + (over > 6 && !isBig() ? over : 0) - 3), k = 1 / (1 + (d / near) ** 1.4);
+  return [d > near * 9 ? 0 : k, clamp(sndV.x / (Math.hypot(sndV.x, sndV.z) + 3), -1, 1) * 0.8, (2200 + 15000 * k) * (sndV.z > 0 ? 0.75 : 1)];
+}
+function play(name, { at = null, up = 1, vol = 1, rate = 1, near = 9, delay = 0, loop = false, voice = false } = {}) {
+  if (!ac || !sfxBuf || ac.state !== 'running' || (live.length > 40 && !voice)) return null;
+  const [t0, len] = SFX[name], h = { name, at, up, vol, near, voice, loop, rate, dead: false, wall: 1 };
+  const e = at ? hear(at, up, near) : null; if (e && !loop && e[0] * vol < 0.012) return null;
+  if (at && !loop && !seenFrom(player.pos.x, player.pos.z, at.x, at.z) && roomAt(player.pos.x, player.pos.z) !== roomAt(at.x, at.z)) h.wall = 0.45; // a house in between
+  const now = ac.currentTime + delay, src = h.src = ac.createBufferSource(), g = h.g = ac.createGain(); src.buffer = sfxBuf; src.playbackRate.value = rate;
+  let last = g; src.connect(g);
+  if (e) {
+    const lp = h.lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.3; lp.frequency.value = Math.min(e[2] * h.wall, ac.sampleRate * 0.45); g.connect(lp); last = lp;
+    if (ac.createStereoPanner) { const pan = h.pan = ac.createStereoPanner(); pan.pan.value = e[1]; lp.connect(pan); last = pan; }
+  }
+  g.gain.value = loop ? 0 : vol * (e ? e[0] * (0.5 + 0.5 * h.wall) : 1);
+  last.connect(loop ? loopBus : master); if (!loop) last.connect(echo);
+  const off = t0 + sfxShift;
+  if (loop) { src.loop = true; src.loopStart = off; src.loopEnd = off + len; src.start(now, off + Math.random() * len); } else src.start(now, off, len);
+  live.push(h); src.onended = () => { h.dead = true; const i = live.indexOf(h); if (i >= 0) live.splice(i, 1); last.disconnect(); };
+  return h;
+}
+function hush(h, secs = 0.05) { if (!h || h.dead || h.off) return; h.off = true; h.g.gain.setTargetAtTime(0, ac.currentTime, secs / 3); try { h.src.stop(ac.currentTime + secs * 1.5); } catch (_) {} }
+const note = (f, delay = 0, vol = 0.3) => play('note', { rate: f / 523.25, delay, vol });
+
+// people: a man's, a woman's or a child's voice, each a little higher or lower than the next person's
+function voiceOf(n) {
+  if (n.vc) return n.vc;
+  const nm = n.d.name, w = /꼬마/.test(nm) ? 'K' : /아줌마|할머니|누나|언니|이모/.test(nm) ? 'F' : 'M';
+  return n.vc = { w, r: (0.9 + ((npcs.indexOf(n) * 7) % 11) / 50) * (/할머니|할아버지/.test(nm) ? 0.88 : /학생|알바생/.test(nm) ? 1.08 : 1) };
+}
+const CRIES = { scr: { M: ['scrM1', 'scrM2', 'scrM3'], F: ['scrF1', 'scrF2', 'scrF3'], K: ['scrK1', 'scrK2', 'scrK3'].filter(k => SFX[k]) }, yel: { M: ['yelM1', 'yelM2'], F: ['yelF1', 'yelF2'], K: ['yelK1'] } };
+function speak(n, what, vol = 0.5, more) {
+  const v = voiceOf(n), p = n.c.root.position; let busy = 0; for (const h of live) if (h.voice && !h.off) busy++;
+  if (busy >= 7 && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > 9) return; // a crowd: the far ones are drowned out anyway
+  const child = v.w === 'K', set = CRIES[what]?.[v.w]; let name = set ? pick(set) : what + v.w, r = v.r * rand(0.96, 1.05);
+  if (!SFX[name]) { name = what + (child ? 'F' : v.w); if (child) r *= 1.25; }
+  if (set && set.length > 1) while (name === n.lastCry) name = pick(set);
+  n.lastCry = name; hush(n.vo, 0.04); n.vo = play(name, { at: p, up: 4.5, vol, rate: r, near: 20, voice: true, ...more });
+}
+// everyone starts a sentence with 예? / 엄... / 요이: that much is said out loud
+function talkSound(n, vol = 0.34) { const t = n.el.lastChild.textContent; speak(n, t.startsWith('예') ? 'ye' : t.startsWith('요이') ? 'yo' : 'um', vol, { near: 6 }); }
+
+const onRoad = (x, z) => inWP(x, z) || (Math.abs(x) < EXT && isRoadAt(z)) || (Math.abs(z) < EXT && isRoadAt(x));
+function floorKind(x, y, z) {
+  const q = poolAt(x, z); if (q && y < q.water) return 'wet';
+  const r = roomAt(x, z); if (r) return r.bath && y < 5 && z < BATH.z + 2 ? 'wet' : 'wood';
+  if (shoreDist(x, z) > -1) return 'wet';
+  return y > 0.2 || onRoad(x, z) ? 'hard' : 'grass';
+}
+function footstep(at, y, vol, rate = 1, who = null) { play('st_' + floorKind(at.x, y, at.z) + (Math.random() * 3 | 0), { at: who ? at : null, up: 0, vol: vol * rand(0.75, 1), rate: rate * rand(0.92, 1.08), near: 7 }); }
+// a foot lands each time the legs swap over
+function stepped(o, legs) { const a = legs[0].rotation.x, s = a > 0; o.swing = Math.max(o.swing || 0, Math.abs(a)); if (s === o.stepS) return false; o.stepS = s; const big = o.swing > 0.15; o.swing = 0; return big; }
+
+let hornT = 0, birdT = 3, seaLoop = null, wasAir = false, airV = 0;
+// once a frame: watch what everybody is up to and give it a sound
+function updateSfx(dt) {
+  if (!ac || !sfxBuf || ac.state !== 'running') return;
+  const now = ac.currentTime, me = player.pos, room = roomAt(me.x, me.z);
+  echo.gain.setTargetAtTime(room?.bath ? 0.42 : room ? 0.2 : 0.09, now, 0.15);
+  for (const h of live) {
+    if (!h.at || h.off) continue;
+    const e = hear(h.at, h.up, h.near);
+    h.g.gain.setTargetAtTime(h.vol * e[0] * (0.5 + 0.5 * h.wall), now, h.loop ? 0.08 : 0.04); h.lp.frequency.setTargetAtTime(Math.min(e[2] * h.wall, ac.sampleRate * 0.45), now, 0.05); h.pan?.pan.setTargetAtTime(e[1], now, 0.05);
+  }
+  let steps = 0;
+  for (const n of npcs) {
+    const p = n.c.root.position, d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / giant.s;
+    const st = n.stage ? 'stage' : n.fly ? 'fly' : n.freak > 0 ? 'freak' : n.down > 0 ? 'down' : n.avenge && !n.avenge.over ? 'angry' : n.flee > 0 ? 'flee' : 'calm', was = n.sfxS || 'calm';
+    if (st !== was) {
+      n.sfxS = st;
+      if (st === 'freak') { speak(n, Math.random() < 0.8 ? 'scr' : 'yel', 0.95); n.sfxT = rand(1.5, 2.3); }
+      else if (st === 'fly') speak(n, 'fly', 0.95);
+      else if (st === 'down') { if (was !== 'fly') { speak(n, 'ugh', 0.7); n.thud = true; } n.sfxT = rand(1.2, 1.8); }
+      else if (st === 'angry') speak(n, 'hey', 0.9);
+      else if (st === 'flee' && was === 'down') speak(n, 'yel', 0.8);
+    }
+    if (st === 'freak' && (n.sfxT -= dt) <= 0) { speak(n, Math.random() < 0.65 ? 'scr' : 'yel', 0.85); n.sfxT = rand(1.4, 2.8); }
+    if (st === 'down') { if (n.thud && n.fallP >= 1) { n.thud = false; play('thud1', { at: p, up: 0, vol: 0.5 }); } if (n.sfxT > 0 && (n.sfxT -= dt) <= 0) speak(n, 'gro', 0.4, { near: 6 }); }
+    // running for it: out of breath, and still puffing a while after
+    n.pantT = st === 'flee' ? 3 : st === 'calm' ? (n.pantT || 0) - dt : 0;
+    if (n.pantT > 0 && d < 32) { const v = voiceOf(n); if (!n.pant || n.pant.dead || n.pant.off) n.pant = play(v.w === 'M' ? 'panM' : 'panF', { at: p, up: 4.5, vol: 0.34, rate: v.r * (v.w === 'K' ? 1.2 : 1), near: 6, loop: true }); if (n.pant) n.pant.vol = 0.34 * Math.min(1, n.pantT / 2); }
+    else if (n.pant) { hush(n.pant, 0.25); n.pant = null; }
+    if (stepped(n, n.c.legs) && d < 34 && steps < 4 && st !== 'fly' && st !== 'down' && !(st === 'freak' && n.c.belly)) { const run = st === 'freak' || st === 'flee' || st === 'angry' || n.d.fast; if (run || d < 16) { steps++; footstep(p, p.y, run ? 0.5 : 0.18, run ? 1.08 : 0.95, n); } }
+  }
+  // your own feet
+  const air = !player.ground;
+  if (stepped(player, P.legs) && !air && !ride.on && !isBig() && !giant.pop && !ending && player.speed > 1.5) footstep(me, me.y, player.speed > 13 ? 0.3 : 0.2);
+  if (wasAir && !air && airV < -12 && !isBig() && !ride.on) { footstep(me, me.y, 0.5, 0.85); if (airV < -20) play('thud1', { vol: 0.22 }); }
+  wasAir = air; if (air) airV = player.vy;
+  hornT -= dt;
+  for (const c of cars) {
+    const q = c.g.position, d = Math.hypot(q.x - camera.position.x, q.z - camera.position.z), on = !(c.dead > 0) && !c.kick && d < 60;
+    if (!on) { if (c.eng) { hush(c.eng, 0.15); c.eng = null; } c.dP = undefined; c.vP = 0; continue; }
+    if (!c.eng || c.eng.dead) c.eng = play('engine', { at: q, up: 1, vol: 0.17, near: 5.5, loop: true });
+    if (c.eng) { const vr = c.dP === undefined ? 0 : clamp((d - c.dP) / dt, -30, 30); c.dop = (c.dop || 0) + (vr - (c.dop || 0)) * Math.min(1, dt * 6); c.eng.src.playbackRate.setTargetAtTime((0.65 + 0.75 * c.v / c.max) * (1 - c.dop / 130) * (1 + (c.li % 3 - 1) * 0.07), now, 0.08); } // (dop: it drops in pitch as it goes by)
+    c.dP = d; c.skT = (c.skT || 0) - dt; c.hornT = (c.hornT || 0) - dt;
+    if (dt > 0 && (c.vP - c.v) / dt > 22 && c.v > 5 && c.skT <= 0) { c.skT = 4; play('skid', { at: q, up: 0, vol: 0.3, rate: rand(0.92, 1.08) }); }
+    c.vP = c.v;
+    if (c.hornT <= 0 && hornT <= 0 && c.v > 6 && d < 45) { // somebody in the way? they don't brake, but they do honk
+      c.hornT = 0.25; const fx = Math.sin(c.g.rotation.y), fz = Math.cos(c.g.rotation.y);
+      const ahead = o => { const x = o.x - q.x, z = o.z - q.z, al = x * fx + z * fz; return al > 5 && al < 24 && Math.abs(x * fz - z * fx) < 3 && o.y < 3; };
+      if ((!isBig() && ahead(me)) || npcs.some(n => !n.fly && !n.up && ahead(n.c.root.position))) { c.hornT = rand(5, 9); hornT = 2.5; play('horn', { at: q, up: 2, vol: 0.42, rate: 0.9 + (c.li * 5 % 4) * 0.07, near: 12 }); }
+    }
+  }
+  // the island itself: surf near the beach, birds in town
+  const shore = clamp(1 + shoreDist(me.x, me.z) / 70, 0, 1) ** 2 * (room ? 0.35 : 1);
+  if (!seaLoop || seaLoop.dead) seaLoop = play('sea', { vol: 1, loop: true });
+  seaLoop?.g.gain.setTargetAtTime(shore * 0.4, now, 0.4);
+  if ((birdT -= dt) <= 0) { birdT = rand(3, 9); if (!room && !ending) { const a = rand(0, 6.28), r = rand(12, 34); play(pick(['bird1', 'bird2', 'bird3']), { at: { x: me.x + Math.cos(a) * r, y: me.y + 9, z: me.z + Math.sin(a) * r }, vol: 0.22, rate: rand(0.85, 1.15), near: 16 }); } }
 }
 
 // ---------- toast ----------
@@ -2823,7 +2945,7 @@ function setGoldPee(on) {
   swapBtn.textContent = on ? '⇄ 싸기' : '⇄ 황금';
   swapBtn.classList.toggle('gold', !on);
 }
-const swapPee = () => { if (!hasGold) return; setGoldPee(!superPee); beep(superPee ? 880 : 520, superPee ? 1320 : 390, 0.12, 'triangle', 0.05); sayMe(superPee ? '요이 황금 모드 줴줴이야' : '엄... 그냥 싸기로 줴줴이야', 1.4); };
+const swapPee = () => { if (!hasGold) return; setGoldPee(!superPee); note(superPee ? 880 : 523, 0, 0.2); note(superPee ? 1319 : 392, 0.08, 0.2); sayMe(superPee ? '요이 황금 모드 줴줴이야' : '엄... 그냥 싸기로 줴줴이야', 1.4); };
 swapBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapPee(); });
 addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.repeat && document.body.classList.contains('playing')) swapPee(); });
 peeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); togglePee(); });
@@ -3159,7 +3281,7 @@ function updateFan(n, p, dPlayer, dt) {
   }
   if (pee.on && dPlayer < 45) {
     // hears the stream and comes running to watch
-    if (!n.fanOn) { n.fanOn = true; n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(FAN_SEE, n.el.lastChild.textContent); beep(520, 1040, 0.12, 'triangle', 0.05); n.fanPathT = 0; }
+    if (!n.fanOn) { n.fanOn = true; n.talking = true; n.talkT = 3; n.el.lastChild.textContent = pickFrom(FAN_SEE, n.el.lastChild.textContent); speak(n, 'yo', 0.45); n.fanPathT = 0; }
     n.fanPathT -= dt;
     let spd = 0;
     if (dPlayer > 4.5) {
@@ -3207,7 +3329,7 @@ function poolGossip(q) {
 }
 function startRide(r) {
   Object.assign(ride, { on: true, r, phase: 1, s: 0, v: 6 });
-  beep(500, 900, 0.2, 'sine', 0.06);
+  play('whoosh', { vol: 0.35 });
   player.vy = 0; player.kx = player.kz = 0; // keep peeing all the way down if you already were
   sayMe(`요이 ${r.name} 간다!!! 줴줴이야`, 2.5);
 }
@@ -3228,7 +3350,7 @@ function rideStep(st, dt) {
 }
 function updateRide(dt) {
   const was = ride.phase, done = rideStep(ride, dt);
-  if (was === 0 && ride.phase === 1) beep(500, 900, 0.2, 'sine', 0.06);
+  if (was === 0 && ride.phase === 1) play('whoosh', { vol: 0.4, rate: 0.85 });
   player.pos.copy(rideP); player.vy = 0; player.ground = true; player.speed = 0;
   // look where you're going
   const want = Math.atan2(-rideT.x, -rideT.z);
@@ -3253,7 +3375,7 @@ function waterSplash(x, y, z, power = 1) {
     wsplash.push({ m, vx: Math.cos(a) * o, vy: rand(4, 9) * power, vz: Math.sin(a) * o, y0: y });
   }
   for (let k = 0; k < 3; k++) { const r = ripples[rippleI++ % ripples.length]; r.t = -k * 0.15; r.m.position.set(x + rand(-1, 1), y + 0.04, z + rand(-1, 1)); r.m.visible = true; }
-  beep(300, 80, 0.35, 'triangle', 0.06 * Math.min(1.5, power));
+  play(power > 1.3 ? 'splash2' : 'splash1', { at: { x, y, z }, up: 0, vol: Math.min(0.75, 0.25 + 0.2 * power), rate: rand(0.92, 1.1), near: 14 });
 }
 function updateWaterPark(dt) {
   for (let i = wsplash.length - 1; i >= 0; i--) {
@@ -3382,7 +3504,7 @@ function peeLayers() {
   const out = ac.createGain(); out.gain.value = 0;
   const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 12000; tone.Q.value = 0.5;
   const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
-  out.connect(tone); if (pan) tone.connect(pan).connect(master); else tone.connect(master);
+  out.connect(tone); if (pan) tone.connect(pan).connect(loopBus); else tone.connect(loopBus);
   const L = {};
   for (const [k, buf] of Object.entries({ hard, soft, water })) {
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
@@ -3559,7 +3681,7 @@ function updatePee(dt) {
     if (inKilnAt(d.x, d.y, d.z)) {
       // 890℃: gone in a puff of steam the moment it's out
       if (Math.random() < 0.035) kilnPuff(d.x, d.y, d.z);
-      if (sizzleT <= 0) { sizzleT = 0.14; beep(rand(2600, 3400), rand(1800, 2200), 0.07, 'sawtooth', 0.012); }
+      if (sizzleT <= 0) { sizzleT = 0.3; play('sizzle', { at: d, up: 0, vol: 0.16, rate: rand(0.85, 1.2) }); }
       if (steamLineT <= 0) { steamLineT = 6; sayMe(pickFrom(KILN_STEAM, ''), 2.2); }
       d.gone = true; gone = true; continue;
     }
@@ -3646,7 +3768,7 @@ function updatePee(dt) {
       if (hit.d.peeFan) {
         const fresh = !(hit.joy > 0);
         hit.joy = 1.4; hit.joyN = (hit.joyN || 0) + 1;
-        if (fresh || !(hit.joyLineT > 0)) { hit.joyLineT = 2.2; hit.talking = true; hit.talkT = 3; hit.el.lastChild.textContent = pickFrom(FAN_JOY, hit.el.lastChild.textContent); beep(600, 1200, 0.15, 'sine', 0.05); }
+        if (fresh || !(hit.joyLineT > 0)) { hit.joyLineT = 2.2; hit.talking = true; hit.talkT = 3; hit.el.lastChild.textContent = pickFrom(FAN_JOY, hit.el.lastChild.textContent); speak(hit, 'yo', 0.5); }
         hit.push.x *= 0.85; hit.push.z *= 0.85; // he plants his feet and soaks it up
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
         d.gone = true; gone = true; continue;
@@ -3658,14 +3780,13 @@ function updatePee(dt) {
         A.flinch = 0.15;
         if (hit.down > 0) { hit.el.classList.add('angry'); hit.el.querySelector('.gauge u').style.width = (Math.max(0, A.ammo) * 100).toFixed(0) + '%'; hit.downT = Math.max(hit.downT, 1.2); }
         if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
-        if (A.ammo <= 0) { A.ammo = 0; hit.revenge = false; endAvenge(hit, true); beep(500, 120, 0.4, 'triangle', 0.07); }
+        if (A.ammo <= 0) { A.ammo = 0; hit.revenge = false; endAvenge(hit, true); }
         d.gone = true; gone = true; continue;
       }
       if (hit.down > 0) { hit.downT = Math.max(hit.downT, 2); }
       else if (!(hit.freak > 0)) {
         hit.revenge = Math.random() < REVENGE_CHANCE && npcs.filter(m => m.avenge).length < 3;
         hit.ft = 0; hit.el.lastChild.textContent = pickFrom(FREAK, hit.el.lastChild.textContent); lastVictim = hit.d.name; lastVictimT = time;
-        beep(700, 1900, 0.3, 'sawtooth', 0.05);
       }
       if (!(hit.down > 0)) { hit.freak = Math.max(hit.freak || 0, 2.6); hit.hitAcc = (hit.hitAcc || 0) + 1 / 320; }
       if (Math.random() < 0.6) splashAt(d.x, d.y, d.z, 3, 1.2);
@@ -3860,7 +3981,7 @@ function updateWreck(dt) {
     const f = flyers[i]; f.t += dt; const k = Math.min(1, f.t / f.T), o = f.o;
     o.position.set(f.a[0] + (f.b[0] - f.a[0]) * k, f.a[1] + (f.b[1] - f.a[1]) * k + 4 * f.up * k * (1 - k), f.a[2] + (f.b[2] - f.a[2]) * k);
     o.rotation.set(f.r[0] * k, f.r[1] * k, (f.r[2] || 0) * k);
-    if (k >= 1 && !f.hit) { f.hit = true; beep(90, 35, 0.4, 'sawtooth', 0.09); shake = Math.max(shake, 0.4); }
+    if (k >= 1 && !f.hit) { f.hit = true; play('thud2', { at: o.position, up: 0, vol: 0.7, rate: 0.7, near: 22 }); shake = Math.max(shake, 0.4); }
     if (f.t > f.T + 9) o.scale.multiplyScalar(0.9);
     if (f.t > f.T + 10) { scene.remove(o); flyers.splice(i, 1); }
   }
@@ -3956,7 +4077,7 @@ function updateSea(dt) {
     seaPct = key; seaEl.children[0].textContent = gold ? '바다 금칠하기' : '바다 물들이기'; seaEl.children[1].firstChild.style.width = pct + '%'; seaEl.lastChild.textContent = pct + '%';
     const w = gold ? 1 : 0, L = SEA_SAY[w][seaSaid[w]]; if (L && pct >= L[0]) { seaSaid[w]++; if (pct < 100) { seaSayT = time; sayMe(L[1], 3); } }
   }
-  const fanfare = () => [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.25, 'square', 0.08), i * 120));
+  const fanfare = () => [262, 330, 392, 523, 659, 784].forEach((f, i) => note(f, i * 0.12, 0.35));
   // the last few patches fill in by themselves
   if (!sea.doneG && sea.gotG >= sea.need * 0.8) { sea.doneG = sea.done = true; endWait = 3.6; endGold = true; showToast('바다가 전부 금이 됐다!!!', 3.2); sayMe('요이 이제 나 바다 부자다!!! 줴줴이야', 4); fanfare(); }
   else if (!sea.done && sea.got >= sea.need * 0.8) { sea.done = true; endWait = 3.6; endGold = false; showToast('바다가 전부 노래졌다!!!', 3.2); sayMe('요이 이제 이 바다는 내 거다!!! 줴줴이야', 4); fanfare(); }
@@ -3970,7 +4091,7 @@ function updateSea(dt) {
 // a giant foot comes down: thud, dust, and anyone too close gets bounced
 function stomp(big) {
   const p = player.pos, R = big ? 24 : 9;
-  beep(big ? 75 : 62, 28, big ? 0.7 : 0.22, big ? 'sawtooth' : 'sine', big ? 0.16 : 0.12); shake = Math.max(shake, big ? 0.9 : 0.2);
+  play('stomp', { vol: big ? 0.9 : 0.4, rate: (big ? 0.85 : 1) * rand(0.94, 1.06) }); shake = Math.max(shake, big ? 0.9 : 0.2);
   for (const n of npcs) {
     const q = n.c.root.position;
     if (n.stage || n.fly || n.d.fixed || n.indoors || n.hitCool > 0 || (n.sl && n.sl.phase >= 0) || Math.abs(q.y - p.y) > 8) continue;
@@ -3982,7 +4103,7 @@ function stomp(big) {
 function kickCar(c) {
   const q = c.g.position, dx = q.x - player.pos.x, dz = q.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
   c.kick = { vx: dx / d * 34, vy: 30, vz: dz / d * 34, sx: rand(-7, 7), sz: rand(-7, 7) }; c.hit = null; c.v = 0;
-  beep(160, 60, 0.3, 'square', 0.1); shake = Math.max(shake, 0.4);
+  play('bump', { at: q, up: 1, vol: 0.8, rate: 0.8, near: 20 }); play('horn', { at: q, up: 1, vol: 0.4, rate: 1.1, near: 20 }); shake = Math.max(shake, 0.4);
   if (giant.lineT <= 0) { giant.lineT = 4; sayMe(pickFrom(GIANT_CAR, ''), 2.4); }
 }
 function setGiant(on) {
@@ -3995,7 +4116,7 @@ function setGiant(on) {
     else [p.x, p.z] = nearestFree(p.x, p.z);
     p.y = clamp(p.y, 0, 6); player.vy = 0;
   }
-  giant.to = on ? GIANT : 1; beep(on ? 200 : 700, on ? 900 : 160, 0.5, 'triangle', 0.1);
+  giant.to = on ? GIANT : 1; play('boing', { vol: 0.5, rate: on ? 0.55 : 1.4 }); play('whoosh', { vol: 0.4, rate: on ? 0.6 : 1.2 });
   sayMe(on ? '요이 다시 거인이다!!! 줴줴이야' : '엄... 원래 크기가 편하네 줴줴이야');
   giantBtn.textContent = on ? '작아지기' : '거인 되기';
 }
@@ -4006,7 +4127,7 @@ let heatShown = -1, wasBig = false;
 function startPop() {
   giant.pop = { t: 0, x: player.pos.x, y: player.pos.y, z: player.pos.z, landed: false }; giant.heat = 0; giant.said = 0;
   player.kx = player.kz = 0; stopMove();
-  boom(); setTimeout(boom, 160); beep(120, 24, 1.1, 'sawtooth', 0.16); shake = 1.8;
+  boom(null, 'blast', 1); boom(null, 'boom', 0.7, 0.16); shake = 1.8;
   popFlash.classList.remove('go'); void popFlash.offsetWidth; popFlash.classList.add('go');
   showToast('쾅!!!', 1.1);
   blowBathhouse();
@@ -4022,7 +4143,7 @@ function updateGiant(dt) {
     if (inside) {
       const L = HEAT_LINES[G.said]; if (L && G.heat >= L[0]) { G.said++; sayMe(L[1], 3); }
       // the kiln rattling, faster and faster towards the end
-      if (G.heat > 40 && (G.popT -= dt) <= 0) { G.popT = rand(0.5, 1) * Math.max(0.07, (HEAT_T - G.heat) / 22); beep(rand(700, 1500), rand(200, 400), 0.05, 'square', 0.05); shake = Math.max(shake, 0.05 + (G.heat - 40) / 20 * 0.13); }
+      if (G.heat > 40 && (G.popT -= dt) <= 0) { G.popT = rand(0.5, 1) * Math.max(0.07, (HEAT_T - G.heat) / 22); play('pop', { vol: 0.35, rate: rand(0.4, 1) }); shake = Math.max(shake, 0.05 + (G.heat - 40) / 20 * 0.13); }
       if (G.heat >= HEAT_T) startPop();
     } else if (G.heat === 0) G.said = 0; else { while (G.said && HEAT_LINES[G.said - 1][0] > G.heat) G.said--; }
   }
@@ -4045,7 +4166,7 @@ function updateGiant(dt) {
     if (k >= 1 && !A.landed) {
       A.landed = true; stomp(true);
       showToast('거인이 됐다!!!', 2.4); sayMe('요이 불가마가 터져서 거인 됐다!!! 줴줴이야', 3.5);
-      [262, 330, 392, 523].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.22, 'square', 0.08), 200 + i * 130));
+      [262, 330, 392, 523].forEach((f, i) => note(f, 0.2 + i * 0.13, 0.35));
     }
     if (A.t > T + 1.8) {
       document.body.classList.remove('popping');
@@ -4114,7 +4235,7 @@ function startEnding(gold) {
   document.body.classList.remove('playing'); document.body.classList.add('ending'); endEl.hidden = false; endEl.classList.toggle('gold', gold);
   gameMusic.pause(); applyVol(); menuMusic.currentTime = 0; menuMusic.play().catch(() => {});
 }
-const endSay = (n, t, secs) => { n.stage.talk = secs; n.el.lastChild.textContent = t; n.el.classList.remove('angry'); beep(520, 780, 0.08, 'triangle', 0.05); };
+const endSay = (n, t, secs) => { n.stage.talk = secs; n.el.lastChild.textContent = t; n.el.classList.remove('angry'); talkSound(n, 0.5); };
 // len: seconds; cap: what this town does; enter: once on the cut; cam(u, t) sets camera.position and menuFocus
 const ease = u => u * u * (3 - 2 * u);
 const END_SHOTS = [
@@ -4131,7 +4252,7 @@ const END_SHOTS = [
     },
     cam: (u, t, E) => { camera.position.set(E.x + 1.6 - u * 0.8, 4.7, 214.5 - u * 2.2); menuFocus.set(E.x, 4.5, 206); } },
   { len: 9, cap: () => '거인이 전설이 된다',
-    enter: E => { E.pee = true; for (const n of E.cast) n.stage.cheer = true; RAINBOW.position.set(E.x, -14, 430); RAINBOW.visible = true; stomp(false); [392, 523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 0.3, 'square', 0.07), 500 + i * 130)); },
+    enter: E => { E.pee = true; for (const n of E.cast) n.stage.cheer = true; RAINBOW.position.set(E.x, -14, 430); RAINBOW.visible = true; stomp(false); [392, 523, 659, 784, 1047].forEach((f, i) => note(f, 0.5 + i * 0.13, 0.35)); },
     tick: (t, E) => { if (t > 2.2 && !E.legend) { E.legend = true; sayMe(E.gold ? '요이 이 마을은 이제 내가 접수한다 줴줴이야' : '요이 이게 바로 전설이야 줴줴이야', 4.5); } },
     cam: (u, t, E) => { camera.position.set(E.x + 9 - 6 * u, 10 - u * 2, 187 + u * 5); menuFocus.set(E.x, 26 + ease(Math.min(1, u * 1.6)) * 6, 292); } },
   { len: Infinity, cap: () => '',
@@ -4244,7 +4365,7 @@ function step(dt) {
     player.pos.x += mx / L * player.speed * dt;
     player.pos.z += mz / L * player.speed * dt;
   }
-  if (input.jump && player.ground) { player.vy = big ? 55 : wading ? 12 : 18.5; player.ground = false; giant.air = big; beep(big ? 110 : 330, big ? 260 : 660, big ? 0.35 : 0.18, 'sine', big ? 0.12 : 0.06); }
+  if (input.jump && player.ground) { player.vy = big ? 55 : wading ? 12 : 18.5; player.ground = false; giant.air = big; play(big ? 'whoosh' : 'jump', { vol: big ? 0.5 : 0.35, rate: big ? 0.5 : rand(0.95, 1.05) }); }
   input.jump = false;
   const prevY = player.pos.y;
   if (!ride.on && !popping) {
@@ -4268,7 +4389,7 @@ function step(dt) {
       const dx = q.x - K.x, dz = q.z - K.z, d = Math.hypot(dx, dz) || 1, lid = K.lid(d);
       if (d < K.R + 0.3) { if (!player.inK && q.y > lid + 0.5) { q.x = K.x + dx / d * (K.R + 0.3); q.z = K.z + dz / d * (K.R + 0.3); } else { player.inK = true; top = Math.min(top, lid); } } else player.inK = false;
     } else player.inK = false;
-    if (q.y > top) { q.y = Math.max(gy, top); if (player.vy > 0) { if (player.vy > 6) beep(240, 120, 0.08, 'triangle', 0.05); player.vy = 0; } if (q.y <= gy) player.ground = true; }
+    if (q.y > top) { q.y = Math.max(gy, top); if (player.vy > 0) { if (player.vy > 6) play('thud1', { vol: 0.3, rate: 1.6 }); player.vy = 0; } if (q.y <= gy) player.ground = true; }
   }
   // thrown by a car or a blast
   if (player.kx || player.kz) {
@@ -4360,7 +4481,7 @@ function step(dt) {
       const gy = groundAt(p.x, p.z);
       if (p.y <= gy && f.vy < 0) {
         p.y = gy; f.free = false;
-        if (!f.bounced && f.vy < -10) { f.bounced = true; f.vy = -f.vy * 0.3; f.vx *= 0.5; f.vz *= 0.5; beep(160, 60, 0.15, 'triangle', 0.06); }
+        if (!f.bounced && f.vy < -10) { f.bounced = true; f.vy = -f.vy * 0.3; f.vx *= 0.5; f.vz *= 0.5; play('thud2', { at: p, up: 0, vol: 0.6 }); }
         else {
           n.fly = null; c.body.rotation.set(0, 0, 0); c.body.position.set(0, 0, 0);
           for (const l of c.legs) l.rotation.set(0, 0, 0);
@@ -4406,7 +4527,7 @@ function step(dt) {
         c.arms[0].rotation.set(-2.6 + Math.sin(t * 18) * 0.5, 0, -0.4); c.arms[1].rotation.set(-2.6 - Math.sin(t * 18) * 0.5, 0, 0.4);
         c.legs[0].rotation.set(Math.sin(t * 20) * 0.7, 0, -0.2); c.legs[1].rotation.set(-Math.sin(t * 20) * 0.7, 0, 0.2);
         c.head.rotation.set(-0.6, Math.sin(t * 13) * 0.3, 0);
-        if (bo > 0.97 && !n.boing) { n.boing = true; beep(180, 360, 0.12, 'sine', 0.05); } else if (bo < 0.5) n.boing = false;
+        if (bo > 0.97 && !n.boing) { n.boing = true; play('boing', { at: p, up: 1, vol: 0.32, rate: rand(0.9, 1.15) }); } else if (bo < 0.5) n.boing = false;
       }
       p.y = npcFloor(n, p.x, p.z);
       n.talking = true; n.talkT = 1.5; n.el.style.display = '';
@@ -4418,7 +4539,6 @@ function step(dt) {
           // hosed down for too long: they go over
           n.down = 1; n.fallP = 0; n.downT = 3; n.downTime = 0;
           n.el.lastChild.textContent = pickFrom(DOWN, n.el.lastChild.textContent);
-          beep(400, 90, 0.45, 'triangle', 0.07);
         } else if (n.revenge) startAvenge(n);
         else { n.flee = 0.8; n.wait = 0; }
       }
@@ -4467,7 +4587,7 @@ function step(dt) {
       continue;
     }
     if (dPlayer < 6) {
-      if (!n.talking) { n.talking = true; n.el.lastChild.textContent = pickLine(n); beep(520, 780, 0.08, 'triangle', 0.05); }
+      if (!n.talking) { n.talking = true; n.el.lastChild.textContent = pickLine(n); talkSound(n); }
       n.talkT = 2.5;
     } else if (n.talking) { n.talkT -= dt; if (n.talkT < 0 || dPlayer > 14) n.talking = false; }
     if (pee.on && !n.reacted && dPlayer < 16) {
@@ -4590,14 +4710,14 @@ function step(dt) {
         if (lat === null) continue;
         launch(n, fx * c.v * 0.8 + fz * Math.sign(lat || 1) * 6, 13 + c.v * 0.3, fz * c.v * 0.8 - fx * Math.sign(lat || 1) * 6);
         n.el.lastChild.textContent = pickFrom(HIT, n.el.lastChild.textContent);
-        beep(220, 70, 0.25, 'square', 0.07);
+        play('bump', { at: q, up: 1, vol: 0.75, near: 14 });
       }
       if (started && !isBig() && player.pos.y < 2 && !(player.hitCool > 0)) {
         const lat = hits(player.pos.x, player.pos.z, 0.6);
         if (lat !== null) {
           player.hitCool = 1; player.vy = 7; player.ground = false;
           player.kx = fx * c.v * 0.25 + fz * Math.sign(lat || 1) * 3; player.kz = fz * c.v * 0.25 - fx * Math.sign(lat || 1) * 3;
-          sayMe('아야!!! 사람을 왜 쳐!!! 줴줴이야'); beep(220, 70, 0.25, 'square', 0.07); shake = Math.max(shake, 0.15);
+          sayMe('아야!!! 사람을 왜 쳐!!! 줴줴이야'); play('bump', { vol: 0.6 }); play('yelM2', { vol: 0.45, delay: 0.05, voice: true }); shake = Math.max(shake, 0.15);
         }
       }
     }
@@ -4762,7 +4882,7 @@ let shadowTick = false;
 function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   if (!started) step(dt); // the menu films the live town
-  else if (!paused) step(dt);
+  else if (!paused) { step(dt); updateSfx(dt); }
   cullFar();
   if (shadowTick = !shadowTick) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
@@ -4774,7 +4894,7 @@ requestAnimationFrame(frame);
 // ---------- settings (top-right gear) and in-game exit ----------
 function dprCap() { return opts.gfx === 'lo' ? Math.min(DPR_MAX, 1) : DPR_MAX; }
 function applyVol() {
-  if (master) master.gain.value = (opts.sfx / 100) ** 1.5 * 1.4;
+  if (outVol) outVol.gain.value = (opts.sfx / 100) ** 1.5;
   const m = (opts.mus / 100) ** 1.5;
   menuMusic.volume = Math.min(1, m * 0.9); gameMusic.volume = Math.min(1, m * 0.5);
   menuMusic.muted = gameMusic.muted = !m; // iPhones ignore .volume, but they do mute
@@ -4791,7 +4911,7 @@ function syncSet() {
   for (const b of $('sView').children) b.classList.toggle('sel', b.dataset.v === opts.view);
 }
 const setPanel = $('set'), askPanel = $('ask');
-const updatePause = () => { paused = started && (setPanel.classList.contains('on') || askPanel.classList.contains('on')); };
+const updatePause = () => { paused = started && (setPanel.classList.contains('on') || askPanel.classList.contains('on')); if (loopBus) loopBus.gain.setTargetAtTime(paused ? 0 : 1, ac.currentTime, 0.05); }; // engines, surf and panting hold their breath with the game
 const openSet = on => { setPanel.classList.toggle('on', on); if (on) { syncSet(); stopMove(); } updatePause(); };
 const openAsk = on => { askPanel.classList.toggle('on', on); if (on) stopMove(); updatePause(); };
 function stopMove() { keys.clear(); joyId = lookId = null; joy.style.display = 'none'; input.x = input.y = 0; }
@@ -4799,7 +4919,7 @@ tap($('gear'), () => openSet(!setPanel.classList.contains('on')));
 $('setClose').addEventListener('click', () => openSet(false));
 setPanel.addEventListener('pointerdown', e => { if (e.target === setPanel) openSet(false); });
 for (const [id, k] of [['sMus', 'mus'], ['sSfx', 'sfx']]) $(id).addEventListener('input', e => { opts[k] = +e.target.value; applyVol(); syncSet(); saveOpts(); });
-$('sSfx').addEventListener('change', () => beep(660, 990, 0.12, 'triangle', 0.08)); // hear how loud that is
+$('sSfx').addEventListener('change', () => play('yoM', { vol: 0.5 })); // hear how loud that is
 $('sSens').addEventListener('input', e => { opts.sens = e.target.value / 100; syncSet(); saveOpts(); });
 $('sGfx').addEventListener('click', e => { const v = e.target.dataset?.v; if (!v) return; opts.gfx = v; applyGfx(); syncSet(); saveOpts(); });
 $('sView').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) setView(v === '1'); });
@@ -5037,7 +5157,7 @@ $('go').addEventListener('click', async () => {
   goFull(); // first, while the tap still counts as a user gesture
   gameMusic.currentTime = 0; gameMusic.play().catch(() => {}); // also straight from the tap, so phones allow it
   try {
-    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); applyVol(); }
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); wireAudio(); applyVol(); loadSfx(); }
     await ac.resume();
   } catch (_) { ac = null; }
   stopMenuMusic();
