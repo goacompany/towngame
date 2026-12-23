@@ -83,6 +83,8 @@ function canvasTex(w, h, draw, repeat) {
 
 const colliders = [];   // {x0,x1,z0,z1}
 const camBlockers = [];
+// collider extras: hf(z, x) = height that varies along it, pr = how close the player may get, ghost = only stops bodies
+// (pee hits the real shape instead, and nobody lands on it)
 const addCol = (cx, cz, w, d, h = 12) => colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h });
 const footprints = [];
 const overlaps = (cx, cz, w, d, pad = 0) => colliders.concat(footprints).some(c =>
@@ -642,9 +644,11 @@ const bathSteam = [], bathWalk = [];
       box(x1 - x0 + 0.08, 0.14, sw + 0.08, treadM, (x0 + x1) / 2 - 0.04, y - 0.05, (SZa + SZb) / 2 - 0.04, g); }
     bathWalk.push({ x0: S0 - 0.6, x1: S1 + 0.6, z0: SZa - 0.2, z1: SZb, h: x => rampH(x) });
     // a sloped wall under the open side so you walk up them, not under them
-    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S0) - 1.2;
-    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.2, g, false); rail.rotation.z = Math.atan2(H, S1 - S0);
-    for (let k = 1; k < 6; k++) { const px = S0 + (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.2, g, 6); }
+    addCol((S0 + S1) / 2, (SZa + SZb) / 2, S1 - S0, sw, H); colliders[colliders.length - 1].hf = (z, x) => rampH(x ?? S0) - 1.2; colliders[colliders.length - 1].ghost = true;
+    const rail = box(Math.hypot(S1 - S0, H), 0.2, 0.2, lit(0x8a5a3c), (S0 + S1) / 2, H / 2 + 1.6, SZa + 0.05, g, false); rail.rotation.z = Math.atan2(H, S1 - S0);
+    // the rail is solid from both sides (you can still jump over it)
+    addCol((S0 + S1) / 2, SZa + 0.05, S1 - S0, 0.2, H); Object.assign(colliders[colliders.length - 1], { ghost: true, pr: 0.85, hf: (z, x) => rampH(x ?? S0) + 1.5 });
+    for (let k = 1; k < 6; k++) { const px = S0 + (S1 - S0) * k / 6; cyl(0.08, 0.08, 1.6, 0x8a5a3c, px, rampH(px) + 0.8, SZa + 0.05, g, 6); }
     signBoard('2층 찜질방 ↑', 4.6, 1, S0 + 2.6, 7.6, SZa - 0.12, Math.PI, '#ff8f3f', '#ffffff', {}, g);
   }
   // partition with a doorway into each 남탕, 남탕 curtains
@@ -872,9 +876,15 @@ const festLights = [];
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if ((i + j) % 2 === 0) box(4.4, 0.02, 4.4, 0xdcc9a3, X + i * 4.8, 0.09, Z + j * 4.8, scene, false);
   // stage at the back (north side is -z here: the road is on the +z side)
   const SZ = Z - 11;
-  box(17, 1.5, 8, 0x8a5a3c, X, 0.75, SZ); addCol(X, SZ, 17, 8, 1.5);
+  box(17, 1.5, 8, 0x8a5a3c, X, 0.75, SZ); addCol(X, SZ, 17.4, 8.4, 1.65);
+  colliders[colliders.length - 1].hf = (z, x) => z > SZ && Math.abs(x - X) < 2.3 ? 0 : 1.65; // open where the steps come up
   box(17.4, 0.2, 8.4, 0x6b4428, X, 1.55, SZ);
   for (let k = 0; k < 3; k++) { const h = (3 - k) * 0.5; box(4, h, 1, 0x8a5a3c, X, h / 2, SZ + 4.5 + k); }
+  { // walking up the steps; from the side they are solid
+    const up = z => clamp((SZ + 7 - z) / 2.8 * 1.65 + 0.15, 0, 1.65);
+    bathWalk.push({ x0: X - 2, x1: X + 2, z0: SZ + 4, z1: SZ + 7, h: (x, z) => up(z) });
+    addCol(X, SZ + 5.5, 4, 3, 1.5); Object.assign(colliders[colliders.length - 1], { ghost: true, pr: 0.35, hf: z => up(z) - 0.8 });
+  }
   box(17, 8, 0.4, 0x3a2f5b, X, 5.5, SZ - 3.9); addCol(X, SZ - 3.9, 17, 0.6);
   signBoard('골든마을 축제', 13, 2.6, X, 7.2, SZ - 3.65, 0, '#ff4f6d', '#ffffff', { border: '#ffe34d', shadow: '#9b1d33', size: 0.62 });
   for (const s2 of [-1, 1]) {
@@ -2822,13 +2832,12 @@ tap($('fs'), () => {
 const PR = 1.1;
 function resolve(p, big = false) {
   if (!big) for (const c of colliders) {
+    const R = c.pr ?? PR; if (!(p.x > c.x0 - R && p.x < c.x1 + R && p.z > c.z0 - R && p.z < c.z1 + R)) continue;
     if (p.y >= (c.hf ? c.hf(p.z, p.x) : c.h) - 0.05) continue; // standing on top of it (or jumping over a sloped rail)
     if (c.y0 && p.y + 4.2 < c.y0) continue; // walking underneath it (villagers are tall)
-    if (p.x > c.x0 - PR && p.x < c.x1 + PR && p.z > c.z0 - PR && p.z < c.z1 + PR) {
-      const dl = p.x - (c.x0 - PR), dr = c.x1 + PR - p.x, dn = p.z - (c.z0 - PR), df = c.z1 + PR - p.z;
-      const m = Math.min(dl, dr, dn, df);
-      if (m === dl) p.x = c.x0 - PR; else if (m === dr) p.x = c.x1 + PR; else if (m === dn) p.z = c.z0 - PR; else p.z = c.z1 + PR;
-    }
+    const dl = p.x - (c.x0 - R), dr = c.x1 + R - p.x, dn = p.z - (c.z0 - R), df = c.z1 + R - p.z;
+    const m = Math.min(dl, dr, dn, df);
+    if (m === dl) p.x = c.x0 - R; else if (m === dr) p.x = c.x1 + R; else if (m === dn) p.z = c.z0 - R; else p.z = c.z1 + R;
   }
   let hit = false;
   if (big) { const d = Math.hypot(p.x, p.z); if (d > SEA_R) { p.x *= SEA_R / d; p.z *= SEA_R / d; hit = true; } return hit; } // a giant can wade out to sea
@@ -3255,7 +3264,7 @@ function playerGround(x, z, y) {
   if (isBig()) return giantGround(x, z);
   let g = groundAt(x, z);
   for (const c of colliders) {
-    if (c.h > CLIMB_H || c.h <= g || y < c.h - 0.4) continue;
+    if (c.ghost || c.h > CLIMB_H || c.h <= g || y < c.h - 0.4) continue;
     if (x > c.x0 - 0.45 && x < c.x1 + 0.45 && z > c.z0 - 0.45 && z < c.z1 + 0.45) g = c.h;
   }
   for (const w of waterPark.walk.concat(bathWalk)) {
@@ -3400,7 +3409,7 @@ function streamBlock(x0, y0, z0, x1, y1, z1) {
     for (let k = 0; k < list.length; k++) {
       const c = list[k];
       if (c.seen === hitStamp) continue; c.seen = hitStamp;
-      if (ylo > c.h || (c.chute && ride.on)) continue; // riding it: the stream goes out over the chute
+      if (c.ghost || ylo > c.h || (c.chute && ride.on)) continue; // riding it: the stream goes out over the chute
       // slab test in x/z
       let t0 = 0, t1 = 1;
       if (Math.abs(dx) < 1e-9) { if (x0 < c.x0 || x0 > c.x1) continue; }
