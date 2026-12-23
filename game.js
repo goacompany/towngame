@@ -939,6 +939,72 @@ const festLights = [];
   }
 }
 
+// ---------- pee mixing into water (fountain, pools, bath tubs) ----------
+// Each body of water keeps a small dye grid. Pee lands as a strong yellow cloud, drifts with the current, spreads and
+// thins out, while the water as a whole (base) slowly catches up with how much has gone in.
+const dyeTimeU = { value: 0 };
+function dyeWater(m, cx, cz, w, d, o = {}) {
+  const cell = Math.max(0.4, Math.max(w, d) / 44), nx = Math.ceil(w / cell), nz = Math.ceil(d / cell), px = new Uint8Array(nx * nz);
+  const tex = new THREE.DataTexture(px, nx, nz, THREE.RedFormat, THREE.UnsignedByteType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+  const D = { x0: cx - w / 2, z0: cz - d / 2, w, d, nx, nz, px, tex, a: new Float32Array(nx * nz), b: new Float32Array(nx * nz), base: { value: 0 }, live: false, acc: 0, round: !!o.round, slow: o.slow || 2.5 };
+  const box4 = new THREE.Vector4(D.x0, D.z0, w, d), glow = { value: o.round ? 1 : 0 };
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uDye = { value: tex }; sh.uniforms.uDyeBox = { value: box4 }; sh.uniforms.uDyeBase = D.base; sh.uniforms.uDyeT = dyeTimeU; sh.uniforms.uDyeRound = glow;
+    sh.vertexShader = 'varying vec3 vDyeW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vDyeW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vDyeW; uniform sampler2D uDye; uniform vec4 uDyeBox; uniform float uDyeBase, uDyeT, uDyeRound; float dyeK = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 q = vDyeW.xz;
+        // wispy edges: bend the lookup with a few slow swirls
+        vec2 e = vec2(sin(q.y * 1.9 + uDyeT * 0.9) + 0.6 * sin(q.y * 4.3 - q.x * 1.7 + uDyeT * 1.3), cos(q.x * 2.1 - uDyeT * 0.8) + 0.6 * cos(q.x * 3.9 + q.y * 2.3 - uDyeT * 1.1)) * 0.2;
+        float pl = texture2D(uDye, (q + e - uDyeBox.xy) / uDyeBox.zw).r;
+        dyeK = 1.0 - (1.0 - pl) * (1.0 - uDyeBase);
+        float tone = dot(diffuseColor.rgb / max(diffuse, vec3(0.01)), vec3(0.3, 0.59, 0.11));
+        // a trace of pee turns the water fresh green, more makes it lemon, a lot deep yellow (going straight from blue to yellow would pass through grey)
+        vec3 thin = mix(mix(diffuseColor.rgb, vec3(0.30, 0.80, 0.50) * tone, smoothstep(0.0, 0.2, dyeK) * 0.8), vec3(0.82, 0.80, 0.13) * tone, smoothstep(0.06, 0.42, dyeK) * 0.96);
+        diffuseColor.rgb = mix(thin, vec3(0.90, 0.56, 0.02) * tone, smoothstep(0.3, 1.0, dyeK));
+        diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.92), smoothstep(0.0, 0.6, dyeK));
+        if (uDyeRound > 0.5) { // rings running out from the fountain's jet
+          float r = length(q), f = 1.0 / (1.0 + length(vViewPosition) * 0.03);
+          diffuseColor.rgb *= 1.0 + (sin(r * 5.5 - uDyeT * 4.5 + sin(atan(q.y, q.x) * 3.0) * 0.5) * 0.07 + sin(q.x * 3.1 + uDyeT * 1.7) * sin(q.y * 2.7 - uDyeT * 1.4) * 0.05) * f;
+        }
+      }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.069, 0.037, 0.0) * uDyeRound, min(1.0, dyeK * 1.4));');
+  };
+  // the current: the fountain pushes outwards and turns, pools turn slowly in two loops
+  D.flow = new Float32Array(nx * nz * 2);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const u = (i + 0.5) / nx, v = (j + 0.5) / nz, x = (u - 0.5) * w, z = (v - 0.5) * d, r = Math.hypot(x, z) || 1, o = 0.55 * Math.max(0, 1 - r / (w * 0.5));
+    D.flow.set(D.round ? [x / r * o - z * 0.16, z / r * o + x * 0.16] : [Math.sin(Math.PI * u) * Math.cos(Math.PI * 2 * v) * 0.7, -Math.cos(Math.PI * u) * Math.sin(Math.PI * 2 * v) * 0.7], (j * nx + i) * 2);
+  }
+  return D;
+}
+function dyeDrop(D, x, z, R = 0.75, k = 0.09) {
+  const cw = D.w / D.nx, ch = D.d / D.nz, i = (x - D.x0) / cw - 0.5, j = (z - D.z0) / ch - 0.5, ri = R / cw, rj = R / ch; R = Math.max(R, cw * 1.2);
+  for (let b = Math.max(0, Math.floor(j - rj - 1)); b <= Math.min(D.nz - 1, Math.ceil(j + rj + 1)); b++) for (let a = Math.max(0, Math.floor(i - ri - 1)); a <= Math.min(D.nx - 1, Math.ceil(i + ri + 1)); a++) {
+    const f = 1 - (((a - i) * cw) ** 2 + ((b - j) * ch) ** 2) / (R * R); if (f <= 0) continue;
+    const n = b * D.nx + a; D.a[n] += (1 - D.a[n]) * k * f;
+  }
+  D.live = true;
+}
+function stepDye(D, h) {
+  const { nx, nz, a, b, px } = D, cw = D.w / nx, ch = D.d / nz, keep = Math.exp(-h / (D.slow * 2.2)), mix = Math.min(0.8, 1.1 * h / (cw * ch)), sw = D.round ? 1 : Math.sin(D.x0 + dyeTimeU.value * 0.15) * 0.25 + 0.75; let top = 0;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const f0 = (j * nx + i) * 2, vx = D.flow[f0] * sw, vz = D.flow[f0 + 1] * sw; // where did this bit of water come from?
+    const x = clamp(i - vx * h / cw, 0, nx - 1.001), z = clamp(j - vz * h / ch, 0, nz - 1.001), i0 = x | 0, j0 = z | 0, fx = x - i0, fz = z - j0, n = j0 * nx + i0;
+    b[j * nx + i] = (a[n] * (1 - fx) + a[n + 1] * fx) * (1 - fz) + (a[n + nx] * (1 - fx) + a[n + nx + 1] * fx) * fz;
+  }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const n = j * nx + i, c = b[n], av = (b[i ? n - 1 : n] + b[i < nx - 1 ? n + 1 : n] + b[j ? n - nx : n] + b[j < nz - 1 ? n + nx : n]) / 4;
+    const k = (c + (av - c) * mix) * keep; a[n] = k; px[n] = k * 255; if (k > top) top = k;
+  }
+  if (top < 0.004) { D.live = false; a.fill(0); px.fill(0); }
+  D.tex.needsUpdate = true;
+}
+function updateDye(D, stain, dt) {
+  if (D.base.value < stain) D.base.value = Math.min(stain, D.base.value + (stain - D.base.value) * (1 - Math.exp(-dt / D.slow)) + dt * 0.002);
+  if (!D.live) return;
+  D.acc += dt; if (D.acc < 0.05) return;
+  stepDye(D, Math.min(D.acc, 0.1)); D.acc = 0;
+}
 // ---------- park in the middle ----------
 const fountainWater = [];
 const fountain = { stain: 0, water: null, spout: null, group: null, cols: [], gone: false };
@@ -951,7 +1017,7 @@ const flowerBeds = [];
   // the fountain lives in its own group (kept out of the static merge) so it can sink into the ground later
   const fg = new THREE.Group(); scene.add(fg); fountain.group = fg;
   cyl(5, 5.3, 1.4, stone, 0, 0.7, 0, fg, 32);
-  const water = cyl(4.4, 4.4, 1.45, new THREE.MeshLambertMaterial({ color: 0x5ab4f0, emissive: 0x0d3550 }), 0, 0.75, 0, fg, 32); water.castShadow = false; fountain.water = water;
+  const water = cyl(4.4, 4.4, 1.45, new THREE.MeshLambertMaterial({ color: 0x5ab4f0, emissive: 0x0d3550 }), 0, 0.75, 0, fg, 32); water.castShadow = false; fountain.water = water; fountain.dye = dyeWater(water.material, 0, 0, 9, 9, { round: true, slow: 2.2 });
   cyl(0.8, 1.1, 3.6, stone, 0, 2, 0, fg, 16);
   cyl(2.2, 1.4, 0.6, stone, 0, 3.8, 0, fg, 24);
   const spout = cyl(0.25, 0.6, 2.2, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x335577, transparent: true, opacity: 0.8 }), 0, 5, 0, fg, 12); fountain.spout = spout;
@@ -1066,7 +1132,7 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
     const tex = rippleTex.clone(); tex.needsUpdate = true; tex.repeat.set(w / 12, d / 12);
     const wm = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshPhongMaterial({ map: tex, color: 0x3cc4f2, transparent: true, opacity: 0.72, shininess: 120, specular: 0xffffff, depthWrite: false }));
     wm.rotation.x = -Math.PI / 2; wm.position.set(cx, q.water, cz); wm.userData.dyn = true; wm.renderOrder = 1; scene.add(wm);
-    waterPark.waters.push(wm); q.wm = wm; q.stain = 0; q.shown = 0;
+    waterPark.waters.push(wm); q.wm = wm; q.stain = 0; q.dye = dyeWater(wm.material, cx, cz, w, d, { slow: q.kind === 'main' ? 4.5 : 2.5 });
     // ladders out of the big pool
     if (q.kind === 'main') for (const lz of [q.z0 + 6, q.z1 - 10]) for (const s2 of [-0.5, 0.5]) {
       const lx = q.x0 + 0.25;
@@ -1236,12 +1302,15 @@ function halfPipe(path, r, segs, inner, rim, taper = 3) {
 // ---------- the sea around the island ----------
 const SEA_N = 128, SEA_C = 10, SEA_R = 390; // stain map: cells and their size; how far out a giant can wade
 const sea = { mat: null, foam: null, boat: null, map: new Uint8Array(SEA_N * SEA_N * 2), gotG: 0, allG: 0, doneG: false, tex: null, need: 0, got: 0, all: 0, done: false, dirty: false, t: 0 };
-sea.tex = new THREE.DataTexture(sea.map, SEA_N, SEA_N, THREE.RGFormat); sea.tex.magFilter = sea.tex.minFilter = THREE.LinearFilter; sea.tex.needsUpdate = true;
+sea.view = new Uint8Array(sea.map.length); // what is drawn: eases towards the map, so patches soak in instead of popping up
+sea.tex = new THREE.DataTexture(sea.view, SEA_N, SEA_N, THREE.RGFormat); sea.tex.magFilter = sea.tex.minFilter = THREE.LinearFilter; sea.tex.needsUpdate = true;
 const seaCell = i => (i - SEA_N / 2 + 0.5) * SEA_C;
 const seaCounts = new Uint8Array(SEA_N * SEA_N); // the cells that make up "the whole sea"
 for (let j = 0; j < SEA_N; j++) for (let i = 0; i < SEA_N; i++) { const x = seaCell(i), z = seaCell(j); if (shoreDist(x, z) > 4 && Math.hypot(x, z) < SEA_R + 10) { seaCounts[j * SEA_N + i] = 1; sea.need++; } }
+const seaBox = [SEA_N, 0, SEA_N, 0]; // the part of the map still soaking in: x0, x1, z0, z1
 function stainSea(x, z, R, k, gold) {
   const c = SEA_N / 2, i0 = Math.max(1, Math.floor((x - R) / SEA_C + c)), i1 = Math.min(SEA_N - 2, Math.ceil((x + R) / SEA_C + c)), j0 = Math.max(1, Math.floor((z - R) / SEA_C + c)), j1 = Math.min(SEA_N - 2, Math.ceil((z + R) / SEA_C + c));
+  seaBox[0] = Math.max(2, Math.min(seaBox[0], i0 - 2)); seaBox[1] = Math.min(SEA_N - 3, Math.max(seaBox[1], i1 + 2)); seaBox[2] = Math.max(2, Math.min(seaBox[2], j0 - 2)); seaBox[3] = Math.min(SEA_N - 3, Math.max(seaBox[3], j1 + 2));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const d = Math.hypot(seaCell(i) - x, seaCell(j) - z); if (d > R) continue;
     const n = j * SEA_N + i, add = k * Math.min(1, (1 - d / R) * 2.2);
@@ -1273,10 +1342,10 @@ function stainSea(x, z, R, k, gold) {
     // where a giant has been at it the water turns yellow (still darker where it's deep)
     sh.fragmentShader = 'uniform sampler2D uStain, uGoldCap; uniform float uAll, uAllG, uT; varying vec2 vSea;\n' + sh.fragmentShader.replace('#include <color_fragment>',
       `#include <color_fragment>
-      vec2 sw = vSea + vec2(sin(vSea.y * 0.11 + uT * 0.7), cos(vSea.x * 0.13 + uT * 0.6)) * 3.0;
+      vec2 sw = vSea + vec2(sin(vSea.y * 0.11 + uT * 0.7) + 0.5 * sin(vSea.y * 0.31 + vSea.x * 0.12 + uT * 1.1), cos(vSea.x * 0.13 + uT * 0.6) + 0.5 * cos(vSea.x * 0.27 - vSea.y * 0.16 + uT * 0.9)) * 3.4;
       vec2 sm = texture2D(uStain, sw / ${(SEA_N * SEA_C).toFixed(1)} + 0.5).rg;
-      float st = max(smoothstep(0.2, 0.6, sm.r), uAll), sg = max(smoothstep(0.2, 0.6, sm.g), uAllG); st = max(st, smoothstep(0.0, 0.5, sg)); // (yellow leads, so blue never blends to grey)
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.015) * (0.72 + 0.7 * diffuseColor.g), st * 0.96); diffuseColor.a = mix(diffuseColor.a, 0.97, max(st, sg));`).replace('#include <opaque_fragment>',
+      float st = max(smoothstep(0.06, 0.72, sm.r), uAll), sg = max(smoothstep(0.2, 0.6, sm.g), uAllG); st = max(st, smoothstep(0.0, 0.5, sg)); // (yellow leads, so blue never blends to grey)
+      float sl = 0.72 + 0.7 * diffuseColor.g; diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, vec3(0.16, 0.66, 0.42) * sl, smoothstep(0.0, 0.25, st) * 0.8), vec3(0.80, 0.80, 0.12) * sl, smoothstep(0.08, 0.5, st)), vec3(1.0, 0.62, 0.015) * sl, smoothstep(0.25, 1.0, st) * 0.97); diffuseColor.a = mix(diffuseColor.a, 0.97, max(st, sg));`).replace('#include <opaque_fragment>',
       `if (sg > 0.0) { // molten gold: the same metal as gilded houses, with waves rolling through the shine
         float fd = 1.0 / (1.0 + length(vViewPosition) * 0.006);
         vec3 wn = vec3(sin(vSea.x * 0.09 + vSea.y * 0.05 + uT * 1.1) * 0.22 + sin(vSea.x * 0.31 - vSea.y * 0.17 + uT * 1.9) * 0.12 * fd, 1.0, cos(vSea.y * 0.08 - vSea.x * 0.04 + uT * 0.9) * 0.22 + cos(vSea.y * 0.27 + vSea.x * 0.21 + uT * 1.6) * 0.12 * fd);
@@ -1899,7 +1968,7 @@ loops.forEach((p, li) => { for (let k = 0; k < 3; k++) cars.push({ g: makeCar(CA
 
 // ---------- flying villagers, explosions ----------
 const tmpH = new THREE.Vector3();
-const FOUNT_Y = new THREE.Color(0xf2c40f), FOUNT_Y2 = new THREE.Color(0xffe680), FOUNT_YE = new THREE.Color(0x4a3600);
+const FOUNT_Y2 = new THREE.Color(0xffe680), FOUNT_YE = new THREE.Color(0x4a3600);
 let shake = 0;
 function launch(n, vx, vy, vz) {
   const c = n.c;
@@ -3137,7 +3206,6 @@ function waterSplash(x, y, z, power = 1) {
   for (let k = 0; k < 3; k++) { const r = ripples[rippleI++ % ripples.length]; r.t = -k * 0.15; r.m.position.set(x + rand(-1, 1), y + 0.04, z + rand(-1, 1)); r.m.visible = true; }
   beep(300, 80, 0.35, 'triangle', 0.06 * Math.min(1.5, power));
 }
-const WATER_C = new THREE.Color(0x3cc4f2), PEE_WATER = new THREE.Color(0xf0cf3a);
 function updateWaterPark(dt) {
   for (let i = wsplash.length - 1; i >= 0; i--) {
     const w = wsplash[i]; w.vy -= 30 * dt; w.m.position.x += w.vx * dt; w.m.position.y += w.vy * dt; w.m.position.z += w.vz * dt;
@@ -3145,10 +3213,7 @@ function updateWaterPark(dt) {
   }
   // the water sways a little; pee tints it
   for (const [k, wm] of waterPark.waters.entries()) { wm.material.map.offset.set(Math.sin(time * 0.3 + k) * 0.05, time * 0.02); }
-  for (const q of POOLS) if (q.stain !== q.shown) { // each pool turns yellow on its own
-    q.shown = q.stain;
-    q.wm.material.color.copy(WATER_C).lerp(PEE_WATER, Math.min(1, q.stain * 1.3));
-  }
+  for (const q of POOLS) updateDye(q.dye, Math.min(1, q.stain * 1.2), dt); // each pool turns yellow on its own
   for (const [k, r] of (waterPark.rings || []).entries()) { r.position.y = POOLS[0].water + 0.05 + Math.sin(time * 1.6 + k) * 0.06; r.position.x += Math.sin(time * 0.3 + k * 2) * dt * 0.4; r.rotation.z += dt * 0.1; }
 }
 // a villager who just keeps going down the slides: walk to the stairs, climb, slide, splash, repeat
@@ -3477,7 +3542,7 @@ function updatePee(dt) {
     // into the fountain: the water slowly turns yellow
     const fr = Math.hypot(d.x, d.z);
     if (((d.y < 1.55 && fr < 5.3) || (d.y < 4.1 && fr < 1.15) || (d.y > 3.45 && d.y < 4.15 && fr < 2.25) || (d.y < 6.2 && fr < 0.6)) && !fountain.gone) {
-      fountain.stain = Math.min(1, fountain.stain + 0.0007);
+      fountain.stain = Math.min(1, fountain.stain + 0.0007); { const r = Math.max(fr, 1.5); dyeDrop(fountain.dye, fr > 0.01 ? d.x / fr * r : r, fr > 0.01 ? d.z / fr * r : 0, isBig() ? 2.5 : 0.75); } // (hits on the middle run down the column)
       if (d.gold) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, Math.min(d.y, 4.1), d.z, 1, 0.8);
       peeHit((d.y < 1.6 && fr < 4.3) || (d.y > 3.45 && fr < 2.25) ? 'water' : 'hard', d.x, d.y, d.z); // into the basins vs on the stone rim / column
@@ -3560,7 +3625,7 @@ function updatePee(dt) {
     const pq = d.y <= poolTop ? poolAt(d.x, d.z) : null;
     if (pq && d.y <= pq.water) {
       peeHit('water', d.x, d.y, d.z);
-      pq.stain = Math.min(1, pq.stain + (pq.bath ? 0.0008 : 0.00035)); if (!pq.bath) waterPark.stain = Math.max(waterPark.stain, pq.stain);
+      pq.stain = Math.min(1, pq.stain + (pq.bath ? 0.0008 : 0.00035)); if (!pq.bath) waterPark.stain = Math.max(waterPark.stain, pq.stain); dyeDrop(pq.dye, d.x, d.z, isBig() ? 4 : 0.8);
       if (d.gold) gildAt(d.x, d.z);
       if (Math.random() < 0.3) splashAt(d.x, pq.water, d.z, 1, 0.8);
       if (rippleCool <= 0) { const r = ripples[rippleI++ % ripples.length]; tintRipple(r, d.gold); r.t = 0; r.m.position.set(d.x, pq.water + 0.04, d.z); r.m.visible = true; rippleCool = 0.07; }
@@ -3824,7 +3889,16 @@ const seaEl = $('seaBar'), SEA_SAY = [[[25, '예? 바다 색깔이 이상해지�
   [[25, '요이 바다가 반짝거린다 줴줴이야'], [50, '예? 바다 반이 금이야?!! 줴줴이야'], [75, '엄... 물고기도 금붕어 됐겠다 줴줴이야'], [90, '요이 조금만 더 하면 다 금이다!!! 줴줴이야']]];
 let seaPct = -1, seaSaid = [0, 0], seaShown = null;
 function updateSea(dt) {
-  if (sea.dirty) { sea.dirty = false; sea.tex.needsUpdate = true; }
+  if (sea.dirty && (sea.acc = (sea.acc || 0) + dt) > 0.05) {
+    const k = 1 - Math.exp(-sea.acc / 0.45), M = sea.map, V = sea.view, W = SEA_N * 2, bx = [SEA_N, 0, SEA_N, 0]; let more = false; sea.acc = 0;
+    for (let j = seaBox[2]; j <= seaBox[3]; j++) for (let i = j * W + seaBox[0] * 2, e = j * W + seaBox[1] * 2 + 2; i < e; i++) {
+      // aim for the average of the neighbourhood: the edge of a patch fades out over a few cells
+      const c = M[i], t = c === M[i - 4] && c === M[i + 4] && c === M[i - 2 * W] && c === M[i + 2 * W] ? c : (c * 2 + M[i - 2] + M[i + 2] + M[i - W] + M[i + W] + (M[i - 4] + M[i + 4] + M[i - 2 * W] + M[i + 2 * W]) * 0.5) >> 3;
+      const d = t - V[i]; if (d) { V[i] += d > 0 ? Math.ceil(d * k) : Math.floor(d * k); more = true; const q = (i - j * W) >> 1; if (q < bx[0]) bx[0] = q; if (q > bx[1]) bx[1] = q; if (j < bx[2]) bx[2] = j; if (j > bx[3]) bx[3] = j; }
+    }
+    for (let q = 0; q < 4; q++) seaBox[q] = bx[q]; // only what is still changing
+    sea.dirty = more; sea.tex.needsUpdate = true;
+  }
   // the bar follows whichever stream you're using: yellow or gold
   const gold = superPee, done = gold ? sea.doneG : sea.done, pct = done ? 100 : Math.min(99, Math.floor((gold ? sea.gotG : sea.got) / (sea.need * 0.8) * 100)), key = pct + (gold ? 1000 : 0);
   const show = isBig() && !giant.pop && !done && (pct > 0 || shoreDist(player.pos.x, player.pos.z) > -12);
@@ -4486,12 +4560,11 @@ function step(dt) {
   sea.foam.material.opacity = 0.45 + Math.sin(time * 1.3) * 0.2; sea.foam.scale.setScalar(1 + Math.sin(time * 1.3) * 0.004);
   sea.boat.position.y = -0.4 + Math.sin(time * 1.6) * 0.18; sea.boat.rotation.z = Math.sin(time * 1.1) * 0.05; sea.boat.rotation.x = Math.sin(time * 1.4) * 0.03;
   fountainWater[0].scale.y = 1 + Math.sin(time * 6) * 0.08;
-  // fountain colour follows how much pee is in it (it never clears)
-  if (fountain.stain > 0 && fountain.shown !== fountain.stain) {
-    fountain.shown = fountain.stain;
-    const k = fountain.stain;
-    fountain.water.material.color.setHex(0x5ab4f0).lerp(FOUNT_Y, k);
-    fountain.water.material.emissive.setHex(0x0d3550).lerp(FOUNT_YE, k);
+  // the basin turns yellow where it is hit and mixes; the jet is pumped up from the basin, so it follows a moment later
+  dyeTimeU.value = time;
+  if (!fountain.gone) updateDye(fountain.dye, fountain.stain, dt);
+  if (fountain.dye.base.value - (fountain.jet || 0) > 0.0005) {
+    const k = fountain.jet = (fountain.jet || 0) + (fountain.dye.base.value - (fountain.jet || 0)) * (1 - Math.exp(-dt / 1.2));
     fountain.spout.material.color.setHex(0xbfe6ff).lerp(FOUNT_Y2, k);
     fountain.spout.material.emissive.setHex(0x335577).lerp(FOUNT_YE, k);
   }
