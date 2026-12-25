@@ -1,0 +1,9 @@
+{
+  "name": "이 마을에서는...",
+  "short_name": "이 마을에서는",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#8cc8f5",
+  "theme_color": "#8cc8f5"
+}

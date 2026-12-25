@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>이 마을에서는...</title>
+<meta name="description" content="뭐든지 노랗게 물들이는 병맛 3D 마을 게임">
+<link rel="canonical" href="https://goacompany.github.io/towngame/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="이 마을에서는...">
+<meta property="og:description" content="뭐든지 노랗게 물들이는 병맛 3D 마을 게임. 설치 없이 바로 시작!">
+<meta property="og:url" content="https://goacompany.github.io/towngame/">
+<meta property="og:image" content="https://goacompany.github.io/towngame/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#8cc8f5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1d2433;--sun:#ffd23f;--sky:#8cc8f5;--red:#ff4f4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:16px/1.4 Jua,system-ui,sans-serif;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#touch{position:fixed;inset:0;z-index:2}
+.hud{position:fixed;z-index:5;pointer-events:none}
+#top{top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:10px;align-items:center}
+.pill{background:rgba(255,255,255,.88);border:3px solid var(--ink);border-radius:16px;padding:4px 14px;font-size:18px;box-shadow:0 4px 0 var(--ink)}
+#town{font-family:"Black Han Sans",Jua,sans-serif;font-size:20px}
+.btn{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;border:3px solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);font:inherit;cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+#view{margin-left:auto;height:48px;padding:0 14px;font-size:17px}
+#fs{width:48px;height:48px;display:grid;place-items:center;padding:0}
+#jump{position:fixed;z-index:6;right:max(28px,calc(env(safe-area-inset-right) + 16px));bottom:max(28px,calc(env(safe-area-inset-bottom) + 16px));
+  width:92px;height:92px;border-radius:50%;background:var(--sun);font-size:20px;display:grid;place-items:center}
+#joy{position:fixed;z-index:4;width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;background:rgba(255,255,255,.28);border:4px solid rgba(255,255,255,.85);
+  display:none;pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:#fff;border:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
+#joyhint{position:fixed;z-index:3;left:max(70px,calc(env(safe-area-inset-left) + 60px));bottom:max(60px,calc(env(safe-area-inset-bottom) + 50px));
+  width:120px;height:120px;border-radius:50%;border:4px dashed rgba(255,255,255,.7);pointer-events:none;display:grid;place-items:center;color:#fff;font-size:15px;text-shadow:0 2px 0 rgba(0,0,0,.35);transition:opacity .4s}
+#bubbles{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.bub{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;will-change:transform}
+.bub b{display:block;font:12px Jua,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 3px #000}
+.bub .gauge{display:none;width:86px;height:10px;margin:3px auto 4px;border:2px solid #111;border-radius:6px;background:#fff;overflow:hidden}
+.bub .gauge u{display:block;height:100%;width:100%;background:linear-gradient(#ffe34d,#f2b705)}
+.bub.angry .gauge{display:block}
+.bub.angry b{color:#ff5a4f}
+#wet{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,rgba(255,215,40,0) 45%,rgba(255,200,20,.55) 100%)}
+.bub span{font:clamp(15px,2.5vw,25px)/1.1 "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:5px #111;paint-order:stroke fill;letter-spacing:.3px}
+.bub.red span{color:var(--red)}
+#toast{left:50%;top:22%;transform:translateX(-50%);font:clamp(26px,4.4vw,44px)/1.1 "Black Han Sans",Jua,sans-serif;color:#fff;-webkit-text-stroke:8px #111;paint-order:stroke fill;
+  text-align:center;opacity:0;transition:opacity .3s;white-space:nowrap}
+#toast.on{opacity:1}
+body.popping #toast{top:max(8px,env(safe-area-inset-top))}
+#help{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);color:#fff;font-size:14px;background:rgba(29,36,51,.6);padding:4px 14px;border-radius:12px;transition:opacity .6s;white-space:nowrap}
+.screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;padding:20px}
+/* ---------- main menu: the live 3D town filmed like an "in this town..." reel ---------- */
+#start{z-index:20;padding:0;display:block;overflow:hidden;text-align:left;color:#fff;
+  background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,0) 26%,rgba(0,0,0,0) 62%,rgba(0,0,0,.55))}
+#start .bars{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,60vw);display:flex;gap:5px}
+#start .bars i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden}
+#start .bars u{display:block;height:100%;width:0;background:#fff}
+#start .cap{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 20px);left:0;right:0;text-align:center;pointer-events:none}
+#start .cap1{font:clamp(30px,6vw,64px)/1.05 "Black Han Sans",Jua,sans-serif;color:#fff;-webkit-text-stroke:clamp(6px,.9vw,10px) #111;paint-order:stroke fill}
+@keyframes capPop{from{transform:scale(.6) rotate(-4deg);opacity:0}}
+#start .side{position:absolute;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:16px;align-items:center}
+#start .sbtn{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#fff;font:14px Jua,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.6);cursor:pointer;padding:0}
+#start .sbtn svg{width:36px;height:36px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+#start .sbtn.on svg path{fill:#ff3b5c;stroke:#ff3b5c}
+#start .sbtn.on svg{animation:likePop .4s}
+@keyframes likePop{40%{transform:scale(1.35)}}
+#start .foot{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));max-width:min(30vw,340px);text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#start .who{display:flex;align-items:center;gap:8px;font-size:17px}
+#start .ava{width:32px;height:32px;border-radius:50%;background:var(--sun);color:#1d2433;display:grid;place-items:center;font:18px "Black Han Sans",sans-serif;border:2px solid #fff;text-shadow:none}
+#start .fol{border:1.5px solid #fff;border-radius:8px;padding:1px 8px;font:13px Jua,sans-serif;color:#fff;background:none;cursor:pointer;text-shadow:inherit}
+#start .fol.on{background:rgba(255,255,255,.25);border-color:rgba(255,255,255,.6)}
+#start .desc b{white-space:nowrap}
+#start .desc{margin:6px 0 4px;font-size:13px;line-height:1.4;color:#e8f4ff;font-weight:bold}
+#start .music{font-size:13px;white-space:nowrap;overflow:hidden;width:min(260px,34vw)}
+#start .music span{display:inline-block;padding-left:100%;animation:ticker 9s linear infinite}
+@keyframes ticker{to{transform:translateX(-100%)}}
+#start .cta .btn{white-space:nowrap;flex:none}
+#start .cta{position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px));display:flex;gap:12px;align-items:center}
+#go{height:clamp(52px,11vh,66px);padding:0 26px;background:var(--sun);font:clamp(20px,3vw,28px) "Black Han Sans",Jua,sans-serif;animation:goPulse 1.4s ease-in-out infinite}
+@keyframes goPulse{50%{transform:scale(1.06)}}
+#howBtn{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));height:46px;padding:0 16px;white-space:nowrap;font:clamp(16px,2.2vw,20px) "Black Han Sans",Jua,sans-serif}
+#loading.done{display:none}
+#loading{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:6px;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#cmts{position:absolute;inset:0;display:none;background:rgba(0,0,0,.35);z-index:3}
+#cmts.on{display:block}
+body.cmtOpen #gear{display:none}
+#cmts .sheet{position:absolute;right:0;top:0;bottom:0;width:min(400px,46vw);background:#fff;color:#1d2433;border-radius:18px 0 0 18px;display:flex;flex-direction:column;animation:sheetIn .25s ease-out;text-shadow:none}
+@keyframes sheetIn{from{transform:translateX(100%)}}
+#cmts .cHead{display:flex;align-items:center;justify-content:center;position:relative;padding:12px;border-bottom:1px solid #eee;font-size:16px}
+#cmtX{position:absolute;right:10px;top:6px;width:36px;height:36px;border:0;background:none;font-size:20px;cursor:pointer;color:#1d2433}
+#cmts .cList{flex:1;overflow-y:auto;padding:6px 14px;touch-action:pan-y}
+#cmts .c{display:flex;gap:10px;padding:8px 0;align-items:flex-start}
+#cmts .c .av{flex:none;width:36px;height:36px;border-radius:50%;padding:2px;background:#fff}
+#cmts .c .av.ring{background:conic-gradient(from 200deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75)}
+#cmts .c .av svg{display:block;width:100%;height:100%;border-radius:50%;border:2px solid #fff;box-sizing:border-box}
+#cmts .c .tx small b{color:#1d2433;font:13px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;font-weight:700}
+#cmts .c .tx small span{margin-left:4px}
+#cmts .c .tx .vf{width:13px;height:13px;vertical-align:-2px;margin-left:2px}
+#cmts .c .tx em{display:block;margin-top:3px;font-style:normal;font-size:12px;color:#8a93a3}
+#cmts .c .tx{flex:1;font-size:14px;line-height:1.35}
+#cmts .c .tx small{display:block;color:#8a93a3;font-size:12px}
+#cmts .c.rp{margin-left:46px}
+#cmts .c.rp .av{width:28px;height:28px}
+#cmts .rpBtn{cursor:pointer}
+#cReply{display:none;align-items:center;justify-content:space-between;margin:6px 12px 0;padding:6px 12px;border-radius:12px;background:#f1f3f6;color:#5b6474;font-size:13px}
+#cReply.on{display:flex}
+#cmts .c.mine{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:10px;transition:background .15s}
+#cmts .c.mine.press{background:#eef0f4}
+#cAct{position:absolute;inset:0;display:none;align-items:flex-end;background:rgba(0,0,0,.3);border-radius:18px 0 0 18px;z-index:2}
+#cAct.on{display:flex}
+#cAct .box{width:100%;background:#fff;border-radius:16px 16px 0 0;padding:6px 0 calc(6px + env(safe-area-inset-bottom));animation:sheetUp .2s ease-out}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+#cAct button{display:block;width:100%;border:0;background:none;padding:13px;font:16px Jua,sans-serif;color:#1d2433;cursor:pointer;border-top:1px solid #f0f0f0}
+#cAct button:first-of-type{border-top:0}
+#cAct button.red{color:#ed4956}
+#cAct .q{display:none;padding:10px 12px 12px;text-align:center;color:#5b6474;font-size:14px}
+#cAct.ask .q{display:block}
+#cAct.ask #cActEdit,#cAct.ask #cActDel,#cAct:not(.ask) #cActYes{display:none}
+#cReply b{color:#1d2433;font-weight:700}
+#cReplyX{border:0;background:none;font-size:15px;color:#5b6474;cursor:pointer;padding:0 4px}
+#cmts .c .lk{flex:none;width:46px;text-align:center;color:#8a93a3;font-size:11px;cursor:pointer}
+#cmts .c .lk i{display:block;font-style:normal;font-size:16px}
+#cmts .c .lk.on i{color:#ff3b5c}
+#cmts .cIn{display:flex;gap:6px;align-items:center;margin:8px 12px calc(10px + env(safe-area-inset-bottom));padding:4px 4px 4px 14px;border-radius:22px;background:#f1f3f6}
+#cInput{flex:1;min-width:0;height:36px;border:0;background:none;font:15px Jua,sans-serif;color:#1d2433;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+#cSend{flex:none;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--sun);font:15px "Black Han Sans",Jua,sans-serif;color:#1d2433;cursor:pointer}
+#cmts .tx{word-break:keep-all;overflow-wrap:anywhere}
+#shareBox{position:absolute;inset:0;display:none;place-items:center;background:rgba(0,0,0,.4);z-index:4}
+#shareBox.on{display:grid}
+#shareBox .sBox{background:#fff;color:#1d2433;border:4px solid #1d2433;border-radius:20px;box-shadow:0 6px 0 #1d2433;padding:16px 20px;width:min(440px,86vw);text-align:center;text-shadow:none;display:flex;flex-direction:column;gap:10px}
+#shareBox b{font:24px "Black Han Sans",Jua,sans-serif}
+#shareBox .sRow{display:flex;gap:8px}
+#shareUrl{flex:1;min-width:0;height:42px;padding:0 10px;border:3px solid #1d2433;border-radius:10px;font:14px Jua,sans-serif;color:#1d2433;user-select:text;-webkit-user-select:text;touch-action:auto}
+#shareCopy{height:42px;padding:0 16px;background:var(--sun);font:17px "Black Han Sans",Jua,sans-serif}
+#shareX{height:44px;font:18px "Black Han Sans",Jua,sans-serif}
+#shareBox small{font-size:14px;color:#5b6474}
+#shareToast{position:absolute;left:50%;top:40%;transform:translateX(-50%);padding:10px 20px;border-radius:14px;background:rgba(20,24,34,.88);color:#fff;font:18px "Black Han Sans",Jua,sans-serif;opacity:0;transition:opacity .3s;pointer-events:none;z-index:5;white-space:nowrap}
+#shareToast.on{opacity:1}
+#start .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#start .flash.go{animation:flash .28s ease-out}
+@keyframes flash{from{opacity:.55}}
+#start .ver{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));font-size:12px;opacity:.8;text-shadow:0 1px 2px #000}
+#how{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#how.on{display:grid}
+#how ul{margin:0;padding-left:20px;font-size:18px;line-height:1.7}
+#how .acts .btn{background:var(--sun)}
+@media (prefers-reduced-motion:reduce){#start *{animation:none!important}}
+#rotate{display:none;background:#1d2433;color:#fff;z-index:30}
+#rotate svg{animation:spin 2.4s ease-in-out infinite}
+#rotate p{font:24px "Black Han Sans",Jua,sans-serif;margin:18px 0 4px}
+@keyframes spin{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:grid}}
+@media (prefers-reduced-motion:reduce){#rotate svg{animation:none}}
+#pee{position:fixed;z-index:6;right:max(136px,calc(env(safe-area-inset-right) + 124px));bottom:max(24px,calc(env(safe-area-inset-bottom) + 12px));
+  width:72px;height:72px;border-radius:50%;background:#fff07a;font-size:18px;display:grid;place-items:center}
+#pee.on{background:#ffb703;font-size:16px}
+#pee.super{background:linear-gradient(135deg,#fff3a0,#ffc81e 45%,#b8860b);color:#5a3a00;box-shadow:0 0 0 4px #fff,0 0 18px 6px rgba(255,200,40,.85);font-size:15px}
+#peeSwap{position:fixed;z-index:6;right:max(140px,calc(env(safe-area-inset-right) + 128px));bottom:max(106px,calc(env(safe-area-inset-bottom) + 94px));
+  width:64px;height:34px;border-radius:17px;padding:0;font-size:13px;background:#fff;color:#5a3a00;display:grid;place-items:center}
+#peeSwap[hidden]{display:none}
+#giantBtn{position:fixed;z-index:6;right:max(222px,calc(env(safe-area-inset-right) + 210px));bottom:max(30px,calc(env(safe-area-inset-bottom) + 18px));
+  width:60px;height:60px;border-radius:50%;padding:0;font-size:14px;line-height:1.1;background:#ff8f3f;color:#fff;display:grid;place-items:center;word-break:keep-all}
+#giantBtn[hidden],#heat[hidden],#seaBar[hidden]{display:none}
+:is(#heat,#seaBar){position:fixed;z-index:5;pointer-events:none;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:8px;color:#fff;font-size:17px;text-shadow:0 2px 0 #000,0 0 4px #000;white-space:nowrap}
+:is(#heat,#seaBar) i{display:block;width:min(200px,26vw);height:16px;border:3px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden}
+:is(#heat,#seaBar) u{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#ff8a1f 55%,#ff2a00)}
+#seaBar u{background:linear-gradient(90deg,#ffe866,#ffc400)!important}
+:is(#heat,#seaBar) span{min-width:3.2em}
+#hot{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,rgba(255,90,0,.12) 25%,rgba(255,40,0,.72) 100%)}
+#popFlash{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;background:#fffdf0}
+#popFlash.go{animation:popFlash .7s ease-out}
+@keyframes popFlash{0%,12%{opacity:1}100%{opacity:0}}
+#peeSwap.gold{background:linear-gradient(135deg,#fff3a0,#ffc81e 50%,#d4a017)}
+#gear{position:fixed;z-index:26;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:48px;height:48px;display:grid;place-items:center;padding:0}
+body.playing #top{right:max(70px,calc(env(safe-area-inset-right) + 70px))}
+#set,#ask{display:none;z-index:40;background:rgba(29,36,51,.55)}
+#set.on,#ask.on{display:grid}
+#fail{display:none;z-index:60;background:#1d2433}
+#fail.on{display:grid}
+#fail p{line-height:1.5;word-break:keep-all}
+.panel{background:#fff;border:4px solid var(--ink);border-radius:22px;box-shadow:0 6px 0 var(--ink);padding:18px 26px 20px;min-width:min(440px,90vw);max-height:92vh;overflow:auto;text-align:left}
+.panel h2{margin:0 0 12px;text-align:center;font:30px "Black Han Sans",Jua,sans-serif;color:var(--sun);-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+.row{display:flex;align-items:center;gap:14px;margin:10px 0;font-size:19px}
+.row>span{width:96px;flex:none}
+.row input[type=range]{flex:1;accent-color:#f2b705;height:30px}
+.row output{width:46px;text-align:right}
+@media (max-height:440px){#set .panel{padding-top:10px;padding-bottom:12px}#set h2{margin:0 0 2px;font-size:23px}#set .row{margin:4px 0;font-size:17px}#set .row input[type=range]{height:26px}#set .seg .btn{height:36px;font-size:16px}#set .acts{margin-top:8px}#set .acts .btn{height:42px}}
+.seg{display:flex;gap:8px;flex:1}
+.seg .btn{flex:1;height:44px;font-size:17px}
+.seg .btn.sel{background:var(--sun)}
+.acts{display:flex;gap:12px;margin-top:16px}
+.acts .btn{flex:1;height:52px;font:21px "Black Han Sans",Jua,sans-serif}
+#setClose,#askYes{background:var(--sun)}
+#setExit{background:#ffdede}
+body:not(.playing) #setExit{display:none}
+#ask p{margin:4px 0 6px;text-align:center;font-size:21px}
+body.desk #jump,body.desk #joyhint{display:none}
+/* ---------- ending ---------- */
+#end{position:fixed;inset:0;z-index:24;color:#fff;overflow:hidden;--c:#ffe34d}
+#end.gold{--c:#ffc42e}
+#end[hidden]{display:none}
+#end .lb{position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform .5s}
+#end .lb.t{top:0}#end .lb.b{bottom:0}
+#end.card .lb.t{transform:translateY(-100%)}#end.card .lb.b{transform:translateY(100%)}
+#endCap{position:absolute;top:12vh;left:0;right:0;text-align:center;font-family:"Black Han Sans",Jua,sans-serif;-webkit-text-stroke:clamp(6px,.9vw,10px) #111;paint-order:stroke fill;line-height:1.12;pointer-events:none}
+#endCap div:first-child{font-size:clamp(19px,3.2vw,36px)}
+#endSub{font-size:clamp(30px,5.6vw,62px);color:var(--c)}
+#endSub.go{animation:capPop .35s ease-out}
+#end.quiet #endCap{display:none}
+#endFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#endFlash.go{animation:flash .28s ease-out}
+#endSkip{position:absolute;z-index:2;right:max(14px,env(safe-area-inset-right));top:calc(9vh + 10px);height:44px;padding:0 16px;font-size:16px}
+#end.card #endSkip{display:none}
+#endCard{display:none;position:absolute;inset:0;padding:max(14px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom)) max(34px,calc(env(safe-area-inset-left) + 20px));background:linear-gradient(90deg,rgba(16,20,32,.72),rgba(16,20,32,.5) 38%,rgba(16,20,32,0) 62%);flex-direction:column;justify-content:center;align-items:flex-start;padding-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 56px)}
+#end.card #endCard{display:flex;animation:endIn .6s ease-out}
+@keyframes endIn{from{opacity:0;transform:translateX(-30px)}}
+#endCard small{font:clamp(15px,2vw,22px) "Black Han Sans",Jua,sans-serif;text-shadow:0 2px 0 #000}
+#endTitle{margin:0 0 8px;font:clamp(34px,6vw,70px)/1.05 "Black Han Sans",Jua,sans-serif;color:var(--c);-webkit-text-stroke:clamp(6px,.9vw,10px) #111;paint-order:stroke fill}
+#endStats{width:min(330px,42vw);font-size:clamp(15px,1.9vw,20px);text-shadow:0 1px 2px #000}
+#endStats div{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.28)}
+#endStats b{color:var(--c);font-weight:normal}
+#endStats{margin-bottom:18px}
+#endRec{transition:opacity .5s}
+#end.roll #endRec{opacity:0}
+#endRollBox{position:absolute;left:max(34px,calc(env(safe-area-inset-left) + 20px));top:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);width:min(420px,46vw);overflow:hidden;opacity:0;transition:opacity .4s;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+#end.roll #endRollBox{opacity:1}
+#endRoll{position:absolute;left:0;right:0;top:0;text-align:center;text-shadow:0 1px 3px #000;font-size:clamp(15px,1.9vw,20px)}
+#endRoll h2{margin:0 0 34px;font:clamp(22px,3.2vw,36px)/1.15 "Black Han Sans",Jua,sans-serif;color:var(--c);-webkit-text-stroke:6px #111;paint-order:stroke fill;text-shadow:none}
+#endRoll section{margin:0 0 30px}
+#endRoll h3{margin:0 0 4px;font:clamp(13px,1.5vw,16px) Jua,sans-serif;color:var(--c)}
+#endRoll p{margin:2px 0}
+#endRoll .job{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin:3px 0}
+#endRoll .job span{text-align:right;opacity:.85}
+#endRoll .job b{text-align:left;font-weight:normal}
+#endRoll .ps{font-size:clamp(13px,1.6vw,17px);margin-bottom:30px}
+#endCard .acts{margin:0;position:absolute;left:max(34px,calc(env(safe-area-inset-left) + 20px));bottom:max(14px,env(safe-area-inset-bottom))}
+#endCard .acts .btn{flex:none;padding:0 24px;height:48px}
+#endGo{background:var(--sun)}
+body.ending :is(#top,#gear,#jump,#pee,#peeSwap,#giantBtn,#heat,#seaBar,#joy,#joyhint,#help,#wet,#hot){display:none!important}
+body.ending #bubbles{display:block!important;z-index:25}
+@media (prefers-reduced-motion:reduce){#end *{animation:none!important}}
+body:not(.playing) :is(#bubbles,#top,#jump,#pee,#peeSwap,#giantBtn,#heat,#seaBar,#joyhint,#help){display:none}
+body:not(.desk) .deskonly{display:none}
+body.desk .touchonly{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+<div id="bubbles"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="joyhint">여기를 끌어서 이동</div>
+
+<div id="top" class="hud">
+  <button class="btn" id="view" aria-label="시점 바꾸기">1인칭</button>
+  <button class="btn" id="fs" aria-label="전체화면">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
+  </button>
+</div>
+<button class="btn" id="jump" aria-label="점프">점프</button>
+<button class="btn" id="pee" aria-label="싸기">싸기</button>
+<button class="btn" id="peeSwap" aria-label="싸기 교체" hidden>⇄ 싸기</button>
+<div id="toast" class="hud"></div>
+<div id="help" class="hud"><span class="touchonly">왼쪽 드래그: 이동 · 오른쪽 드래그: 시점 · 점프/싸기 버튼</span><span class="deskonly">WASD/방향키: 이동 · Shift: 달리기 · 마우스 드래그: 시점 · Space: 점프 · P: 싸기 켜기/끄기 · G: 황금싸기 교체 · H: 거인 변신</span></div>
+
+<button class="btn" id="giantBtn" aria-label="거인 변신" hidden>작아지기</button>
+<div id="seaBar" hidden><b>바다 물들이기</b><i><u></u></i><span>0%</span></div>
+<div id="heat" hidden><b>몸 온도</b><i><u></u></i><span>36℃</span></div>
+<div id="wet"></div>
+<div id="hot"></div>
+<div id="popFlash"></div>
+<div id="end" hidden>
+  <div class="lb t"></div><div class="lb b"></div>
+  <div id="endCap"><div>이 마을에서는...</div><div id="endSub"></div></div>
+  <button class="btn" id="endSkip">건너뛰기</button>
+  <div id="endCard">
+    <div id="endRec">
+    <small>이 마을에서는... 끝</small>
+    <h1 id="endTitle"></h1>
+    <div id="endStats"></div>
+    </div>
+    <div id="endRollBox"><div id="endRoll"></div></div>
+    <div class="acts"><button class="btn" id="endGo">이어 하기</button><button class="btn" id="endNew">메뉴로</button></div>
+  </div>
+  <div id="endFlash"></div>
+</div>
+<div id="start" class="screen">
+  <div class="bars" id="mBars"></div>
+  <div class="cap"><div class="cap1">이 마을에서는...</div></div>
+  <div class="side">
+    <button class="sbtn" id="mLike" aria-label="좋아요"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mLikeN">1,541</b></button>
+    <button class="sbtn" id="mCmt" aria-label="댓글"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="mCmtN">11</b></button>
+    <button class="sbtn" id="mShare" aria-label="공유"><svg viewBox="0 0 24 24"><path d="M3 20c2-7 7-10 12-10V5l7 7-7 7v-5c-5 0-9 2-12 6z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg><b>5.3만</b></button>
+  </div>
+  <div class="foot">
+    <div class="who"><span class="ava">G</span><b id="townName">골든마을</b><button class="fol" id="mFol">팔로우</button></div>
+    <div class="desc"><b>#이마을에서는</b> <b>#골든마을</b> <b>#줴줴이야</b> <b>#요이</b> <b>#엄</b> <b>#병맛게임</b> <b>#마을게임</b> <b>#이장님</b> <b>#워터파크</b> <b>#분수대</b> <b>#축제</b> <b>#릴스</b> <b>#추천</b> <b>#떡상기원</b></div>
+    <div class="music">♪ <span>In this town - Dreamcore (골든마을 Nostalgia) · 골든마을 주민들</span></div>
+  </div>
+  <div class="cta"><div id="loading">마을 짓는 중…</div><button class="btn" id="go">▶ 게임 시작</button></div>
+  <button class="btn" id="howBtn">? 조작법</button>
+  <div class="flash" id="mFlash"></div>
+  <div id="shareBox"><div class="sBox"><b>링크 공유</b><div class="sRow"><input id="shareUrl" readonly><button class="btn" id="shareCopy">복사</button></div><button class="btn" id="shareX">닫기</button></div></div>
+  <div id="shareToast"></div>
+  <div id="cmts"><div class="sheet"><div class="cHead"><b>댓글 <span id="cCount">11</span></b><button id="cmtX" aria-label="닫기">✕</button></div><div class="cList" id="cList"></div><div id="cAct"><div class="box"><div class="q">이 댓글을 삭제할까요?</div><button id="cActEdit">수정</button><button id="cActDel" class="red">삭제</button><button id="cActYes" class="red">삭제하기</button><button id="cActNo">취소</button></div></div><div id="cReply"><span id="cReplyTxt"></span><button id="cReplyX" aria-label="답글 취소">✕</button></div><div class="cIn"><input id="cInput" maxlength="200" placeholder="댓글 달기..." enterkeyhint="send"><button id="cSend">게시</button></div></div></div>
+</div>
+<div id="how" class="screen">
+  <div class="panel">
+    <h2>조작법</h2>
+    <ul class="touchonly"><li>왼쪽 화면 끌기: 이동</li><li>오른쪽 화면 끌기: 시점 돌리기</li><li>점프 버튼: 점프 · 싸기 버튼: 오줌 켜기/끄기</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
+    <ul class="deskonly"><li>WASD/방향키: 이동 · Shift: 달리기</li><li>마우스 드래그: 시점 돌리기</li><li>Space: 점프 · P: 오줌 켜기/끄기 · G: 황금싸기 교체 · H: 거인 변신</li><li>위를 보면 위로, 아래를 보면 아래로 싸요</li></ul>
+    <div class="acts"><button class="btn" id="howClose">알겠어</button></div>
+  </div>
+</div>
+
+<button class="btn" id="gear" aria-label="설정"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d2433" stroke-width="2.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.4 2.8-.9.4 2.9 2.8.9-.9 2.8 2.4 1.4-2.4 1.6.9 2.8-2.9.4-.9 2.8-2.8-.9L12 21.5l-1.6-2.4-2.8.9-.4-2.9-2.8-.9.9-2.8L2.5 12l2.4-1.6-.9-2.8 2.9-.4.9-2.8 2.8.9z"/></svg></button>
+<div id="set" class="screen">
+  <div class="panel">
+    <h2>설정</h2>
+    <div class="row"><span>배경음</span><input type="range" id="sMus" min="0" max="100" step="5" aria-label="배경음 크기"><output id="oMus"></output></div>
+    <div class="row"><span>효과음</span><input type="range" id="sSfx" min="0" max="100" step="5" aria-label="효과음 크기"><output id="oSfx"></output></div>
+    <div class="row"><span>시점 감도</span><input type="range" id="sSens" min="40" max="200" step="10"><output id="oSens"></output></div>
+    <div class="row"><span>그래픽</span><div class="seg" id="sGfx"><button class="btn" data-v="hi">좋게</button><button class="btn" data-v="lo">빠르게</button></div></div>
+    <div class="row"><span>시점</span><div class="seg" id="sView"><button class="btn" data-v="1">1인칭</button><button class="btn" data-v="3">3인칭</button></div></div>
+    <div class="acts"><button class="btn" id="setExit">나가기</button><button class="btn" id="setClose">닫기</button></div>
+  </div>
+</div>
+<div id="ask" class="screen">
+  <div class="panel">
+    <h2>나가기</h2>
+    <p>메인 메뉴로 나갈까요?</p>
+    <div class="acts"><button class="btn" id="askNo">계속하기</button><button class="btn" id="askYes">나가기</button></div>
+  </div>
+</div>
+
+<div id="rotate" class="screen">
+  <div>
+    <svg width="96" height="96" viewBox="0 0 96 96" fill="none" stroke="#ffd23f" stroke-width="5" stroke-linejoin="round"><rect x="30" y="10" width="36" height="76" rx="8"/><circle cx="48" cy="76" r="3" fill="#ffd23f"/></svg>
+    <p>휴대폰을 가로로 돌려주세요</p>
+    <div>이 마을에서는...은 가로 화면 게임이에요</div>
+  </div>
+</div>
+
+<div id="fail" class="screen" role="alert">
+  <div class="panel">
+    <h2 id="failT"></h2>
+    <p id="failP"></p>
+    <div class="acts"><button class="btn" id="failGo">다시 시도</button></div>
+  </div>
+</div>
+<script>
+// if the game can't run here, say why (kept out of game.js so it works even when that never loads)
+{
+  const el = id => document.getElementById(id), T = {
+    gl: ['이 기기에서는 3D를 켤 수 없어요', '브라우저를 최신 버전으로 업데이트하거나 크롬, 사파리, 엣지로 열어 주세요. 컴퓨터라면 브라우저 설정에서 "하드웨어 가속"을 켜 보세요.'],
+    load: ['게임을 불러오지 못했어요', '인터넷 연결을 확인하고 다시 시도해 주세요. 계속 안 되면 브라우저를 최신 버전으로 업데이트해 주세요.'],
+    lost: ['3D 화면이 멈췄어요', '다른 앱이나 탭을 닫고 다시 시도해 주세요. 설정에서 그래픽을 "빠르게"로 바꾸면 덜 멈춰요.'],
+  };
+  window.gameFail = k => { if (k && el('fail').classList.contains('on')) return; if (k) { el('failT').textContent = T[k][0]; el('failP').textContent = T[k][1]; } el('fail').classList.toggle('on', !!k); };
+  el('failGo').addEventListener('click', () => location.reload());
+  addEventListener('error', e => {
+    if (el('loading').classList.contains('done')) return; // it did start: not our business
+    if (e.target?.tagName === 'SCRIPT' || /game\.js|three|model\.js/.test(e.filename || '')) gameFail('load');
+  }, true);
+}
+</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
